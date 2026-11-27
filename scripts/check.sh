@@ -23,15 +23,35 @@ run_adr() {
 		fail 'ADR status line or reference is invalid: one of the four statuses, exactly one per file, every ADR-NNNN resolves'
 }
 
+run_worktrees() {
+	echo '== worktree placement'
+	local main allowed path bad=0
+	main="$(git worktree list --porcelain | sed -n 's/^worktree //p' | head -1)"
+	allowed="$main/.worktrees/"
+	while IFS= read -r path; do
+		[ -n "$path" ] || continue
+		[ "$path" = "$main" ] && continue
+		[ -d "$path" ] || continue
+		case "$path/" in
+		"$allowed"*) continue ;;
+		esac
+		printf 'linked worktree outside %s: %s\n' "$allowed" "$path" >&2
+		bad=1
+	done < <(git worktree list --porcelain | sed -n 's/^worktree //p')
+	[ "$bad" -eq 0 ] ||
+		fail "worktrees live under .worktrees/: git worktree remove <path>, then git worktree add .worktrees/<name> <branch>"
+}
+
 steps=("$@")
 if [ ${#steps[@]} -eq 0 ]; then
-	steps=(comments adr)
+	steps=(comments adr worktrees)
 fi
 
 for step in "${steps[@]}"; do
 	case "$step" in
 	comments) run_comments ;;
 	adr) run_adr ;;
-	*) fail "unknown gate: $step (available: comments adr)" ;;
+	worktrees) run_worktrees ;;
+	*) fail "unknown gate: $step (available: comments adr worktrees)" ;;
 	esac
 done

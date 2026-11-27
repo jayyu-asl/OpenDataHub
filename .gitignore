@@ -1,0 +1,7 @@
+# Agent skills
+.agents/skills/
+
+# Temp file
+.playwright-mcp
+
+.worktrees
