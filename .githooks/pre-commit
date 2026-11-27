@@ -29,9 +29,7 @@ if touches '^docs/adr/.*\.md$'; then
 	steps+=(adr)
 fi
 
-if [ ${#steps[@]} -eq 0 ]; then
-	exit 0
-fi
+steps+=(worktrees)
 
 printf 'pre-commit → %s\n' "${steps[*]}"
 exec scripts/check.sh "${steps[@]}"

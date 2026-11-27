@@ -1,10 +1,14 @@
 ## Git hooks
 
-Enable once per clone: `git config core.hooksPath .githooks`. `pre-commit` runs the fast gates for what is staged by delegating to `scripts/check.sh`, so you can run the same gates yourself with a clean index. Before saying a change is done, run `scripts/check.sh`. CI runs the same gates on every push to `main` and every pull request: `.github/workflows/check.yml`.
+Enable once per clone: `git config core.hooksPath .githooks`. `pre-commit` delegates to `scripts/check.sh` — comment ratchet and ADR gates for what is staged, worktree placement always — so you can run the same gates yourself with a clean index. Before saying a change is done, run `scripts/check.sh`. CI runs the same gates on every push to `main` and every pull request: `.github/workflows/check.yml`.
 
 ## Code comments
 
 Code carries no comments (`.go`, `.rs`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.css`). `node scripts/check-comments.mjs` enforces the ratchet against `.comment-baseline.json`; the baseline only shrinks, via `--prune`. Decisions move to `docs/adr/`, shortcuts get an issue.
+
+## Worktrees
+
+Every worktree lives at `.worktrees/<name>/` inside the repo, created with `git worktree add .worktrees/<ticket> -b <branch> <base>`; `.gitignore` covers the directory. The managed allocator cannot do this: `worktree: true` puts its leaves beside the checkout and rejects a path inside it, so `/implement-spec` implementers and every other isolated lane create the worktree with that command and launch the child with `cwd` set to it and no `worktree` flag. Remove it with `git worktree remove .worktrees/<ticket>` once the lane is merged; the harness's `worktree.cleanup` only knows managed worktrees. `scripts/check.sh` fails when a linked worktree sits outside `.worktrees/`.
 
 ## Agent skills
 
