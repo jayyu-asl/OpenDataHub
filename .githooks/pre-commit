@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+staged="$(git diff --cached --name-only)"
+[ -z "$staged" ] && exit 0
+
+die() {
+	printf '\npre-commit ✗ %s\n' "$1" >&2
+	exit 1
+}
+
+touches() {
+	printf '%s\n' "$staged" | grep -Eq "$1"
+}
+
+steps=()
+
+if touches '\.(go|rs|ts|tsx|js|jsx|mjs|cjs|css)$|^\.comment-baseline\.json$'; then
+	git ls-files --error-unmatch .comment-baseline.json >/dev/null 2>&1 ||
+		die 'comment baseline is not tracked: git add .comment-baseline.json'
+	git diff --quiet -- .comment-baseline.json ||
+		die 'comment baseline has unstaged changes: git add .comment-baseline.json'
+	steps+=(comments)
+fi
+
+if touches '^docs/adr/.*\.md$'; then
+	steps+=(adr)
+fi
+
+if [ ${#steps[@]} -eq 0 ]; then
+	exit 0
+fi
+
+printf 'pre-commit → %s\n' "${steps[*]}"
+exec scripts/check.sh "${steps[@]}"
