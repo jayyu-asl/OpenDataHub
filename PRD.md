@@ -10,6 +10,8 @@
 
 **Authority:** this PRD states the consolidated requirements. The [source decisions](#source-decisions) retain their rationale, discussion and evidence. The implementation decision's scoped security/identity amendment takes precedence over conflicting original security language. The later [PRD handoff correction][handoff] replaces the earlier assumption that the total map could finish without producing this document. Other settled product choices are unchanged.
 
+**Amendments:** approved changes are recorded here before dependent maps adopt them. On 2026-11-30 the observability toolchain in `ODH-OPS-009` was amended, with human approval, to remove Grafana and replace Loki with VictoriaLogs: metric and alert state come from Prometheus and Alertmanager, logs from Alloy into VictoriaLogs, and charts, panels and diagnosis are served by the first-party management UI. Recorded in [Choose the Batch Lakehouse & HA artifact, runtime, and OS baseline][amend-observability]; requirement identifiers are unchanged.
+
 Read [GLOSSARY.md](GLOSSARY.md) for domain terms. For release planning, read this PRD, pin its revision, select the applicable requirement identifiers and use the relevant linked decisions for detail. Report a contradiction explicitly and obtain an approved amendment; do not silently choose a different product boundary. Follow [Version maps and change control](#version-maps-and-change-control) for handoff and publication gates.
 
 ### Contents
@@ -191,7 +193,7 @@ Source: [management-workflow decision][management], with [implementation foundat
 
 **ODH-OPS-008 — Adoption and offboarding.** Adoption performs read-only assessment, remediation/admission checks, recovery/identity/provenance validation, explicit single-controller transfer and actual data/service acceptance before declaring management. A failed transfer remains partial with its real responsible owner; do not automatically re-enable a competing old manager. Offboarding hands over required operating/configuration/access/certificate material and ceases platform control without implying stop or deletion. Migration eligibility or a connection does not establish adoption; preserve accepted services/data and validate the receiving owner.
 
-**ODH-OPS-009 — Health and diagnosis.** Distinguish host/process, dependency/service, application/job and declared end-to-end data-path health. Unknown/stale evidence is not green; maintenance suppression preserves underlying evidence. Integrate metrics/logs, acknowledgment, notifications and correlated actionable alerts using Prometheus/Alertmanager, Grafana and Loki/Alloy. Scope thresholds/storage/retention/access/offline dependencies. Diagnostic bundles have authorized target/time/version/action context, preview/redaction, protected export and traceable access; exclude secrets/raw business data by default. Customers authorize support exchange; no automatic upload is required.
+**ODH-OPS-009 — Health and diagnosis.** Distinguish host/process, dependency/service, application/job and declared end-to-end data-path health. Unknown/stale evidence is not green; maintenance suppression preserves underlying evidence. Integrate metrics/logs, acknowledgment, notifications and correlated actionable alerts using Prometheus and Alertmanager for metric and alert state, Alloy into VictoriaLogs for the managed log store, and the first-party management UI for query, charts, panel persistence and diagnosis. Scope thresholds/storage/retention/access/offline dependencies. Diagnostic bundles have authorized target/time/version/action context, preview/redaction, protected export and traceable access; exclude secrets/raw business data by default. Customers authorize support exchange; no automatic upload is required.
 
 **ODH-OPS-010 — Acceptance and handover.** Delivery ends with meaningful selected data/security/operations evidence and explicit receiving-administrator acceptance, not installer exit status. Hand over inventory, entry points/permissions, ownership, conditional prerequisites, support/maintenance terms, procedures, protection status/gaps and protected recovery material. Show the administrator can operate the accepted scope, including supported change, failure diagnosis/recovery and two-environment targeting/isolation.
 
@@ -348,7 +350,7 @@ Source: [release-roadmap decision][roadmap].
 - Base and protected finite data-plane profiles. The protected reference includes optional integrated FreeIPA, explicit identity mapping, Kerberos where applicable, Ranger/native authorization and actual-link transport protection. Base mode does not silently install FreeIPA or claim unselected protection. No arbitrary toggle matrix is implied.
 - Both admitted customer PostgreSQL/MySQL management backends and independently recoverable platform-managed PostgreSQL by default when none is provided. Service databases remain separately admitted.
 - The selected management/UI/API/core-CLI/agent, durable-operation, SSH/systemd, definition/adapter and signed-bundle foundations, with the non-disableable management minimum, scoped keystore/customer CA and independent key/state/database recovery.
-- Offline-usable Prometheus/Alertmanager, Grafana and Loki/Alloy integration, contextual professional tools, meaningful health/diagnostics and the complete selected operator loop/handover.
+- Offline-usable Prometheus/Alertmanager and VictoriaLogs/Alloy integration with first-party charting, panel persistence and diagnosis, contextual professional tools, meaningful health/diagnostics and the complete selected operator loop/handover.
 - Full selected batch new deployment, plus separately bounded Trino adoption/offboarding, admission/remediation/rejection and partial control-transfer recovery. This is not whole-cluster/CDP adoption.
 - Limited explicitly verified table operations and safe writer/maintenance/retention procedures through named entry points. The full Hive SQL contract is deferred to R4, not treated as fulfilled by Spark alternatives.
 
@@ -451,6 +453,7 @@ The [total map][total-map] indexes the underlying accepted research assets. In p
 [licensing]: https://github.com/jayyu-asl/OpenDataHub/issues/13#issuecomment-6569196014
 [roadmap]: https://github.com/jayyu-asl/OpenDataHub/issues/12#issuecomment-6595175158
 [handoff]: https://github.com/jayyu-asl/OpenDataHub/issues/32
+[amend-observability]: https://github.com/jayyu-asl/OpenDataHub/issues/24
 [total-map]: https://github.com/jayyu-asl/OpenDataHub/issues/1
 [first-map]: https://github.com/jayyu-asl/OpenDataHub/issues/23
 [hive-research]: https://github.com/jayyu-asl/OpenDataHub/issues/15#issuecomment-6568697528
