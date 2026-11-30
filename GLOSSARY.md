@@ -88,6 +88,22 @@ _Avoid_: Result, Status (when implying the reply to a command rather than observ
 A recorded management outcome in which native effects cannot be proven either way, distinct from failure, from completion and from work that never started.
 _Avoid_: Failed (when the effect is merely unknown), Pending (when the work is not queued)
 
+**Controller Epoch**:
+A monotonic number recording which controller instance may write management state and until when; a controller without a current epoch reads and diagnoses only, and its results are evidence rather than outcomes.
+_Avoid_: Leader Term, Ownership Flag
+
+**Enrollment Token**:
+A single-use, short-lived authorization record bound to one inventory host's DNS name and SSH host-key fingerprint, with which that host may request its first agent certificate.
+_Avoid_: Bootstrap Password, Join Secret
+
+**Managed Keystore**:
+The age-encrypted file on a controller or agent host holding that identity's private keys and trust material, readable only by its platform service account.
+_Avoid_: Vault, Credential Store (when implying an external service)
+
+**Recovery Package**:
+The customer-held, age-encrypted offline archive containing the deployment root CA key and the material needed to rebuild trust, keystore identity, management-database access and controller identity without the running deployment.
+_Avoid_: Backup (when implying a scheduled data backup), Escrow File
+
 **Shared Analytics Layer**:
 The Data Hub's common persisted analytical datasets intended for reuse across supported engines, distinct from engine-specific serving copies.
 _Avoid_: Unified Storage (when it could imply a single physical backend or prohibit serving copies)
