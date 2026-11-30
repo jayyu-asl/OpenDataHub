@@ -131,3 +131,31 @@ _Avoid_: Unmanaged Prerequisite (when referring to a dependency the platform has
 **Source Compatibility Profile**:
 A bounded class of source services, table characteristics, and workload behaviors eligible for a declared migration path under common compatibility conditions. It does not imply compatibility with every build in a vendor release family.
 _Avoid_: Supported CDP Version (when implying that a vendor version alone defines migration compatibility)
+
+**Base Profile**:
+A named deployment configuration that omits data-plane authentication, data-plane transport encryption and Kerberos while retaining the non-disableable management minimum and data-plane audit. It is a supported configuration in its own right, not a preliminary state of the Protected Profile.
+_Avoid_: BASE_CLUSTER (a vendor product-line type that does run Kerberos), unsecured cluster, demonstration mode
+
+**Protected Profile**:
+A named deployment configuration in which every admitted data-plane link is Kerberos-authenticated and encrypted and every admitted engine is authorized through the policy engine over canonical Platform Identities. It admits no per-component security subset.
+_Avoid_: Secure cluster, Kerberized cluster (when implying authentication alone)
+
+**Layered Authorization**:
+An authorization arrangement in which the policy engine and the native permission model must both allow an access, so that a missing, unreadable or stale policy set yields denial rather than a second grant of authority.
+_Avoid_: Defence in depth, double check
+
+**Policy Fallback**:
+The decision the native permission model supplies for a resource that no policy covers. Under Layered Authorization it can only restrict an access, never grant one.
+_Avoid_: Default allow, permissive mode
+
+**Audit Boundary**:
+The declared set of events a deployment deliberately does not persist, stated with its reason and excluding every denial. Events outside the boundary are retained.
+_Avoid_: Log filter, sampling
+
+**Revocation Residual Window**:
+The interval after an identity is revoked during which credentials already issued to it remain valid, because Kerberos provides no recall. It is bounded by credential lifetime, not by the revocation action.
+_Avoid_: Immediate revocation
+
+**Trusted Privileged Actor**:
+A holder whose declared position grants authority the platform's own controls cannot constrain, such as OS root, the storage superuser, a platform service account, a certification-authority holder or the management-database administrator. Their actions are auditable, not preventable.
+_Avoid_: Superuser (when implying one specific account), administrator
