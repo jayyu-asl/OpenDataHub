@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Durable management operations — state playground</title>
+<style>
+  :root { --ink:#1b1b1f; --muted:#6b6b76; --line:#dcdce3; --accent:#2f5d8a; --bg:#fbfbfd; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:32px; font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 22px; margin:0 0 6px; }
+  h2 { font-size: 13px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:32px 0 10px; font-weight:600; }
+  p.intro { color:var(--muted); margin:0 0 8px; }
+  .panel { border:1px solid var(--line); border-radius:10px; background:#fff; padding:16px 18px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap:12px; }
+  .field { border:1px solid var(--line); border-radius:8px; padding:10px 12px; background:var(--bg); }
+  .field .k { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+  .field .v { font-weight:600; margin-top:2px; word-break:break-word; }
+  .state-completed, .state-cancelled { color:#1f6b3a; }
+  .state-failed { color:#8a2f2f; }
+  .state-unresolved, .state-cancelling { color:#8a6a2f; }
+  .state-claimed, .state-executing { color:var(--accent); }
+  button { font:inherit; padding:7px 12px; margin:0 8px 8px 0; border:1px solid var(--line); border-radius:7px; background:#fff; cursor:pointer; }
+  button:hover { border-color:var(--accent); color:var(--accent); }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .tabs { display:flex; gap:4px; flex-wrap:wrap; border-bottom:1px solid var(--line); margin-bottom:14px; }
+  .tabs button { border:none; border-bottom:2px solid transparent; border-radius:0; margin:0; padding:8px 10px; background:none; }
+  .tabs button[aria-selected="true"] { border-bottom-color:var(--accent); color:var(--accent); font-weight:600; }
+  .scenario { display:none; }
+  .scenario[data-active="true"] { display:block; }
+  .scenario p { color:var(--muted); margin:0 0 12px; }
+  ol.log { margin:0; padding-left:20px; color:var(--ink); }
+  ol.log li { margin:3px 0; }
+  code { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; background:var(--bg); padding:1px 4px; border-radius:4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Durable management operations — state playground</h1>
+  <p class="intro">Question: does this record set and state machine survive a lost reply, a lease that expires while the native action still runs, a controller restart, a cancellation race, and a database COMMIT whose reply was lost — without ever claiming a success it cannot show evidence for?</p>
+  <p class="intro">One approved action, one target at a time, in memory only. Nothing here talks to a database.</p>
+
+  <h2>Where the target stands</h2>
+  <div class="panel">
+    <div class="grid" id="state"></div>
+  </div>
+
+  <h2>Press anything</h2>
+  <div class="panel" id="freeplay"></div>
+
+  <h2>Guided walks</h2>
+  <div class="panel">
+    <div class="tabs" id="tabs"></div>
+    <div id="scenarios"></div>
+  </div>
+
+  <h2>What just happened</h2>
+  <div class="panel"><ol class="log" id="log"></ol></div>
+</main>
+
+<script>
+const initial = () => ({
+  operation: null,
+  controller: { epoch: 0, holder: null },
+  intent: {
+    id: "intent-dn-2",
+    target: "datanode-02",
+    state: "not_run",
+    fence: 0,
+    holder: null,
+    attempt: null,
+    observations: 0,
+    cancelRequested: false
+  },
+  log: []
+});
+
+const terminal = ["completed", "failed", "cancelled"];
+
+function reduce(state, action) {
+  const s = structuredClone(state);
+  const it = s.intent;
+  const note = (msg) => s.log.unshift(msg);
+  const refuse = (msg) => { note("Refused: " + msg); return s; };
+
+  switch (action.type) {
+    case "create": {
+      if (s.operation) return refuse("the operation already exists for this idempotency key — read it back instead of inserting again");
+      s.operation = { id: "op-8812", key: action.key, state: "approved" };
+      note("Approved operation op-8812 recorded for key " + action.key + ".");
+      return s;
+    }
+    case "claim": {
+      if (terminal.includes(it.state)) return refuse("a finished target cannot be claimed again");
+      if (it.holder) return refuse("someone already holds the lease");
+      if (it.state === "cancelling") return refuse("cancellation is requested; a new attempt would contradict it");
+      it.state = "claimed";
+      it.fence += 1;
+      it.holder = "controller-" + s.controller.epoch;
+      note("Claimed under fence " + it.fence + " by " + it.holder + ".");
+      return s;
+    }
+    case "issue": {
+      if (!it.holder || it.state !== "claimed") return refuse("nothing is held to execute");
+      it.state = "executing";
+      it.attempt = "attempt-" + it.fence;
+      note("Command sent to the agent as " + it.attempt + " with fence " + it.fence + ".");
+      return s;
+    }
+    case "reply_lost": {
+      if (it.state !== "executing") return refuse("no command is in flight");
+      note("The agent's reply never arrived. The target stays unresolved-in-flight; nothing is declared.");
+      return s;
+    }
+    case "expire": {
+      if (!it.holder) return refuse("no lease to expire");
+      note("Lease on fence " + it.fence + " expired. The old holder may still be running.");
+      return s;
+    }
+    case "restart_controller": {
+      s.controller.epoch += 1;
+      s.controller.holder = "controller-" + s.controller.epoch;
+      it.holder = null;
+      note("Controller restarted as " + s.controller.holder + " with epoch " + s.controller.epoch + ". Nothing is replayed.");
+      return s;
+    }
+    case "takeover": {
+      if (it.holder) return refuse("the lease is still held; take over only after expiry");
+      it.fence += 1;
+      it.holder = "controller-" + s.controller.epoch;
+      note("Took the target over under fence " + it.fence + ".");
+      return s;
+    }
+    case "observe_success": {
+      if (!it.holder) return refuse("no holder may accept a result");
+      it.state = "completed";
+      it.observations += 1;
+      note("Probe says the declared end state holds. Recorded as terminal evidence, target completed.");
+      return s;
+    }
+    case "observe_unchanged": {
+      it.observations += 1;
+      it.state = "unresolved";
+      note("Probe shows the old state still holds: no evidence either way. Target is unresolved, not failed.");
+      return s;
+    }
+    case "observe_stopped": {
+      if (!it.cancelRequested) return refuse("stopping without a cancellation request is a different operation");
+      it.observations += 1;
+      it.state = "cancelled";
+      note("Probe proves the native action stopped. Cancellation is now a fact.");
+      return s;
+    }
+    case "native_error": {
+      it.state = "failed";
+      note("Attributable native error returned by the agent. Target failed; dependent steps stop.");
+      return s;
+    }
+    case "late_result": {
+      if (!it.attempt) return refuse("no earlier attempt to redeliver");
+      note("An earlier attempt redelivered its recorded result. Fence no longer matches, so it is kept as non-terminal evidence only.");
+      return s;
+    }
+    case "cancel": {
+      if (terminal.includes(it.state)) return refuse("already finished");
+      it.cancelRequested = true;
+      it.state = "cancelling";
+      note("Cancellation requested. The stop has been asked for, not proven.");
+      return s;
+    }
+    default:
+      return s;
+  }
+}
+
+let state = initial();
+let scenario = null;
+
+const labels = {
+  not_run: "not run", claimed: "claimed", executing: "executing", unresolved: "unresolved",
+  cancelling: "cancelling", completed: "completed", failed: "failed", cancelled: "cancelled"
+};
+
+function field(k, v, cls) {
+  return `<div class="field"><div class="k">${k}</div><div class="v ${cls || ""}">${v}</div></div>`;
+}
+
+function render() {
+  const it = state.intent;
+  document.getElementById("state").innerHTML = [
+    field("Approved operation", state.operation ? `${state.operation.id} · ${state.operation.state}` : "none"),
+    field("Idempotency key", state.operation ? state.operation.key : "—"),
+    field("Controller", `epoch ${state.controller.epoch}${state.controller.holder ? " · " + state.controller.holder : ""}`),
+    field("Target", `${it.target} (${it.id})`),
+    field("State", labels[it.state], "state-" + it.state),
+    field("Fence", it.fence),
+    field("Holder", it.holder || "none"),
+    field("Attempt", it.attempt || "none"),
+    field("Cancel requested", it.cancelRequested ? "yes" : "no"),
+    field("Evidence recorded", it.observations)
+  ].join("");
+
+  document.getElementById("log").innerHTML = state.log.length
+    ? state.log.map((l) => `<li>${l}</li>`).join("")
+    : "<li>Nothing yet.</li>";
+}
+
+const freeplay = [
+  ["create", "Record approved operation"],
+  ["claim", "Claim the target"],
+  ["issue", "Send the command"],
+  ["reply_lost", "Reply is lost"],
+  ["expire", "Let the lease expire"],
+  ["restart_controller", "Restart the controller"],
+  ["takeover", "Take over the target"],
+  ["observe_success", "Probe: end state holds"],
+  ["observe_unchanged", "Probe: nothing changed"],
+  ["native_error", "Native error comes back"],
+  ["cancel", "Request cancellation"],
+  ["observe_stopped", "Probe: it has stopped"],
+  ["late_result", "Old attempt redelivers"]
+];
+
+document.getElementById("freeplay").innerHTML = freeplay
+  .map(([type, label]) => `<button data-action="${type}">${label}</button>`)
+  .join("");
+
+const scenarios = [
+  {
+    name: "Happy path",
+    text: "One target, one command, one honest result.",
+    steps: [
+      ["create", "Record the approved operation"],
+      ["claim", "Claim the target"],
+      ["issue", "Send the restart"],
+      ["observe_success", "Probe the result"]
+    ]
+  },
+  {
+    name: "Lost reply, then a crash",
+    text: "The agent ran the command but its reply vanished, and the controller died. Watch that nothing is declared completed until a probe says so — and that the old attempt's late result cannot change the outcome.",
+    steps: [
+      ["create", "Record the approved operation"],
+      ["claim", "Claim the target"],
+      ["issue", "Send the restart"],
+      ["reply_lost", "The reply is lost"],
+      ["expire", "Let the lease expire"],
+      ["restart_controller", "Restart the controller"],
+      ["takeover", "New controller takes over"],
+      ["observe_success", "Probe the result"],
+      ["late_result", "The old attempt finally reports"]
+    ]
+  },
+  {
+    name: "Nothing can be proven",
+    text: "The probe finds the target exactly as it was before. That is not a failure: it is an unknown, and the effect class decides whether a retry is even allowed.",
+    steps: [
+      ["create", "Record the approved operation"],
+      ["claim", "Claim the target"],
+      ["issue", "Send the restart"],
+      ["reply_lost", "The reply is lost"],
+      ["expire", "Let the lease expire"],
+      ["takeover", "Take the target over"],
+      ["observe_unchanged", "Probe finds the old state"]
+    ]
+  },
+  {
+    name: "Cancellation race",
+    text: "Cancelling is a request. Until a probe proves the native action stopped, the target is not cancelled — and an attempt that reports back afterwards is evidence, not an outcome.",
+    steps: [
+      ["create", "Record the approved operation"],
+      ["claim", "Claim the target"],
+      ["issue", "Send the restart"],
+      ["cancel", "Request cancellation"],
+      ["reply_lost", "The agent's reply is lost"],
+      ["late_result", "The old attempt reports it ran"],
+      ["observe_stopped", "Probe proves it stopped"]
+    ]
+  },
+  {
+    name: "Lost COMMIT reply",
+    text: "The insert of the approved operation may or may not have committed. Recording it again under the same key must not create a second operation.",
+    steps: [
+      ["create", "Record the approved operation"],
+      ["create", "Record it again after the lost reply"]
+    ]
+  }
+];
+
+document.getElementById("tabs").innerHTML = scenarios
+  .map((s, i) => `<button data-tab="${i}" aria-selected="${i === 0}">${s.name}</button>`)
+  .join("");
+
+document.getElementById("scenarios").innerHTML = scenarios
+  .map((s, i) => `
+    <div class="scenario" data-scenario="${i}" data-active="${i === 0}">
+      <p>${s.text}</p>
+      ${s.steps.map(([type, label], j) =>
+        `<button data-step="${i}:${j}">${j + 1}. ${label}</button>`).join("")}
+      <button data-reset="${i}">Reset this walk</button>
+    </div>`)
+  .join("");
+
+function dispatch(type) {
+  state = reduce(state, { type, key: "op-key-77" });
+  render();
+}
+
+function startScenario(i) {
+  scene = i;
+  state = initial();
+  document.querySelectorAll(".scenario").forEach((el) => {
+    el.dataset.active = String(Number(el.dataset.scenario) === i);
+  });
+  document.querySelectorAll("#tabs button").forEach((el) => {
+    el.setAttribute("aria-selected", String(Number(el.dataset.tab) === i));
+  });
+  render();
+}
+
+let scene = 0;
+
+document.addEventListener("click", (event) => {
+  const target = event.target.closest("button");
+  if (!target) return;
+  if (target.dataset.tab !== undefined) return startScenario(Number(target.dataset.tab));
+  if (target.dataset.reset !== undefined) return startScenario(Number(target.dataset.reset));
+  if (target.dataset.step !== undefined) {
+    const [i, j] = target.dataset.step.split(":").map(Number);
+    return dispatch(scenarios[i].steps[j][0]);
+  }
+  if (target.dataset.action) return dispatch(target.dataset.action);
+});
+
+render();
+</script>
+</body>
+</html>
