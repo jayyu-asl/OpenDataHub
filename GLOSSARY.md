@@ -64,6 +64,30 @@ _Avoid_: Service Deletion (when referring only to withdrawal from management)
 An authorized, scoped management action together with its attributable execution history, including partial or unresolved outcomes. It is not necessarily a single command or an atomic transaction.
 _Avoid_: Shell Command (when referring to the complete platform-managed action)
 
+**Target Intent**:
+The end state one Management Operation requires of one target, together with the native observation that would prove it, held independently of any execution attempt.
+_Avoid_: Desired State (when referring to configured values rather than an operation's target-specific end state)
+
+**Operation Attempt**:
+One authorized execution of a Target Intent by one named holder under one Fencing Value, recorded as delivery history rather than as the record from which an outcome is decided.
+_Avoid_: Task, Job (when implying autonomous scheduling or independent completion)
+
+**Attempt Lease**:
+The durable, renewable, database-held right to drive one Target Intent until an expiry judged on the database clock; it is neither a connection nor a process lifetime.
+_Avoid_: Lock, Heartbeat (when implying connection or process liveness)
+
+**Fencing Value**:
+A per-target number that increases only when ownership of a Target Intent moves, so that a result produced under an earlier value is evidence rather than an outcome.
+_Avoid_: Attempt Number (when implying mere counting rather than exclusion of stale authority)
+
+**Observation**:
+A recorded native fact about a target's actual state, attributed to the source that observed it at a recorded time, from which a management outcome is decided.
+_Avoid_: Result, Status (when implying the reply to a command rather than observed state)
+
+**Unresolved Outcome**:
+A recorded management outcome in which native effects cannot be proven either way, distinct from failure, from completion and from work that never started.
+_Avoid_: Failed (when the effect is merely unknown), Pending (when the work is not queued)
+
 **Shared Analytics Layer**:
 The Data Hub's common persisted analytical datasets intended for reuse across supported engines, distinct from engine-specific serving copies.
 _Avoid_: Unified Storage (when it could imply a single physical backend or prohibit serving copies)
