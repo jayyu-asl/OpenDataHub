@@ -93,7 +93,7 @@ A monotonic number recording which controller instance may write management stat
 _Avoid_: Leader Term, Ownership Flag
 
 **Enrollment Token**:
-A single-use, short-lived authorization record bound to one inventory host's DNS name and SSH host-key fingerprint, with which that host may request its first agent certificate.
+A single-use, short-lived authorization record bound to one inventory host's DNS name and SSH host-key fingerprint, used by that host to complete initial Agent enrollment.
 _Avoid_: Bootstrap Password, Join Secret
 
 **Managed Keystore**:
@@ -137,7 +137,7 @@ A named deployment configuration that omits data-plane authentication, data-plan
 _Avoid_: BASE_CLUSTER (a vendor product-line type that does run Kerberos), unsecured cluster, demonstration mode
 
 **Protected Profile**:
-A named deployment configuration in which every admitted data-plane link is Kerberos-authenticated and encrypted and every admitted engine is authorized through the policy engine over canonical Platform Identities. It admits no per-component security subset.
+A named deployment configuration that requires authenticated and encrypted transport on each admitted data-plane link and policy-engine authorization over canonical Platform Identities for each admitted engine. It requires Kerberos on the profile's Kerberos links, limits other authentication mechanisms to explicitly declared links, and admits no per-component security subset.
 _Avoid_: Secure cluster, Kerberized cluster (when implying authentication alone)
 
 **Layered Authorization**:
