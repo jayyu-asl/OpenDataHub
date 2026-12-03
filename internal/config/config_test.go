@@ -297,3 +297,80 @@ func TestLoadRefusesABadAuthSectionByName(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadReadsTheKeystoreAndControllerSection(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cfg, err := config.Load(writeConfig(t, validConfig+`keystore:
+  path: "/var/lib/odh/controller.age"
+controller:
+  dns_name: "controller.example.test"
+`))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.Keystore.Path != "/var/lib/odh/controller.age" {
+		t.Errorf("keystore path = %q", cfg.Keystore.Path)
+	}
+	if cfg.Controller.DNSName != "controller.example.test" {
+		t.Errorf("controller dns name = %q", cfg.Controller.DNSName)
+	}
+}
+
+func TestLoadDefaultsTheKeystoreAndControllerSectionToEmpty(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cfg, err := config.Load(writeConfig(t, validConfig))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.Keystore.Path != "" {
+		t.Errorf("keystore path = %q, want empty", cfg.Keystore.Path)
+	}
+	if cfg.Controller.DNSName != "" {
+		t.Errorf("controller dns name = %q, want empty", cfg.Controller.DNSName)
+	}
+}
+
+func TestLoadRefusesABadKeystoreOrControllerSectionByName(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "unknown keystore key",
+			body: validConfig + "keystore:\n  file: /var/lib/odh/controller.age\n",
+			want: "config: unknown key keystore.file",
+		},
+		{
+			name: "unknown controller key",
+			body: validConfig + "controller:\n  dns: controller.example.test\n",
+			want: "config: unknown key controller.dns",
+		},
+		{
+			name: "keystore path relative",
+			body: validConfig + "keystore:\n  path: controller.age\n",
+			want: "config: invalid value for keystore.path",
+		},
+		{
+			name: "controller dns name carries a port",
+			body: validConfig + "controller:\n  dns_name: \"controller.example.test:8443\"\n",
+			want: "config: invalid value for controller.dns_name",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := config.Load(writeConfig(t, tc.body))
+			if err == nil {
+				t.Fatal("load accepted an invalid keystore or controller section")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("reason = %q, want it to contain %q", err.Error(), tc.want)
+			}
+		})
+	}
+}

@@ -7,10 +7,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
+	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/preflight"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
@@ -53,6 +55,18 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: err.Error()}
 	}
 
+	identity, err := loadIdentity(ctx, cfg)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+	if identity != nil {
+		fingerprint, err := identity.Fingerprint()
+		if err != nil {
+			return Refusal{Reason: err.Error()}
+		}
+		slog.Info("manager identity loaded", "dns_name", identity.DNSName, "fingerprint", fingerprint)
+	}
+
 	openCtx, cancel := context.WithTimeout(ctx, databaseOpenTimeout)
 	defer cancel()
 
@@ -88,7 +102,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service}
+	deps := Dependencies{Store: database, Auth: service, Identity: identity}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
@@ -96,6 +110,17 @@ func Run(ctx context.Context, opts Options) error {
 	}
 
 	return serve(ctx, server, listener)
+}
+
+func loadIdentity(ctx context.Context, cfg config.Config) (*keystore.Identity, error) {
+	if cfg.Keystore.Path == "" {
+		return nil, nil
+	}
+	identity, err := keystore.Open(ctx, cfg.Keystore.Path, os.Getenv(config.EnvKeystorePassphrase), keystore.ExpectedDNSName(cfg.Controller.DNSName))
+	if err != nil {
+		return nil, err
+	}
+	return &identity, nil
 }
 
 func serve(ctx context.Context, server *http.Server, listener net.Listener) error {

@@ -16,6 +16,7 @@ const (
 	DefaultBasePath         = "/"
 	DefaultHostContractPath = "/etc/odh/host-contract.json"
 	EnvDatabaseDSN          = "ODH_DATABASE_DSN"
+	EnvKeystorePassphrase   = "ODH_KEYSTORE_PASSPHRASE"
 
 	DefaultSessionIdle     = 15 * time.Minute
 	DefaultSessionAbsolute = 12 * time.Hour
@@ -29,6 +30,14 @@ type Database struct {
 
 type HostContract struct {
 	Path string `yaml:"path"`
+}
+
+type Keystore struct {
+	Path string `yaml:"path"`
+}
+
+type Controller struct {
+	DNSName string `yaml:"dns_name"`
 }
 
 type Auth struct {
@@ -51,6 +60,8 @@ type Config struct {
 	StateDir     string       `yaml:"state_dir"`
 	Database     Database     `yaml:"database"`
 	HostContract HostContract `yaml:"host_contract"`
+	Keystore     Keystore     `yaml:"keystore"`
+	Controller   Controller   `yaml:"controller"`
 	Auth         Auth         `yaml:"auth"`
 }
 
@@ -62,6 +73,8 @@ var knownKeys = keys{
 	"state_dir":     {},
 	"database":      keys{"dsn": {}},
 	"host_contract": keys{"path": {}},
+	"keystore":      keys{"path": {}},
+	"controller":    keys{"dns_name": {}},
 	"auth": keys{
 		"session_idle":     {},
 		"session_absolute": {},
@@ -162,6 +175,14 @@ func (c Config) validate() error {
 		return fmt.Errorf("config: invalid value for host_contract.path")
 	}
 
+	if c.Keystore.Path != "" && !filepath.IsAbs(c.Keystore.Path) {
+		return fmt.Errorf("config: invalid value for keystore.path")
+	}
+
+	if c.Controller.DNSName != "" && !validDNSName(c.Controller.DNSName) {
+		return fmt.Errorf("config: invalid value for controller.dns_name")
+	}
+
 	if *c.Auth.SessionIdle <= 0 {
 		return fmt.Errorf("config: invalid value for auth.session_idle")
 	}
@@ -192,6 +213,13 @@ func (a Auth) Policy() AuthPolicy {
 		policy.CookieSecure = *a.CookieSecure
 	}
 	return policy
+}
+
+func validDNSName(name string) bool {
+	if name == "" || strings.TrimSpace(name) != name {
+		return false
+	}
+	return !strings.ContainsAny(name, " /:")
 }
 
 func portOf(listen string) (int, error) {
