@@ -3,6 +3,7 @@ package agentclient
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,8 @@ import (
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentconfig"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
+	"github.com/jayyu-asl/OpenDataHub/internal/pki"
 	"github.com/jayyu-asl/OpenDataHub/internal/version"
 )
 
@@ -24,10 +27,13 @@ const (
 	rpcTimeout            = 10 * time.Second
 	initialBackoff        = 100 * time.Millisecond
 	maximumBackoff        = 5 * time.Second
+	maximumRenewalBackoff = 5 * time.Minute
 	reasonControllerStale = "controller_stale"
 	minimumRenewal        = 500 * time.Millisecond
 	deliveryAttempts      = 6
 )
+
+var errRenewed = errors.New("agent: the certificate was renewed")
 
 var permanentResultReasons = []string{
 	"authority_lost",
@@ -50,34 +56,20 @@ func (r Refusal) Error() string {
 }
 
 func Run(ctx context.Context, cfg agentconfig.Config, out io.Writer) error {
-	state, err := LoadState(cfg.StateDir)
-	if err != nil {
-		return err
-	}
-	certificate, err := LoadCertificate(cfg.StateDir)
-	if err != nil {
-		return err
-	}
-	rootPEM, err := os.ReadFile(cfg.CAPath)
-	if err != nil {
-		return fmt.Errorf("agent: cannot read the trust anchor at %s", cfg.CAPath)
-	}
-	tlsConfig, err := clientTLSConfig(rootPEM, &certificate, cfg.ServerName())
-	if err != nil {
-		return err
-	}
-
 	backoff := initialBackoff
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
-		connected, err := session(ctx, cfg, &state, tlsConfig, Executor{}, out)
+		connected, err := attempt(ctx, cfg, out)
 		if connected {
 			backoff = initialBackoff
 		}
 		if err == nil {
 			return nil
+		}
+		if errors.Is(err, errRenewed) {
+			continue
 		}
 		var refusal Refusal
 		if errors.As(err, &refusal) {
@@ -97,7 +89,27 @@ func Run(ctx context.Context, cfg agentconfig.Config, out io.Writer) error {
 	}
 }
 
-func session(ctx context.Context, cfg agentconfig.Config, state *State, tlsConfig *tls.Config, executor Executor, out io.Writer) (bool, error) {
+func attempt(ctx context.Context, cfg agentconfig.Config, out io.Writer) (bool, error) {
+	state, err := LoadState(cfg.StateDir)
+	if err != nil {
+		return false, err
+	}
+	certificate, err := LoadCertificate(cfg.StateDir)
+	if err != nil {
+		return false, err
+	}
+	rootPEM, err := os.ReadFile(cfg.CAPath)
+	if err != nil {
+		return false, fmt.Errorf("agent: cannot read the trust anchor at %s", cfg.CAPath)
+	}
+	tlsConfig, err := clientTLSConfig(rootPEM, &certificate, cfg.ServerName())
+	if err != nil {
+		return false, err
+	}
+	return session(ctx, cfg, &state, certificate.Leaf, tlsConfig, Executor{}, out)
+}
+
+func session(ctx context.Context, cfg agentconfig.Config, state *State, leaf *x509.Certificate, tlsConfig *tls.Config, executor Executor, out io.Writer) (bool, error) {
 	connection, err := dial(cfg.Manager.Address, tlsConfig)
 	if err != nil {
 		return false, err
@@ -128,6 +140,9 @@ func session(ctx context.Context, cfg agentconfig.Config, state *State, tlsConfi
 	}
 	fmt.Fprintf(out, "agent: connected to %s at epoch %d\n", cfg.Manager.Address, hello.GetEpoch())
 
+	nextRenewal := pki.RenewalDueAt(leaf.NotBefore, leaf.NotAfter)
+	renewalBackoff := initialBackoff
+
 	heartbeat := time.NewTicker(cfg.HeartbeatInterval())
 	defer heartbeat.Stop()
 	poll := time.NewTicker(cfg.ClaimInterval())
@@ -142,6 +157,27 @@ func session(ctx context.Context, cfg agentconfig.Config, state *State, tlsConfi
 		case <-heartbeat.C:
 			if err := beat(ctx, client, state, cfg, out); err != nil {
 				return true, err
+			}
+			now := time.Now().UTC()
+			if pki.State(now, leaf.NotBefore, leaf.NotAfter) == pki.StateWarning {
+				fmt.Fprintf(out, "agent: the certificate expires at %s, within %v\n", leaf.NotAfter.UTC().Format(time.RFC3339), pki.WarningWindow)
+			}
+			if now.Before(nextRenewal) {
+				continue
+			}
+			renewErr := renewCertificate(ctx, cfg, client, state, out)
+			if renewErr == nil {
+				return true, errRenewed
+			}
+			var refusal Refusal
+			if errors.As(renewErr, &refusal) {
+				return true, renewErr
+			}
+			fmt.Fprintf(out, "agent: the certificate was not renewed: %v\n", renewErr)
+			nextRenewal = now.Add(renewalBackoff)
+			renewalBackoff *= 2
+			if renewalBackoff > maximumRenewalBackoff {
+				renewalBackoff = maximumRenewalBackoff
 			}
 		case err := <-delivered:
 			busy.Store(false)
@@ -234,7 +270,7 @@ func deliver(ctx context.Context, client agentv1.AgentChannelClient, agentID str
 	renewal.Add(1)
 	go func() {
 		defer renewal.Done()
-		renew(renewCtx, client, agentID, attemptID, fence, claimed.GetLeaseExpiresAt().AsTime(), &lost, out)
+		renewLease(renewCtx, client, agentID, attemptID, fence, claimed.GetLeaseExpiresAt().AsTime(), &lost, out)
 	}()
 
 	worked := executor.Execute(ctx, claimed.GetEffect(), claimed.GetProbe())
@@ -248,7 +284,7 @@ func deliver(ctx context.Context, client agentv1.AgentChannelClient, agentID str
 	return report(ctx, client, agentID, attemptID, fence, worked, out)
 }
 
-func renew(ctx context.Context, client agentv1.AgentChannelClient, agentID, attemptID string, fence int64, expires time.Time, lost *atomic.Bool, out io.Writer) {
+func renewLease(ctx context.Context, client agentv1.AgentChannelClient, agentID, attemptID string, fence int64, expires time.Time, lost *atomic.Bool, out io.Writer) {
 	interval := renewalInterval(expires)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -344,6 +380,44 @@ func permanent(reason string) bool {
 	return false
 }
 
+func renewCertificate(ctx context.Context, cfg agentconfig.Config, client agentv1.AgentChannelClient, state *State, out io.Writer) error {
+	hostname, err := hostnameOf(cfg)
+	if err != nil {
+		return err
+	}
+	keyPEM, requestPEM, err := GenerateKeyAndRequest(hostname)
+	if err != nil {
+		return err
+	}
+
+	callCtx, cancel := context.WithTimeout(ctx, rpcTimeout)
+	response, err := client.Renew(callCtx, &agentv1.RenewRequest{
+		AgentId: state.AgentID,
+		CsrPem:  string(requestPEM),
+	})
+	cancel()
+	if err != nil {
+		return err
+	}
+	if !response.GetAccepted() {
+		return Refusal{Reason: response.GetReason()}
+	}
+	certificate, err := keystore.ParseCertificatePEM([]byte(response.GetCertificatePem()))
+	if err != nil {
+		return fmt.Errorf("agent: the Manager returned no usable certificate")
+	}
+
+	next := *state
+	next.CertificateSerial = certificate.SerialNumber.String()
+	if err := StoreIdentity(cfg.StateDir, next, keyPEM, []byte(response.GetCertificatePem()), response.GetChainPem()); err != nil {
+		return err
+	}
+	*state = next
+	fmt.Fprintf(out, "agent: renewed the certificate as %s, valid until %s\n",
+		next.CertificateSerial, certificate.NotAfter.UTC().Format(time.RFC3339))
+	return nil
+}
+
 func advanceEpoch(stateDir string, state *State, epoch int64) error {
 	state.ControllerEpoch = epoch
 	return SaveState(stateDir, *state)
@@ -361,7 +435,11 @@ func wait(ctx context.Context, duration time.Duration) bool {
 }
 
 func transient(err error) bool {
-	switch status.Code(err) {
+	returned, ok := status.FromError(err)
+	if !ok {
+		return false
+	}
+	switch returned.Code() {
 	case codes.Unavailable, codes.DeadlineExceeded, codes.Canceled, codes.Aborted, codes.Internal, codes.Unknown:
 		return true
 	}

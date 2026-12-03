@@ -41,7 +41,7 @@ func newCACommand() *cobra.Command {
 		Short: "Run the offline controller certificate ceremony",
 	}
 
-	ca.AddCommand(newCARootCommand(), newCARequestCommand(), newCASignCommand(), newCAImportCommand(), newCAShowCommand())
+	ca.AddCommand(newCARootCommand(), newCARequestCommand(), newCASignCommand(), newCAImportCommand(), newCARotateCommand(), newCATrustCommand(), newCAShowCommand())
 	return ca
 }
 
@@ -111,6 +111,40 @@ func newCAImportCommand() *cobra.Command {
 	_ = command.MarkFlagRequired(keystoreFlag)
 	_ = command.MarkFlagRequired(keyFlag)
 	_ = command.MarkFlagRequired(certFlag)
+	_ = command.MarkFlagRequired(rootFlag)
+	return command
+}
+
+func newCARotateCommand() *cobra.Command {
+	command := &cobra.Command{
+		Use:   "rotate",
+		Short: "Import the next controller intermediate generation",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return rotateControllerGeneration(cmd)
+		},
+	}
+	command.Flags().String(keystoreFlag, "", "path of the age keystore to rotate")
+	command.Flags().String(keyFlag, "", "next controller intermediate private key")
+	command.Flags().String(certFlag, "", "next controller intermediate certificate")
+	_ = command.MarkFlagRequired(keystoreFlag)
+	_ = command.MarkFlagRequired(keyFlag)
+	_ = command.MarkFlagRequired(certFlag)
+	return command
+}
+
+func newCATrustCommand() *cobra.Command {
+	command := &cobra.Command{
+		Use:   "trust",
+		Short: "Admit a customer root as a management trust anchor",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return admitCustomerRoot(cmd)
+		},
+	}
+	command.Flags().String(keystoreFlag, "", "path of the age keystore to update")
+	command.Flags().String(rootFlag, "", "customer root certificate to admit")
+	_ = command.MarkFlagRequired(keystoreFlag)
 	_ = command.MarkFlagRequired(rootFlag)
 	return command
 }
@@ -320,6 +354,74 @@ func importControllerIdentity(cmd *cobra.Command) error {
 	return err
 }
 
+func rotateControllerGeneration(cmd *cobra.Command) error {
+	keystorePath, err := cmd.Flags().GetString(keystoreFlag)
+	if err != nil {
+		return err
+	}
+	keyPath, err := cmd.Flags().GetString(keyFlag)
+	if err != nil {
+		return err
+	}
+	certificatePath, err := cmd.Flags().GetString(certFlag)
+	if err != nil {
+		return err
+	}
+
+	keyPEM, err := os.ReadFile(keyPath)
+	if err != nil {
+		return fmt.Errorf("ca rotate: cannot read %s", keyPath)
+	}
+	certificatePEM, err := os.ReadFile(certificatePath)
+	if err != nil {
+		return fmt.Errorf("ca rotate: cannot read %s", certificatePath)
+	}
+
+	_, generation, err := keystore.Rotate(cmd.Context(), keystorePath, os.Getenv(config.EnvKeystorePassphrase), keyPEM, certificatePEM)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(keyPath); err != nil {
+		return fmt.Errorf("ca rotate: the keystore is sealed but the plaintext key %s remains", keyPath)
+	}
+
+	fingerprint, err := generation.Fingerprint()
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "keystore: %s\ngeneration: %d\nfingerprint: %s\nexpires_at: %s\n",
+		keystorePath, generation.Generation, fingerprint, generation.NotAfter.Format(time.RFC3339))
+	return err
+}
+
+func admitCustomerRoot(cmd *cobra.Command) error {
+	keystorePath, err := cmd.Flags().GetString(keystoreFlag)
+	if err != nil {
+		return err
+	}
+	rootPath, err := cmd.Flags().GetString(rootFlag)
+	if err != nil {
+		return err
+	}
+
+	rootPEM, err := os.ReadFile(rootPath)
+	if err != nil {
+		return fmt.Errorf("ca trust: cannot read %s", rootPath)
+	}
+	identity, err := keystore.Trust(cmd.Context(), keystorePath, os.Getenv(config.EnvKeystorePassphrase), rootPEM)
+	if err != nil {
+		return err
+	}
+	trusted, err := identity.TrustedRootCertificates()
+	if err != nil {
+		return err
+	}
+
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "keystore: %s\ntrusted_roots: %d\nfingerprint: %s\n",
+		keystorePath, len(trusted), keystore.Fingerprint(trusted[len(trusted)-1]))
+	return err
+}
+
 func showControllerIdentity(cmd *cobra.Command) error {
 	keystorePath, err := cmd.Flags().GetString(keystoreFlag)
 	if err != nil {
@@ -339,9 +441,36 @@ func showControllerIdentity(cmd *cobra.Command) error {
 		return err
 	}
 
-	_, err = fmt.Fprintf(cmd.OutOrStdout(), "dns_name: %s\nfingerprint: %s\nexpires_at: %s\n",
-		identity.DNSName, fingerprint, expiresAt.Format(time.RFC3339))
-	return err
+	out := cmd.OutOrStdout()
+	if _, err := fmt.Fprintf(out, "dns_name: %s\nfingerprint: %s\nexpires_at: %s\n",
+		identity.DNSName, fingerprint, expiresAt.Format(time.RFC3339)); err != nil {
+		return err
+	}
+	for _, generation := range identity.Generations() {
+		generationFingerprint, err := generation.Fingerprint()
+		if err != nil {
+			return err
+		}
+		state := "retired"
+		if generation.Active {
+			state = "active"
+		}
+		if _, err := fmt.Fprintf(out, "generation: %d %s %s %s\n",
+			generation.Generation, state, generationFingerprint, generation.NotAfter.Format(time.RFC3339)); err != nil {
+			return err
+		}
+	}
+	trusted, err := identity.TrustedRootCertificates()
+	if err != nil {
+		return err
+	}
+	for _, root := range trusted {
+		if _, err := fmt.Fprintf(out, "trusted_root: %s %s\n",
+			keystore.Fingerprint(root), root.NotAfter.UTC().Format(time.RFC3339)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func readRoot(directory string) (keystore.RootCA, error) {

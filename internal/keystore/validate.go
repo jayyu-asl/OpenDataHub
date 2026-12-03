@@ -7,44 +7,54 @@ import (
 	"time"
 )
 
-func validate(identity Identity, now time.Time, dnsName string) error {
+func validate(identity Identity, now time.Time, dnsName string, public *PublicRoots) error {
 	if identity.SchemaVersion != SchemaVersion {
 		return fmt.Errorf("%w: %d", ErrSchemaVersion, identity.SchemaVersion)
 	}
-
-	key, err := identity.PrivateKey()
-	if err != nil {
-		return err
-	}
-	certificate, err := identity.Certificate()
-	if err != nil {
-		return err
-	}
-	if !key.PublicKey.Equal(certificate.PublicKey) {
-		return ErrKeyMismatch
-	}
-	if !isControllerCA(certificate) {
-		return fmt.Errorf("%w: %s", ErrNotCA, certificate.Subject.CommonName)
+	if len(identity.Intermediates) == 0 {
+		return fmt.Errorf("%w: the document carries no intermediate generation", ErrGeneration)
 	}
 
-	chain, err := identity.Chain()
-	if err != nil {
-		return err
-	}
 	root, err := identity.Root()
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(root.Raw, chain[len(chain)-1].Raw) {
-		return fmt.Errorf("%w: the chain does not end at the configured root", ErrChain)
-	}
 	if err := isSelfSignedRoot(root); err != nil {
 		return err
 	}
-	if err := ordersToRoot(certificate, chain); err != nil {
-		return err
+
+	for _, generation := range identity.Intermediates {
+		key, err := generation.PrivateKey()
+		if err != nil {
+			return err
+		}
+		certificate, err := generation.Certificate()
+		if err != nil {
+			return err
+		}
+		if !key.PublicKey.Equal(certificate.PublicKey) {
+			return fmt.Errorf("%w: generation %d", ErrKeyMismatch, generation.Generation)
+		}
+		if !isControllerCA(certificate) {
+			return fmt.Errorf("%w: %s", ErrNotCA, certificate.Subject.CommonName)
+		}
+		if !generation.NotAfter.Equal(certificate.NotAfter.UTC()) {
+			return fmt.Errorf("%w: generation %d records %s, the certificate expires at %s", ErrGeneration,
+				generation.Generation, generation.NotAfter.UTC().Format(time.RFC3339), certificate.NotAfter.UTC().Format(time.RFC3339))
+		}
+		if err := certificate.CheckSignatureFrom(root); err != nil {
+			return fmt.Errorf("%w: generation %d is not signed by the root", ErrChain, generation.Generation)
+		}
 	}
 
+	active, err := identity.ActiveGeneration()
+	if err != nil {
+		return err
+	}
+	certificate, err := active.Certificate()
+	if err != nil {
+		return err
+	}
 	if err := withinLifetime(now, certificate); err != nil {
 		return err
 	}
@@ -60,6 +70,26 @@ func validate(identity Identity, now time.Time, dnsName string) error {
 	}
 	if dnsName != "" && dnsName != identity.DNSName {
 		return fmt.Errorf("%w: the keystore names %s, the configuration names %s", ErrDNSName, identity.DNSName, dnsName)
+	}
+
+	trusted, err := identity.TrustedRootCertificates()
+	if err != nil {
+		return err
+	}
+	for _, trustedRoot := range trusted {
+		if err := admissibleRoot(trustedRoot, public); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func admissibleRoot(certificate *x509.Certificate, public *PublicRoots) error {
+	if !certificate.IsCA || !certificate.BasicConstraintsValid || certificate.KeyUsage&x509.KeyUsageCertSign == 0 {
+		return fmt.Errorf("%w: %s", ErrTrustedRoot, certificate.Subject.CommonName)
+	}
+	if public.Trusts(certificate) {
+		return fmt.Errorf("%w: %s", ErrPublicRoot, certificate.Subject.CommonName)
 	}
 	return nil
 }
@@ -81,20 +111,6 @@ func isSelfSignedRoot(certificate *x509.Certificate) error {
 	}
 	if err := certificate.CheckSignatureFrom(certificate); err != nil {
 		return fmt.Errorf("%w: the offline root signature is invalid", ErrChain)
-	}
-	return nil
-}
-
-func ordersToRoot(certificate *x509.Certificate, chain []*x509.Certificate) error {
-	child := certificate
-	for _, parent := range chain {
-		if !parent.IsCA || parent.KeyUsage&x509.KeyUsageCertSign == 0 {
-			return fmt.Errorf("%w: %s is not a signing CA", ErrChain, parent.Subject.CommonName)
-		}
-		if err := child.CheckSignatureFrom(parent); err != nil {
-			return fmt.Errorf("%w: %s is not signed by %s", ErrChain, child.Subject.CommonName, parent.Subject.CommonName)
-		}
-		child = parent
 	}
 	return nil
 }

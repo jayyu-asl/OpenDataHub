@@ -12,18 +12,21 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
+	"github.com/jayyu-asl/OpenDataHub/internal/pki"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
 const (
 	StateInventory = "inventory"
 	StateEnrolled  = "enrolled"
+	StateRevoked   = "revoked"
 
 	TokenLifetime = 60 * time.Minute
 
 	actionClusterCreate = "inventory_cluster_create"
 	actionHostCreate    = "inventory_host_create"
 	actionTokenIssue    = "enrollment_token_issue"
+	actionHostRevoke    = "host_revoke"
 
 	objectCluster         = "cluster"
 	objectHost            = "host"
@@ -65,15 +68,31 @@ type Cluster struct {
 }
 
 type Host struct {
-	HostID                string     `json:"host_id"`
-	Cluster               string     `json:"cluster"`
-	DNSName               string     `json:"dns_name"`
-	SSHHostKeyFingerprint string     `json:"ssh_host_key_fingerprint"`
-	State                 string     `json:"state"`
-	AgentID               *string    `json:"agent_id" jsonschema:"nullable"`
-	AgentVersion          *string    `json:"agent_version" jsonschema:"nullable"`
-	LastSeenAt            *time.Time `json:"last_seen_at" jsonschema:"nullable"`
-	EnrolledAt            *time.Time `json:"enrolled_at" jsonschema:"nullable"`
+	HostID                string       `json:"host_id"`
+	Cluster               string       `json:"cluster"`
+	DNSName               string       `json:"dns_name"`
+	SSHHostKeyFingerprint string       `json:"ssh_host_key_fingerprint"`
+	State                 string       `json:"state"`
+	AgentID               *string      `json:"agent_id" jsonschema:"nullable"`
+	AgentVersion          *string      `json:"agent_version" jsonschema:"nullable"`
+	LastSeenAt            *time.Time   `json:"last_seen_at" jsonschema:"nullable"`
+	EnrolledAt            *time.Time   `json:"enrolled_at" jsonschema:"nullable"`
+	Certificate           *Certificate `json:"certificate" jsonschema:"nullable"`
+}
+
+type Certificate struct {
+	Serial       string    `json:"serial"`
+	Generation   int       `json:"generation"`
+	NotAfter     time.Time `json:"not_after"`
+	RenewalDueAt time.Time `json:"renewal_due_at"`
+	State        string    `json:"state"`
+}
+
+type Revocation struct {
+	HostID         string    `json:"host_id"`
+	State          string    `json:"state"`
+	RevokedAt      time.Time `json:"revoked_at"`
+	AlreadyRevoked bool      `json:"already_revoked"`
 }
 
 type IssuedToken struct {
@@ -231,7 +250,133 @@ FROM host WHERE cluster_name = ? ORDER BY dns_name`)
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("inventory: cannot list the hosts: %w", err)
 	}
+
+	certificates, err := s.currentCertificates(ctx, cluster)
+	if err != nil {
+		return nil, err
+	}
+	for index := range hosts {
+		hosts[index].Certificate = certificates[hosts[index].HostID]
+	}
 	return hosts, nil
+}
+
+func (s *Service) currentCertificates(ctx context.Context, cluster string) (map[string]*Certificate, error) {
+	query := store.Bind(s.engine, `SELECT c.host_id, c.serial, c.generation, c.not_before, c.not_after, CURRENT_TIMESTAMP(6)
+FROM agent_certificate c JOIN host h ON h.host_id = c.host_id
+WHERE h.cluster_name = ? AND c.superseded_at IS NULL AND c.revoked_at IS NULL`)
+	rows, err := s.db.SQL().QueryContext(ctx, query, cluster)
+	if err != nil {
+		return nil, fmt.Errorf("inventory: cannot read the host certificates: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	certificates := map[string]*Certificate{}
+	for rows.Next() {
+		var hostID string
+		var certificate Certificate
+		var notBefore time.Time
+		var now time.Time
+		if err := rows.Scan(&hostID, &certificate.Serial, &certificate.Generation, &notBefore, &certificate.NotAfter, &now); err != nil {
+			return nil, fmt.Errorf("inventory: cannot read a host certificate: %w", err)
+		}
+		certificate.NotAfter = certificate.NotAfter.UTC()
+		now = now.UTC()
+		certificate.RenewalDueAt = pki.RenewalDueAt(notBefore.UTC(), certificate.NotAfter)
+		certificate.State = pki.State(now, notBefore.UTC(), certificate.NotAfter)
+
+		existing, found := certificates[hostID]
+		if found && !certificate.NotAfter.After(existing.NotAfter) {
+			continue
+		}
+		current := certificate
+		certificates[hostID] = &current
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("inventory: cannot read the host certificates: %w", err)
+	}
+	return certificates, nil
+}
+
+func (s *Service) RevokeHost(ctx context.Context, principal api.Principal, cluster, hostID string) (Revocation, error) {
+	switch {
+	case cluster == "":
+		return Revocation{}, api.Deny(api.CodeInvalidRequest, map[string]string{"field": "cluster"})
+	case hostID == "":
+		return Revocation{}, api.Deny(api.CodeInvalidRequest, map[string]string{"field": "host"})
+	}
+
+	var revocation Revocation
+	err := s.db.WithTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		state, already, err := readHostForRevocation(ctx, tx, s.engine, cluster, hostID)
+		if err != nil {
+			return err
+		}
+		if state == "" {
+			return api.Deny(api.CodeNotFound, map[string]string{"reason": reasonHostNotFound})
+		}
+
+		if !already {
+			query := store.Bind(s.engine, "UPDATE host SET state = ?, revoked_at = CURRENT_TIMESTAMP(6) WHERE host_id = ? AND cluster_name = ?")
+			if _, err := tx.ExecContext(ctx, query, StateRevoked, hostID, cluster); err != nil {
+				return fmt.Errorf("inventory: cannot revoke the host: %w", err)
+			}
+		}
+		query := store.Bind(s.engine, "UPDATE agent_certificate SET revoked_at = CURRENT_TIMESTAMP(6) WHERE host_id = ? AND revoked_at IS NULL")
+		if _, err := tx.ExecContext(ctx, query, hostID); err != nil {
+			return fmt.Errorf("inventory: cannot revoke the host certificates: %w", err)
+		}
+
+		revokedAt, err := readHostRevocation(ctx, tx, s.engine, hostID)
+		if err != nil {
+			return err
+		}
+		revocation = Revocation{HostID: hostID, State: StateRevoked, RevokedAt: revokedAt, AlreadyRevoked: already}
+
+		detail := map[string]any{"already_revoked": already}
+		return audit.Append(ctx, tx, s.engine, audit.Event{
+			Actor:           principal.Identity,
+			Effective:       principal.Effective,
+			Scope:           cluster,
+			Action:          actionHostRevoke,
+			ObjectType:      objectHost,
+			ObjectID:        hostID,
+			PrevState:       state,
+			NewState:        StateRevoked,
+			ControllerEpoch: s.epoch.Value(),
+			Detail:          detail,
+		})
+	})
+	if err != nil {
+		return Revocation{}, err
+	}
+	return revocation, nil
+}
+
+func readHostForRevocation(ctx context.Context, tx *sql.Tx, engine store.Engine, cluster, hostID string) (string, bool, error) {
+	var state string
+	var revokedAt sql.NullTime
+	query := store.Bind(engine, "SELECT state, revoked_at FROM host WHERE cluster_name = ? AND host_id = ? FOR UPDATE")
+	err := tx.QueryRowContext(ctx, query, cluster, hostID).Scan(&state, &revokedAt)
+	switch {
+	case err == sql.ErrNoRows:
+		return "", false, nil
+	case err != nil:
+		return "", false, fmt.Errorf("inventory: cannot read the host: %w", err)
+	}
+	return state, state == StateRevoked || revokedAt.Valid, nil
+}
+
+func readHostRevocation(ctx context.Context, tx *sql.Tx, engine store.Engine, hostID string) (time.Time, error) {
+	var revokedAt sql.NullTime
+	query := store.Bind(engine, "SELECT revoked_at FROM host WHERE host_id = ?")
+	if err := tx.QueryRowContext(ctx, query, hostID).Scan(&revokedAt); err != nil {
+		return time.Time{}, fmt.Errorf("inventory: cannot read the host revocation: %w", err)
+	}
+	if !revokedAt.Valid {
+		return time.Time{}, fmt.Errorf("inventory: the host carries no revocation time")
+	}
+	return revokedAt.Time.UTC(), nil
 }
 
 func (s *Service) IssueEnrollmentToken(ctx context.Context, principal api.Principal, cluster, hostID string) (IssuedToken, error) {
