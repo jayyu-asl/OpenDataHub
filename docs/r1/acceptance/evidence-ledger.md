@@ -38,7 +38,7 @@ The release evidence record required by `ODH-ACC-004`. One row is **one requirem
 
 ## Pre-execution seed
 
-Before any run, each case contributes rows with `state = pending-owner`, `actual_result = not-run`, the requirement identifiers already mapped and the blocker named. That seed is the planning half of the handoff: it makes the remaining gaps countable instead of invisible.
+[ledger-seed.md](ledger-seed.md) holds the seeded rows. Before any run, each case contributes rows with `state = pending-owner`, `actual_result = not-run`, the requirement identifiers already mapped and the blocker named. That seed is the planning half of the handoff: it makes the remaining gaps countable instead of invisible.
 
 ## Gates
 
