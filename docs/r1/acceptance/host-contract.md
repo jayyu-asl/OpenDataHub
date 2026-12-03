@@ -28,6 +28,36 @@ That works because the lists describe **what a principal may do to a role family
 
 Control-plane identifiers are a fixed product vocabulary — `nn1`/`nn2`, `rm1`/`rm2`, `jn1`–`jn3`, `zk1`–`zk3`, `hms1`/`hms2`, `rng1`/`rng2`, `af-sch1`/`af-sch2` — so every unit and actuator instance can stay **literal** in the shared list even though placement is free. Families whose instance count varies with the shape — DataNode, NodeManager, Trino worker — use a family wildcard, because there is no bounded vocabulary to enumerate.
 
+## What the two Go processes actually do
+
+Manager (principal A on its host):
+
+- Serves the API, UI and RBAC, holds the durable operation records and the approval/fencing rules in the management database, and dispatches typed requests to Agents over mutual TLS.
+- Performs host installation and declared change by connecting to each host as A over the verified SSH route: packages, accounts, directories, payloads, configuration, units.
+- Controls management-role units on its own host.
+
+Agent (principal B, non-root):
+
+- Receives typed requests, changes the state of data-plane and foundation role units, runs the admitted role actuator units, and reports results and observations.
+- Never installs anything, never writes configuration or bundles, never runs a component binary, never holds a component principal.
+
+Neither process becomes a component. A component runs as its own account because its unit says so.
+
+## Observation and collection
+
+The Agent needs no privilege to answer "what is happening".
+
+| What | How | Privilege |
+| --- | --- | --- |
+| Unit state | `systemctl show` and unit properties | none |
+| Component health | The component's own HTTP endpoint on localhost, in its own protocol | network only |
+| Metrics | Prometheus scrapes the components; the Agent queries the Prometheus HTTP API | none |
+| Logs | Alloy ships files and journals to VictoriaLogs; the Agent queries VictoriaLogs | none |
+| Configuration drift | A compares against recorded digests during change and verification; world-readable configuration can be hashed unprivileged | none for the Agent |
+| Journals read directly, if ever | `systemd-journal` group membership | group, not `sudo` |
+
+Explicitly out of reach for the Agent: component log files outside the journal, keytabs, data directories, and any component principal. If a diagnostic needs one of those, it is a declared change under A or an operator action, not an Agent capability.
+
 ## Why the lists are literal
 
 The reviewed artifact is the `sudoers` file itself, not a template and not a privileged wrapper, together with the actuator unit files it may start. A customer security review has to read the real command and be able to say what it does. A single opaque helper would move that review inside a binary the customer cannot inspect, so there is no helper on either list.
@@ -74,6 +104,7 @@ The two lists belong to two principals: A installs and controls management roles
 | Start, stop or restart a management role — Manager, management database, single-active authority | `systemctl` entry on List A | Authority is single-active; the Agent never moves it |
 | Package, account, directory, payload, configuration and unit installation | Literal entries on List A | Host installation |
 | Native administrative action — planned NameNode or ResourceManager transition, safe-mode change, namespace save | **No sudo entry at all.** A role actuator unit runs the literal command as the role's own account | The action needs that service's superuser principal, keytab and local configuration; root has none of them, and the Agent is not that account |
+| Reading unit state, health, metrics, logs and world-readable configuration | No entry | Unprivileged; see the collection table above |
 | Patroni switchover or failover | No entry | The Agent calls the local Patroni REST interface with mutual TLS |
 | Mount, capacity, unit-state and log probes | No entry | Unprivileged |
 
