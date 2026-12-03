@@ -281,6 +281,40 @@ var semanticCases = []seamCase{
 		},
 	},
 	{
+		Name: "the audit chain migration reapplies over an existing index",
+		Run: func(t *testing.T, db *store.DB) {
+			mustExec(t, db, "DELETE FROM schema_migration WHERE version = ?", "0100")
+			if err := store.Migrate(context.Background(), db); err != nil {
+				t.Fatalf("reapply the audit chain version: %v", err)
+			}
+
+			recorded := false
+			for _, row := range ledger(t, db) {
+				if row.Version != "0100" {
+					continue
+				}
+				recorded = true
+				if row.Checksum != embeddedChecksum(t, db.Engine(), "0100") {
+					t.Fatalf("version 0100 checksum = %s", row.Checksum)
+				}
+			}
+			if !recorded {
+				t.Fatal("version 0100 was not recorded after the reapply")
+			}
+
+			mustExec(t, db, "INSERT INTO management_audit (actor, action, object_type, object_id, controller_epoch, prev_hash, row_hash) VALUES (?, ?, ?, ?, ?, ?, ?)",
+				"operator", "operation.approve", "operation", "op-1", 1, "", strings.Repeat("a", 64))
+			err := exec(t, db, "INSERT INTO management_audit (actor, action, object_type, object_id, controller_epoch, prev_hash, row_hash) VALUES (?, ?, ?, ?, ?, ?, ?)",
+				"operator", "operation.approve", "operation", "op-2", 1, "", strings.Repeat("b", 64))
+			if err == nil {
+				t.Fatal("the chain accepted a second row with the same previous hash")
+			}
+			if !store.IsDuplicateKey(err) {
+				t.Fatalf("err = %v, want a duplicate key", err)
+			}
+		},
+	},
+	{
 		Name: "migrating twice is a no-op",
 		Run: func(t *testing.T, db *store.DB) {
 			before := ledgerSummary(ledger(t, db))

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
+	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/version"
 )
@@ -19,6 +20,7 @@ func Registry(deps Dependencies) *api.Registry {
 		Version: version.Current(),
 		Ready:   deps.ready,
 	})
+	api.RegisterAudit(registry, api.AuditDeps{Verify: deps.verifyAudit})
 	return registry
 }
 
@@ -31,4 +33,11 @@ func (d Dependencies) ready(ctx context.Context) error {
 		return errors.New("app: the management database is not open")
 	}
 	return d.Store.SQL().PingContext(ctx)
+}
+
+func (d Dependencies) verifyAudit(ctx context.Context) (audit.Result, error) {
+	if d.Store == nil {
+		return audit.Result{}, errors.New("app: the management database is not open")
+	}
+	return audit.Verify(ctx, d.Store)
 }

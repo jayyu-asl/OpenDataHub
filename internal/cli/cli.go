@@ -25,7 +25,20 @@ const (
 	serverFlag    = "server"
 	tokenFlag     = "token"
 	jsonFlag      = "json"
+
+	verifyAuditChainID = "verifyAuditChain"
 )
+
+type auditGap struct {
+	Position int64  `json:"position"`
+	Code     string `json:"code"`
+}
+
+type auditVerification struct {
+	Valid    bool      `json:"valid"`
+	Entries  int64     `json:"entries"`
+	FirstGap *auditGap `json:"first_gap"`
+}
 
 var httpMethods = []string{"get", "put", "post", "delete", "patch", "head", "options", "trace"}
 
@@ -186,7 +199,25 @@ func call(cmd *cobra.Command, op operation) error {
 	if response.StatusCode >= http.StatusBadRequest {
 		return fmt.Errorf("the manager refused the request with status %d", response.StatusCode)
 	}
-	return nil
+	return outcome(op, body)
+}
+
+func outcome(op operation, body []byte) error {
+	if op.ID != verifyAuditChainID {
+		return nil
+	}
+
+	var verification auditVerification
+	if err := json.Unmarshal(body, &verification); err != nil {
+		return fmt.Errorf("%s: cannot read the verification result: %w", op.ID, err)
+	}
+	if verification.Valid {
+		return nil
+	}
+	if verification.FirstGap == nil {
+		return fmt.Errorf("%s: the chain is invalid", op.ID)
+	}
+	return fmt.Errorf("%s: the chain is invalid at position %d (%s)", op.ID, verification.FirstGap.Position, verification.FirstGap.Code)
 }
 
 func buildEndpoint(cmd *cobra.Command, server string, op operation) (string, error) {
