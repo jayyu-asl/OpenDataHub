@@ -7,13 +7,15 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
+	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/version"
 )
 
 type Dependencies struct {
-	Store *store.DB
-	Auth  *auth.Service
+	Store    *store.DB
+	Auth     *auth.Service
+	Identity *keystore.Identity
 }
 
 func Registry(deps Dependencies) *api.Registry {
