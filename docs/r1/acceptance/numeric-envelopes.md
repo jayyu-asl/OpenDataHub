@@ -38,6 +38,25 @@ Classes: **F** frozen contract bound; **P** procedure frozen, value measured on 
 
 A P value is written into the [ledger](evidence-ledger.md) with its run identity. A P row with no run is `pending-owner`; it is never filled with a planning estimate.
 
+### FIX-VOL declared parameter set
+
+The volume fixture behind P-01 to P-09. These are declared inputs, not measured results; a run records which combination it used.
+
+| Parameter | Declared values | Feeds |
+| --- | --- | --- |
+| Rows per partition | 10^4, 10^5, 10^6 | P-01, P-03, P-05 |
+| Bytes per row | 200 B, 1 KiB | P-03, P-05 |
+| Partitions per day and days retained | 24 partitions over 3 days; 1 partition over 30 days | P-01, P-02, P-05 |
+| Target file size | 64 MiB, 256 MiB | P-01, P-04 |
+| Submissions in flight | 1, 4, 5 | P-03, P-06 |
+| Interactive query set | six queries: point lookup, range scan, group-by, join, top-N, full scan | P-02, P-06 |
+| Trial wall-clock cap | 30 minutes per trial; 2 hours only for the 10^6-row configuration | P-01 |
+| Reconstruction data set | 1 GiB and 10 GiB under `RS-3-2-1024k` | P-04 |
+| Audit event rate | 100/s and 1000/s | P-07 |
+| Measurement driver | external driver, monotonic clock, UTC correlation with native events | every P row |
+
+The correctness fixture FIX-CORRECT is separate and fixed in [cases.md](cases.md); it never becomes a performance input.
+
 ## N — outside R1
 
 | Item | Why |

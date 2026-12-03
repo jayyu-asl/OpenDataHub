@@ -11,6 +11,7 @@ Nothing here is a test result, a certification or a support publication. Every s
 | [numeric-envelopes.md](numeric-envelopes.md) | Which numbers are contract bounds, which are measured later, and which are out of R1 |
 | [cases.md](cases.md) | The admitted case inventory, its fixtures and its pass conditions |
 | [evidence-ledger.md](evidence-ledger.md) | The record shape, its states, its owners and its gates |
+| [ledger-seed.md](ledger-seed.md) | The 27 seeded rows that exist before any run, and the requirement coverage they close |
 | [host-contract.md](host-contract.md) | Accounts, paths, and the two generated literal sudo lists a customer reviews |
 
 ## Substrate
