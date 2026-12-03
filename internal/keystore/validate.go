@@ -35,7 +35,7 @@ func validate(identity Identity, now time.Time, dnsName string, public *PublicRo
 		if !key.PublicKey.Equal(certificate.PublicKey) {
 			return fmt.Errorf("%w: generation %d", ErrKeyMismatch, generation.Generation)
 		}
-		if !isControllerCA(certificate) {
+		if !IsControllerCA(certificate) {
 			return fmt.Errorf("%w: %s", ErrNotCA, certificate.Subject.CommonName)
 		}
 		if !generation.NotAfter.Equal(certificate.NotAfter.UTC()) {
@@ -94,7 +94,7 @@ func admissibleRoot(certificate *x509.Certificate, public *PublicRoots) error {
 	return nil
 }
 
-func isControllerCA(certificate *x509.Certificate) bool {
+func IsControllerCA(certificate *x509.Certificate) bool {
 	return certificate.IsCA &&
 		certificate.BasicConstraintsValid &&
 		certificate.KeyUsage&x509.KeyUsageCertSign != 0 &&
