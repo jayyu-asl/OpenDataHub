@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"net/http"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
@@ -16,6 +17,7 @@ type Dependencies struct {
 	Store    *store.DB
 	Auth     *auth.Service
 	Identity *keystore.Identity
+	UI       http.Handler
 }
 
 func Registry(deps Dependencies) *api.Registry {
@@ -26,6 +28,9 @@ func Registry(deps Dependencies) *api.Registry {
 	})
 	api.RegisterAudit(registry, api.AuditDeps{Verify: deps.verifyAudit})
 	auth.Register(registry, deps.Auth)
+	if deps.UI != nil {
+		registry.SetFallback(deps.UI)
+	}
 	return registry
 }
 

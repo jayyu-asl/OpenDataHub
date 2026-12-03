@@ -7,11 +7,15 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
 
-const RequestIDHeader = "X-Request-Id"
+const (
+	RequestIDHeader = "X-Request-Id"
+	apiPrefix       = "/api/"
+)
 
 type Grant struct {
 	Scope  string `json:"scope"`
@@ -67,14 +71,22 @@ func (denyAll) Authorize(context.Context, *http.Request, Operation) (Principal, 
 var DenyAll Authorizer = denyAll{}
 
 type Registry struct {
-	mu     sync.Mutex
-	ops    []Operation
-	ids    map[string]bool
-	routes map[string]bool
+	mu       sync.Mutex
+	ops      []Operation
+	ids      map[string]bool
+	routes   map[string]bool
+	fallback http.Handler
 }
 
 func NewRegistry() *Registry {
 	return &Registry{ids: map[string]bool{}, routes: map[string]bool{}}
+}
+
+func (r *Registry) SetFallback(handler http.Handler) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.fallback = handler
 }
 
 func (r *Registry) Add(op Operation) {
@@ -101,16 +113,29 @@ func (r *Registry) operations() []Operation {
 	return append([]Operation(nil), r.ops...)
 }
 
+func (r *Registry) unmatched() http.Handler {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return r.fallback
+}
+
 func (r *Registry) Handler(auth Authorizer) http.Handler {
 	if auth == nil {
 		auth = DenyAll
 	}
+
+	fallback := r.unmatched()
 
 	mux := http.NewServeMux()
 	for _, op := range r.operations() {
 		mux.Handle(op.Method+" "+op.Path, dispatch(op, auth))
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if fallback != nil && !strings.HasPrefix(r.URL.Path, apiPrefix) {
+			fallback.ServeHTTP(w, r)
+			return
+		}
 		Fail(w, r, http.StatusNotFound, CodeNotFound, nil)
 	})
 
