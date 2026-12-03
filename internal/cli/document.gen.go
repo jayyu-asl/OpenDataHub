@@ -140,7 +140,7 @@ var documentJSON = []byte(`{
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "ok",
             "content": {
               "application/json": {
@@ -427,7 +427,7 @@ var documentJSON = []byte(`{
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "ok",
             "content": {
               "application/json": {
@@ -639,7 +639,7 @@ var documentJSON = []byte(`{
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "ok",
             "content": {
               "application/json": {

@@ -40,6 +40,7 @@ type Operation struct {
 	ScopeIn     string
 	Request     any
 	Response    any
+	Success     int
 	Handler     http.HandlerFunc
 }
 

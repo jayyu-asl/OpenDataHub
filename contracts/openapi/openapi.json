@@ -136,7 +136,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "ok",
             "content": {
               "application/json": {
@@ -423,7 +423,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "ok",
             "content": {
               "application/json": {
@@ -635,7 +635,7 @@
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "ok",
             "content": {
               "application/json": {
