@@ -85,6 +85,7 @@ type Service struct {
 	selectOperation string
 	selectSteps     string
 	selectIntents   string
+	selectAttempts  string
 }
 
 type Submission struct {
@@ -103,16 +104,28 @@ type Result struct {
 }
 
 type TargetIntent struct {
-	ID           string `json:"intent_id"`
-	Ref          string `json:"ref"`
-	Service      string `json:"service"`
-	Host         string `json:"host"`
-	DesiredState string `json:"desired_state"`
-	Probe        string `json:"probe"`
-	EffectClass  string `json:"effect_class"`
-	State        string `json:"state"`
-	Fence        int64  `json:"fence"`
-	AttemptCount int    `json:"attempt_count"`
+	ID           string    `json:"intent_id"`
+	Ref          string    `json:"ref"`
+	Service      string    `json:"service"`
+	Host         string    `json:"host"`
+	DesiredState string    `json:"desired_state"`
+	Probe        string    `json:"probe"`
+	EffectClass  string    `json:"effect_class"`
+	State        string    `json:"state"`
+	Fence        int64     `json:"fence"`
+	AttemptCount int       `json:"attempt_count"`
+	RefusalKind  string    `json:"refusal_kind"`
+	Attempts     []Attempt `json:"attempts"`
+}
+
+type Attempt struct {
+	ID          string     `json:"attempt_id"`
+	Fence       int64      `json:"fence"`
+	State       string     `json:"state"`
+	RefusalKind string     `json:"refusal_kind"`
+	IssuedAt    time.Time  `json:"issued_at"`
+	AckedAt     *time.Time `json:"acked_at" jsonschema:"nullable"`
+	ResultAt    *time.Time `json:"result_at" jsonschema:"nullable"`
 }
 
 type StepState struct {
@@ -226,6 +239,7 @@ func New(opts Options) (*Service, error) {
 	service.selectOperation = store.Bind(engine, "SELECT operation_id, scope, kind, state, plan_digest, request_digest, plan_snapshot, requested_by, approved_by, approved_at, created_at, controller_epoch FROM operation WHERE operation_id = ? AND scope = ?")
 	service.selectSteps = store.Bind(engine, "SELECT step_id, ordinal, name, depends_on FROM operation_step WHERE operation_id = ? ORDER BY ordinal")
 	service.selectIntents = store.Bind(engine, "SELECT t.intent_id, t.step_id, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence, t.attempt_count FROM target_intent t JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY s.ordinal, t.target_ref")
+	service.selectAttempts = store.Bind(engine, "SELECT a.attempt_id, a.intent_id, a.fence, a.state, a.refusal_kind, a.issued_at, a.acked_at, a.result_at FROM attempt a JOIN target_intent t ON t.intent_id = a.intent_id JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY a.fence")
 	return service, nil
 }
 
@@ -617,12 +631,63 @@ func (s *Service) readSteps(ctx context.Context, operationID string) ([]StepStat
 		if !found {
 			continue
 		}
+		intent.Attempts = []Attempt{}
 		steps[index].Intents = append(steps[index].Intents, intent)
 	}
 	if err := intents.Err(); err != nil {
 		return nil, fmt.Errorf("operation: cannot read the target intents: %w", err)
 	}
+
+	if err := s.readAttempts(ctx, operationID, steps); err != nil {
+		return nil, err
+	}
 	return steps, nil
+}
+
+func (s *Service) readAttempts(ctx context.Context, operationID string, steps []StepState) error {
+	rows, err := s.db.SQL().QueryContext(ctx, s.selectAttempts, operationID)
+	if err != nil {
+		return fmt.Errorf("operation: cannot read the operation attempts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	positions := map[string][2]int{}
+	for stepIndex, step := range steps {
+		for intentIndex, intent := range step.Intents {
+			positions[intent.ID] = [2]int{stepIndex, intentIndex}
+		}
+	}
+
+	for rows.Next() {
+		var record Attempt
+		var intentID string
+		var ackedAt, resultAt sql.NullTime
+		if err := rows.Scan(&record.ID, &intentID, &record.Fence, &record.State, &record.RefusalKind, &record.IssuedAt, &ackedAt, &resultAt); err != nil {
+			return fmt.Errorf("operation: cannot read an operation attempt: %w", err)
+		}
+		record.IssuedAt = record.IssuedAt.UTC()
+		if ackedAt.Valid {
+			moment := ackedAt.Time.UTC()
+			record.AckedAt = &moment
+		}
+		if resultAt.Valid {
+			moment := resultAt.Time.UTC()
+			record.ResultAt = &moment
+		}
+		position, found := positions[intentID]
+		if !found {
+			continue
+		}
+		intent := &steps[position[0]].Intents[position[1]]
+		intent.Attempts = append(intent.Attempts, record)
+		if record.RefusalKind != "" {
+			intent.RefusalKind = record.RefusalKind
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("operation: cannot read the operation attempts: %w", err)
+	}
+	return nil
 }
 
 func (s *Service) controllerEpoch() int64 {

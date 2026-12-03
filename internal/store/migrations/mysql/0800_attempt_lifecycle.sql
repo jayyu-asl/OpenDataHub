@@ -1,0 +1,12 @@
+SET @odh_attempt_refusal_kind = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE attempt ADD COLUMN refusal_kind varchar(32) NOT NULL DEFAULT '''' CHECK (refusal_kind IN ('''', ''policy_refused'', ''command_failed'', ''wrong_target_state''))', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attempt' AND COLUMN_NAME = 'refusal_kind');
+PREPARE odh_attempt_refusal_kind_stmt FROM @odh_attempt_refusal_kind;
+EXECUTE odh_attempt_refusal_kind_stmt;
+DEALLOCATE PREPARE odh_attempt_refusal_kind_stmt;
+SET @odh_target_intent_last_attempt = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE target_intent ADD COLUMN last_attempt_id varchar(64) NULL', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_intent' AND COLUMN_NAME = 'last_attempt_id');
+PREPARE odh_target_intent_last_attempt_stmt FROM @odh_target_intent_last_attempt;
+EXECUTE odh_target_intent_last_attempt_stmt;
+DEALLOCATE PREPARE odh_target_intent_last_attempt_stmt;
+SET @odh_target_intent_last_attempt_index = (SELECT IF(COUNT(*) = 0, 'CREATE INDEX target_intent_last_attempt ON target_intent (last_attempt_id)', 'SELECT 1') FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_intent' AND INDEX_NAME = 'target_intent_last_attempt');
+PREPARE odh_target_intent_last_attempt_index_stmt FROM @odh_target_intent_last_attempt_index;
+EXECUTE odh_target_intent_last_attempt_index_stmt;
+DEALLOCATE PREPARE odh_target_intent_last_attempt_index_stmt;
