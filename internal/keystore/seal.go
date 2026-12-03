@@ -48,6 +48,14 @@ func Open(ctx context.Context, path, passphrase string, options ...Option) (Iden
 	return openWith(path, passphrase, settings)
 }
 
+func OpenSealed(ctx context.Context, source []byte, passphrase string, options ...Option) (Identity, error) {
+	if err := ctx.Err(); err != nil {
+		return Identity{}, err
+	}
+
+	return decode(source, passphrase, settingsOf(options))
+}
+
 func Seal(ctx context.Context, path, passphrase string, identity Identity) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -82,6 +90,14 @@ func openWith(path, passphrase string, settings openSettings) (Identity, error) 
 			return Identity{}, fmt.Errorf("%w: %s", ErrNotFound, path)
 		}
 		return Identity{}, fmt.Errorf("%w: %s", ErrUnreadable, path)
+	}
+
+	return decode(source, passphrase, settings)
+}
+
+func decode(source []byte, passphrase string, settings openSettings) (Identity, error) {
+	if passphrase == "" {
+		return Identity{}, ErrPassphraseMissing
 	}
 
 	stored, err := decrypt(source, passphrase)
