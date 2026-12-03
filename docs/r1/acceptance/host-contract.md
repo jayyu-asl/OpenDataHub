@@ -64,6 +64,21 @@ Forbidden wildcard positions: executable path, run-as identity, the destination 
 
 `sudoers` matches the whole command line with `fnmatch`, where `*` also spans `/`. That is why a wildcard is admitted only where the literal text around it already fixes the path, the family or the repository.
 
+## Which identity each effect needs
+
+Root is only ever for host state and unit control. A native administrative command runs as the service account that owns the Kerberos identity, never as root.
+
+| Effect | Identity in the entry | Why |
+| --- | --- | --- |
+| Start, stop or restart a data-plane or foundation role | `(root)` on List B | `systemd` unit control |
+| Start, stop or restart a management role — Manager, management database, single-active authority | `(root)` on List A | Authority is single-active; the Agent never moves it |
+| Package, account, directory, payload, configuration and unit installation | `(root)` on List A | Host installation |
+| Native administrative command — `hdfs haadmin`, `hdfs dfsadmin`, `yarn rmadmin` | `(odh-hdfs)` or `(odh-yarn)` on List B | Needs that service's superuser principal, keytab and local configuration. Root has none of them |
+| Patroni switchover or failover | no entry | The Agent calls the local Patroni REST interface with mutual TLS |
+| Mount, capacity, unit-state and log probes | no entry | Unprivileged |
+
+Why a service-account switch appears at all: the keytab is `0400` and owned by the service account, so `odh-agent` cannot use it directly. The alternative — giving the Agent its own administrative keytab — would widen who can act as a cluster superuser far beyond one reviewed `(odh-hdfs)` entry.
+
 ## List A — installation and declared change
 
 Shared by every host, granted to A:
@@ -79,6 +94,7 @@ odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoo
 odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload
 odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-datanode-*.service
 odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-agent.service
+odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-manager.service
 odh-manager ALL=(root) NOPASSWD: /usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *
 ```
 
@@ -111,11 +127,11 @@ odh-agent ALL=(odh-yarn) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/yarn rmadmi
 
 Where an action needs a Kerberos ticket, the corresponding `kinit` entry names the literal keytab and principal under the same role account. Managed PostgreSQL transitions do not appear at all: Patroni is driven through its local REST interface with mutual TLS as the Agent, which needs no privilege.
 
-B's list never contains `dnf`, `useradd`, `groupadd`, `install`, `tar`, `systemctl enable`, `systemctl daemon-reload`, or any write into `/etc/systemd/system`, `/etc/odh` or `/opt/odh/bundles`.
+B's list never contains `dnf`, `useradd`, `groupadd`, `install`, `tar`, `systemctl enable`, `systemctl daemon-reload`, any write into `/etc/systemd/system`, `/etc/odh` or `/opt/odh/bundles`, or the unit of any management role — the Manager, its management database or anything else whose authority is single-active.
 
 ## Residual risk, stated
 
-- The shared list grants a family on every host. On a host that does not run the family the entry is inert — no unit, no configuration, no principal — so the practical blast radius is the units present on that host. The coverage check and the manifest remain the record of intent.
+- The shared list grants a family on every host. On a host that does not run the family the entry is inert — no unit, no configuration, no principal — so the practical blast radius is the units present on that host. The coverage check and the manifest remain the record of intent, and management roles are absent from B by construction rather than by placement.
 - The package entry trusts the approved offline repository and the signed closure, not the argv: a compromised A may install any package the signed repository contains.
 - A literal administrative command can still move authority if B is compromised; that is why approval, fencing and audit live in the operation record, and `sudoers` is the last line of defence, not the first.
 - A shared list cannot express an exception for one host. A shape that needs one gets its own reviewed addition to the list, not a per-host file.
@@ -125,7 +141,7 @@ B's list never contains `dnf`, `useradd`, `groupadd`, `install`, `tar`, `systemc
 A shared list cannot express one host's exception, and that is deliberate. Before adding an entry or reaching for a per-host file, the order is:
 
 1. **Is the operating system already the bound?** Most "only this host" needs are inert elsewhere: the unit is absent, the local configuration is absent, or the role's Kerberos identity is absent, so the command fails before it can act. Examples: `hdfs haadmin -transitionToActive nn1`, `yarn rmadmin -refreshQueues`, `hdfs dfsadmin -refreshNodes`.
-2. **Is the intent actually a different principal?** Co-location is the common case: on a host that runs both a data role and the Manager, the shared List B necessarily covers both units. If the policy is "the Agent never restarts the Manager", split B into two principals — `odh-agent-data` and `odh-agent-mgmt` — installed on the same host set. Do not reintroduce a per-host file.
+2. **Is the effect on the wrong list at all?** Co-location is the case that looks hardest: one host runs both a data role and the Manager. The answer is not to widen B or to split it into per-family principals. **Management roles are not on List B.** The Manager, its management database and anything whose authority is single-active are actuated by A inside an approved change operation; B carries data-plane and foundation roles only. On a co-located host the two lists then own separate units and neither becomes an exception.
 3. **Is it customer operations rather than product privilege?** A vendor-mandated command that the customer allows on exactly one host belongs in a declared change window under A, or in the customer's own tooling, not in the shared list.
 4. **Injection is never a privilege question.** Disk detach, network partition, snapshot revert and filesystem fill run as the acceptance account on the acceptance estate; they never enter List A or List B.
 
