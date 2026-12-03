@@ -108,15 +108,16 @@ func (s *Service) Bootstrap(ctx context.Context, r *http.Request, token string, 
 	tokenHash := secretHash(token)
 
 	event := audit.Event{
-		Actor:         username,
-		Effective:     username,
-		Scope:         managerScope,
-		Action:        actionBootstrap,
-		ObjectType:    objectIdentity,
-		ObjectID:      identityID,
-		NewState:      stateCreated,
-		Detail:        map[string]any{"username": username, "grant_scope": managerScope, "grant_verb": wildcard, "grant_object": wildcard},
-		CorrelationID: requestID(r),
+		Actor:           username,
+		Effective:       username,
+		Scope:           managerScope,
+		Action:          actionBootstrap,
+		ObjectType:      objectIdentity,
+		ObjectID:        identityID,
+		NewState:        stateCreated,
+		ControllerEpoch: s.controllerEpoch(),
+		Detail:          map[string]any{"username": username, "grant_scope": managerScope, "grant_verb": wildcard, "grant_object": wildcard},
+		CorrelationID:   requestID(r),
 	}
 	err = audit.Critical(ctx, s.db, event, func(ctx context.Context, tx *sql.Tx) error {
 		var present int

@@ -38,6 +38,13 @@ func (s *Service) Authorize(ctx context.Context, r *http.Request, op api.Operati
 	requested := requestedScope(r, op)
 	required := requiredGrant(op, requested)
 
+	if op.Public && op.Mutating {
+		if s.holdsEpoch() {
+			return api.Principal{}, nil
+		}
+		return api.Principal{}, s.deny(ctx, r, op, api.Principal{}, required, requested, epochDenial())
+	}
+
 	initialized, err := s.initialized(ctx)
 	if err != nil {
 		return api.Principal{}, err
@@ -65,6 +72,10 @@ func (s *Service) Authorize(ctx context.Context, r *http.Request, op api.Operati
 		}
 	}
 
+	if op.Mutating && !s.holdsEpoch() {
+		return api.Principal{}, s.deny(ctx, r, op, principal, required, requested, epochDenial())
+	}
+
 	if op.ManagerWide {
 		if err := s.appendCrossClusterImpact(ctx, r, op, principal); err != nil {
 			return api.Principal{}, err
@@ -90,7 +101,7 @@ func (s *Service) appendCrossClusterImpact(ctx context.Context, r *http.Request,
 		Action:          actionAuthorize,
 		ObjectType:      objectRoute,
 		ObjectID:        op.ID,
-		ControllerEpoch: 0,
+		ControllerEpoch: s.controllerEpoch(),
 		Detail: map[string]any{
 			"cross_cluster_impact": true,
 			"verb":                 op.Grant.Verb,

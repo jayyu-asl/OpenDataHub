@@ -52,15 +52,16 @@ func (s *Service) SignIn(ctx context.Context, r *http.Request, username string, 
 	}
 
 	event := audit.Event{
-		Actor:         record.Username,
-		Effective:     record.Username,
-		Scope:         managerScope,
-		Action:        actionSignIn,
-		ObjectType:    objectIdentity,
-		ObjectID:      record.IdentityID,
-		NewState:      stateSignedIn,
-		Detail:        map[string]any{"method": methodCookie},
-		CorrelationID: requestID(r),
+		Actor:           record.Username,
+		Effective:       record.Username,
+		Scope:           managerScope,
+		Action:          actionSignIn,
+		ObjectType:      objectIdentity,
+		ObjectID:        record.IdentityID,
+		NewState:        stateSignedIn,
+		ControllerEpoch: s.controllerEpoch(),
+		Detail:          map[string]any{"method": methodCookie},
+		CorrelationID:   requestID(r),
 	}
 	err = audit.Critical(ctx, s.db, event, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, s.sessionOpen, sessionID, record.IdentityID, csrfHash)
@@ -97,16 +98,17 @@ func (s *Service) SignOut(ctx context.Context, r *http.Request, secret string) e
 	}
 
 	event := audit.Event{
-		Actor:         record.Username,
-		Effective:     record.Username,
-		Scope:         managerScope,
-		Action:        actionSignOut,
-		ObjectType:    objectIdentity,
-		ObjectID:      record.IdentityID,
-		PrevState:     stateSignedIn,
-		NewState:      stateSignedOut,
-		Detail:        map[string]any{"method": methodCookie},
-		CorrelationID: requestID(r),
+		Actor:           record.Username,
+		Effective:       record.Username,
+		Scope:           managerScope,
+		Action:          actionSignOut,
+		ObjectType:      objectIdentity,
+		ObjectID:        record.IdentityID,
+		PrevState:       stateSignedIn,
+		NewState:        stateSignedOut,
+		ControllerEpoch: s.controllerEpoch(),
+		Detail:          map[string]any{"method": methodCookie},
+		CorrelationID:   requestID(r),
 	}
 	revoke := store.Bind(s.engine, "UPDATE session SET revoked_at = CURRENT_TIMESTAMP(6) WHERE session_id = ? AND revoked_at IS NULL")
 	err = audit.Critical(ctx, s.db, event, func(ctx context.Context, tx *sql.Tx) error {
