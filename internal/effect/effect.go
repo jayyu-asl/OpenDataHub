@@ -188,6 +188,21 @@ func ProbeSatisfied(probe, observedState string) bool {
 	return false
 }
 
+func ObservedNotApplied(probe, desiredState, observedState string) bool {
+	if !measuredState(observedState) {
+		return false
+	}
+	return !Satisfies(probe, desiredState, observedState)
+}
+
+func measuredState(observedState string) bool {
+	switch observedState {
+	case StateActive, StateInactive, StateLeader, StateReplica:
+		return true
+	}
+	return false
+}
+
 func wantsRunning(desiredState string) bool {
 	switch desiredState {
 	case "running", "started", "active":

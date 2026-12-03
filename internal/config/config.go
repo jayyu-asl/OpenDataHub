@@ -27,6 +27,8 @@ const (
 
 	DefaultEpochLease     = 30 * time.Second
 	DefaultEpochHeartbeat = 10 * time.Second
+
+	DefaultRetryMaxAutomatic = 2
 )
 
 type Database struct {
@@ -73,6 +75,14 @@ type EpochPolicy struct {
 	Heartbeat time.Duration
 }
 
+type Retry struct {
+	MaxAutomatic *int `yaml:"max_automatic"`
+}
+
+type RetryPolicy struct {
+	MaxAutomatic int
+}
+
 type Config struct {
 	Listen       string       `yaml:"listen"`
 	BasePath     string       `yaml:"base_path"`
@@ -84,6 +94,7 @@ type Config struct {
 	Agent        Agent        `yaml:"agent"`
 	Auth         Auth         `yaml:"auth"`
 	Epoch        Epoch        `yaml:"epoch"`
+	Retry        Retry        `yaml:"retry"`
 }
 
 type keys map[string]keys
@@ -106,6 +117,9 @@ var knownKeys = keys{
 	"epoch": keys{
 		"lease":     {},
 		"heartbeat": {},
+	},
+	"retry": keys{
+		"max_automatic": {},
 	},
 }
 
@@ -173,6 +187,10 @@ func (c *Config) applyDefaults() {
 	if c.Epoch.Heartbeat == nil {
 		heartbeat := DefaultEpochHeartbeat
 		c.Epoch.Heartbeat = &heartbeat
+	}
+	if c.Retry.MaxAutomatic == nil {
+		automatic := DefaultRetryMaxAutomatic
+		c.Retry.MaxAutomatic = &automatic
 	}
 }
 
@@ -257,6 +275,9 @@ func (c Config) validate() error {
 	if *c.Epoch.Heartbeat >= *c.Epoch.Lease {
 		return fmt.Errorf("config: invalid value for epoch.heartbeat: it must be shorter than epoch.lease")
 	}
+	if *c.Retry.MaxAutomatic <= 0 {
+		return fmt.Errorf("config: invalid value for retry.max_automatic")
+	}
 	return nil
 }
 
@@ -291,6 +312,14 @@ func (e Epoch) Policy() EpochPolicy {
 	}
 	if e.Heartbeat != nil {
 		policy.Heartbeat = *e.Heartbeat
+	}
+	return policy
+}
+
+func (r Retry) Policy() RetryPolicy {
+	policy := RetryPolicy{MaxAutomatic: DefaultRetryMaxAutomatic}
+	if r.MaxAutomatic != nil {
+		policy.MaxAutomatic = *r.MaxAutomatic
 	}
 	return policy
 }
