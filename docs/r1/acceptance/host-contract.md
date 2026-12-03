@@ -188,6 +188,16 @@ There is no `hdfs`, `yarn`, `kinit`, `patronictl` or other component binary on t
 
 B's list never contains `dnf`, `useradd`, `groupadd`, `install`, `tar`, `systemctl enable`, `systemctl daemon-reload`, any write into `/etc/systemd/system`, `/etc/odh` or `/opt/odh/bundles`, or the unit of a management role.
 
+## Discovering what is missing
+
+The shipped lists are a declared **starter set**, not a claim of completeness. Two mechanisms keep the gap visible and cheap to close, and neither of them widens a list on its own.
+
+**Preflight.** The Agent can read its own effective privileges with `sudo -n -l` without running anything. The deployment therefore compares the host's actual list against the commands the manifest requires for the roles on that host, and reports every missing line before the first operation runs. A missing entry blocks the affected role and names the exact line to add.
+
+**Runtime diagnosis.** If an operation is nevertheless refused, the result distinguishes three cases explicitly: not permitted by `sudoers`, permitted but the command failed, and permitted but the target state was wrong. A permission refusal names the operation record, the literal command and the missing list, leaves no partial effect, and is never retried automatically. The operation record keeps the refusal so the gap can be closed by a reviewed change.
+
+Close the gap means changing the shared list through review — never the Agent editing `sudoers`, and never a runtime widening.
+
 ## Residual risk, stated
 
 - The shared list grants a family on every host. On a host that does not run the family the entry is inert — no unit, no configuration, no principal — so the practical blast radius is the units present on that host. The coverage check and the manifest remain the record of intent, and management roles are absent from B by construction rather than by placement.
