@@ -11,6 +11,7 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
+	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
 	"github.com/jayyu-asl/OpenDataHub/internal/preflight"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
@@ -21,6 +22,7 @@ const (
 	shutdownTimeout        = 15 * time.Second
 	readHeaderTimeout      = 10 * time.Second
 	idleTimeout            = 120 * time.Second
+	epochReleaseTimeout    = 10 * time.Second
 )
 
 type Refusal struct {
@@ -68,6 +70,18 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "migration: " + err.Error()}
 	}
 
+	epochPolicy := cfg.Epoch.Policy()
+	authority, err := epoch.New(epoch.Options{DB: database, Lease: epochPolicy.Lease, Heartbeat: epochPolicy.Heartbeat})
+	if err != nil {
+		return Refusal{Reason: "epoch: " + err.Error()}
+	}
+	status, err := authority.Take(ctx)
+	if err != nil {
+		slog.Error("the manager cannot take the Controller Epoch; serving as standby", "error", err)
+	} else {
+		slog.Info("controller epoch", "role", status.Role, "epoch", status.Epoch, "holder", status.Holder)
+	}
+
 	policy := cfg.Auth.Policy()
 	service, err := auth.New(auth.Options{
 		DB:              database,
@@ -75,10 +89,14 @@ func Run(ctx context.Context, opts Options) error {
 		SessionAbsolute: policy.SessionAbsolute,
 		BootstrapTTL:    policy.BootstrapTTL,
 		CookieSecure:    policy.CookieSecure,
+		Epoch:           authority,
 	})
 	if err != nil {
 		return Refusal{Reason: "auth: " + err.Error()}
 	}
+
+	go authority.Heartbeat(ctx)
+	defer release(authority)
 
 	listener := opts.Listener
 	if listener == nil {
@@ -88,7 +106,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service}
+	deps := Dependencies{Store: database, Auth: service, Epoch: authority}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
@@ -96,6 +114,14 @@ func Run(ctx context.Context, opts Options) error {
 	}
 
 	return serve(ctx, server, listener)
+}
+
+func release(authority *epoch.Service) {
+	ctx, cancel := context.WithTimeout(context.Background(), epochReleaseTimeout)
+	defer cancel()
+	if err := authority.Release(ctx); err != nil {
+		slog.Error("cannot release the Controller Epoch", "error", err)
+	}
 }
 
 func serve(ctx context.Context, server *http.Server, listener net.Listener) error {

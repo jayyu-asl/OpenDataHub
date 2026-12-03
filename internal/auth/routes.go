@@ -181,6 +181,7 @@ func Register(registry *api.Registry, service *Service) {
 		Path:     "/api/v1/tokens",
 		Summary:  "Issue a named bearer token for the signed-in identity",
 		Tags:     []string{"token"},
+		Mutating: true,
 		Request:  TokenRequest{},
 		Response: TokenIssuedResponse{},
 		Handler: func(w http.ResponseWriter, r *http.Request) {
@@ -253,6 +254,7 @@ func Register(registry *api.Registry, service *Service) {
 		Path:     "/api/v1/tokens/{token_id}",
 		Summary:  "Revoke one of the bearer tokens of the signed-in identity",
 		Tags:     []string{"token"},
+		Mutating: true,
 		Response: RevocationResponse{},
 		Handler: func(w http.ResponseWriter, r *http.Request) {
 			if service == nil {
@@ -280,6 +282,7 @@ func Register(registry *api.Registry, service *Service) {
 		Summary:  "Create the first administrator from a single-use bootstrap token",
 		Tags:     []string{"session"},
 		Public:   true,
+		Mutating: true,
 		Request:  BootstrapRequest{},
 		Response: BootstrapResponse{},
 		Handler: func(w http.ResponseWriter, r *http.Request) {

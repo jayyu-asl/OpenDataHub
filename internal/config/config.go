@@ -21,6 +21,9 @@ const (
 	DefaultSessionAbsolute = 12 * time.Hour
 	DefaultBootstrapTTL    = 60 * time.Minute
 	DefaultCookieSecure    = true
+
+	DefaultEpochLease     = 30 * time.Second
+	DefaultEpochHeartbeat = 10 * time.Second
 )
 
 type Database struct {
@@ -45,6 +48,16 @@ type AuthPolicy struct {
 	CookieSecure    bool
 }
 
+type Epoch struct {
+	Lease     *time.Duration `yaml:"lease"`
+	Heartbeat *time.Duration `yaml:"heartbeat"`
+}
+
+type EpochPolicy struct {
+	Lease     time.Duration
+	Heartbeat time.Duration
+}
+
 type Config struct {
 	Listen       string       `yaml:"listen"`
 	BasePath     string       `yaml:"base_path"`
@@ -52,6 +65,7 @@ type Config struct {
 	Database     Database     `yaml:"database"`
 	HostContract HostContract `yaml:"host_contract"`
 	Auth         Auth         `yaml:"auth"`
+	Epoch        Epoch        `yaml:"epoch"`
 }
 
 type keys map[string]keys
@@ -67,6 +81,10 @@ var knownKeys = keys{
 		"session_absolute": {},
 		"cookie_secure":    {},
 		"bootstrap_ttl":    {},
+	},
+	"epoch": keys{
+		"lease":     {},
+		"heartbeat": {},
 	},
 }
 
@@ -124,6 +142,14 @@ func (c *Config) applyDefaults() {
 		secure := DefaultCookieSecure
 		c.Auth.CookieSecure = &secure
 	}
+	if c.Epoch.Lease == nil {
+		lease := DefaultEpochLease
+		c.Epoch.Lease = &lease
+	}
+	if c.Epoch.Heartbeat == nil {
+		heartbeat := DefaultEpochHeartbeat
+		c.Epoch.Heartbeat = &heartbeat
+	}
 }
 
 func (c *Config) applyEnvironment() {
@@ -174,6 +200,15 @@ func (c Config) validate() error {
 	if *c.Auth.BootstrapTTL <= 0 {
 		return fmt.Errorf("config: invalid value for auth.bootstrap_ttl")
 	}
+	if *c.Epoch.Lease <= 0 {
+		return fmt.Errorf("config: invalid value for epoch.lease")
+	}
+	if *c.Epoch.Heartbeat <= 0 {
+		return fmt.Errorf("config: invalid value for epoch.heartbeat")
+	}
+	if *c.Epoch.Heartbeat >= *c.Epoch.Lease {
+		return fmt.Errorf("config: invalid value for epoch.heartbeat: it must be shorter than epoch.lease")
+	}
 	return nil
 }
 
@@ -190,6 +225,17 @@ func (a Auth) Policy() AuthPolicy {
 	}
 	if a.CookieSecure != nil {
 		policy.CookieSecure = *a.CookieSecure
+	}
+	return policy
+}
+
+func (e Epoch) Policy() EpochPolicy {
+	policy := EpochPolicy{}
+	if e.Lease != nil {
+		policy.Lease = *e.Lease
+	}
+	if e.Heartbeat != nil {
+		policy.Heartbeat = *e.Heartbeat
 	}
 	return policy
 }

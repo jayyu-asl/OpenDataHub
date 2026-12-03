@@ -7,6 +7,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
+	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/version"
 )
@@ -14,6 +15,7 @@ import (
 type Dependencies struct {
 	Store *store.DB
 	Auth  *auth.Service
+	Epoch *epoch.Service
 }
 
 func Registry(deps Dependencies) *api.Registry {
@@ -24,6 +26,7 @@ func Registry(deps Dependencies) *api.Registry {
 	})
 	api.RegisterAudit(registry, api.AuditDeps{Verify: deps.verifyAudit})
 	auth.Register(registry, deps.Auth)
+	epoch.Register(registry, deps.Epoch)
 	return registry
 }
 

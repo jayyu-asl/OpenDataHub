@@ -52,6 +52,7 @@ type Options struct {
 	SessionAbsolute time.Duration
 	BootstrapTTL    time.Duration
 	CookieSecure    bool
+	Epoch           EpochAuthority
 }
 
 type Service struct {
@@ -59,6 +60,7 @@ type Service struct {
 	engine       store.Engine
 	bootstrapTTL time.Duration
 	cookieSecure bool
+	epoch        EpochAuthority
 	idleSlide    string
 	sessionOpen  string
 }
@@ -80,6 +82,7 @@ func New(opts Options) (*Service, error) {
 		engine:       engine,
 		bootstrapTTL: opts.BootstrapTTL,
 		cookieSecure: opts.CookieSecure,
+		epoch:        opts.Epoch,
 		idleSlide: store.Bind(engine, "UPDATE session SET last_seen_at = CURRENT_TIMESTAMP(6), idle_expires_at = "+
 			timestampAfter(engine, opts.SessionIdle)+
 			" WHERE session_id = ? AND revoked_at IS NULL AND idle_expires_at > CURRENT_TIMESTAMP(6) AND absolute_expires_at > CURRENT_TIMESTAMP(6)"),
