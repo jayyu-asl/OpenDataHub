@@ -497,3 +497,45 @@ func TestExpiryReconcilesOutstandingWorkIntoTheStatus(t *testing.T) {
 		}
 	})
 }
+
+func TestARecordedExpiryIsNeverOverruledByAClockInsideTheWindow(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		ctx := context.Background()
+		f := newFixture(t, db)
+		transition := f.start(t, testAgentVersion)
+
+		f.clock.now = transition.ExpiresAt.Add(time.Minute)
+		if verdict := f.evaluate(t, testAgentVersion); verdict.Reason != compat.ReasonCompatibilityExpired {
+			t.Fatalf("verdict at the controlled expiry = %+v, want %s", verdict, compat.ReasonCompatibilityExpired)
+		}
+		if recorded := f.stored(t, transition.TransitionID); recorded.state != compat.StateExpired {
+			t.Fatalf("state = %s, want expired", recorded.state)
+		}
+
+		persisted, err := compat.New(compat.Options{DB: db, Epoch: holdingEpoch{}, Attempts: f.attempts, Version: testManagerVersion})
+		if err != nil {
+			t.Fatalf("build the compatibility service on the database clock: %v", err)
+		}
+		now, err := db.Now(ctx)
+		if err != nil {
+			t.Fatalf("read the database clock: %v", err)
+		}
+		if !now.Before(transition.ExpiresAt) {
+			t.Fatalf("the database clock %s already passed the window end %s", now, transition.ExpiresAt)
+		}
+
+		verdict, err := persisted.Evaluate(ctx, compat.Use{AgentVersion: testAgentVersion})
+		if err != nil {
+			t.Fatalf("evaluate on the database clock: %v", err)
+		}
+		if verdict.Kind != compat.KindRefused || verdict.Reason != compat.ReasonCompatibilityExpired {
+			t.Fatalf("a recorded expiry inside the window = %+v, want %s", verdict, compat.ReasonCompatibilityExpired)
+		}
+		if n := len(audits(t, db, compat.ActionExpired)); n != 1 {
+			t.Fatalf("transition_expired audits = %d, want the single recorded expiry", n)
+		}
+		if recorded := f.stored(t, transition.TransitionID); recorded.state != compat.StateExpired {
+			t.Fatalf("state = %s after the refusal, want expired", recorded.state)
+		}
+	})
+}
