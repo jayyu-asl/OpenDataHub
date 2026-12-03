@@ -7,6 +7,10 @@ import (
 )
 
 func Trust(ctx context.Context, path, passphrase string, rootPEM []byte, options ...Option) (Identity, error) {
+	return Admit(ctx, path, passphrase, [][]byte{rootPEM}, options...)
+}
+
+func Admit(ctx context.Context, path, passphrase string, rootPEMs [][]byte, options ...Option) (Identity, error) {
 	if err := ctx.Err(); err != nil {
 		return Identity{}, err
 	}
@@ -17,23 +21,27 @@ func Trust(ctx context.Context, path, passphrase string, rootPEM []byte, options
 		return Identity{}, err
 	}
 
-	root, err := ParseCertificatePEM(rootPEM)
-	if err != nil {
-		return Identity{}, err
-	}
-	if err := admissibleRoot(root, settings.publicRoots); err != nil {
-		return Identity{}, err
-	}
-
-	fingerprint := Fingerprint(root)
-	for _, source := range identity.TrustedRoots {
-		existing, err := ParseCertificatePEM([]byte(source))
-		if err == nil && Fingerprint(existing) == fingerprint {
-			return identity, nil
+	added := false
+	for _, rootPEM := range rootPEMs {
+		root, err := ParseCertificatePEM(rootPEM)
+		if err != nil {
+			return Identity{}, err
 		}
+		if err := admissibleRoot(root, settings.publicRoots); err != nil {
+			return Identity{}, err
+		}
+
+		fingerprint := Fingerprint(root)
+		if trusted(identity, fingerprint) {
+			continue
+		}
+		identity.TrustedRoots = append(identity.TrustedRoots, string(EncodeCertificatePEM(root)))
+		added = true
 	}
 
-	identity.TrustedRoots = append(identity.TrustedRoots, string(EncodeCertificatePEM(root)))
+	if !added {
+		return identity, nil
+	}
 	if err := validate(identity, time.Now().UTC(), "", settings.publicRoots); err != nil {
 		return Identity{}, err
 	}
@@ -41,6 +49,16 @@ func Trust(ctx context.Context, path, passphrase string, rootPEM []byte, options
 		return Identity{}, err
 	}
 	return identity, nil
+}
+
+func trusted(identity Identity, fingerprint string) bool {
+	for _, source := range identity.TrustedRoots {
+		existing, err := ParseCertificatePEM([]byte(source))
+		if err == nil && Fingerprint(existing) == fingerprint {
+			return true
+		}
+	}
+	return false
 }
 
 func Rotate(ctx context.Context, path, passphrase string, keyPEM, certificatePEM []byte, options ...Option) (Identity, Generation, error) {
@@ -65,7 +83,7 @@ func Rotate(ctx context.Context, path, passphrase string, keyPEM, certificatePEM
 	if !key.PublicKey.Equal(certificate.PublicKey) {
 		return Identity{}, Generation{}, ErrKeyMismatch
 	}
-	if !isControllerCA(certificate) {
+	if !IsControllerCA(certificate) {
 		return Identity{}, Generation{}, fmt.Errorf("%w: %s", ErrNotCA, certificate.Subject.CommonName)
 	}
 	root, err := identity.Root()
