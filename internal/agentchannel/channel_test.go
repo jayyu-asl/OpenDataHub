@@ -22,6 +22,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
+	"github.com/jayyu-asl/OpenDataHub/internal/compat"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore/keystoretest"
@@ -79,6 +80,11 @@ func newChannelFixtureWith(t *testing.T, db *store.DB, identity keystore.Identit
 
 func newChannelFixtureWithVersion(t *testing.T, db *store.DB, identity keystore.Identity, root, intermediate keystoretest.Material, channelVersion string) *channelFixture {
 	t.Helper()
+	return newCompatibleChannelFixture(t, db, identity, root, intermediate, channelVersion, nil)
+}
+
+func newCompatibleChannelFixture(t *testing.T, db *store.DB, identity keystore.Identity, root, intermediate keystoretest.Material, channelVersion string, compatService *compat.Service) *channelFixture {
+	t.Helper()
 
 	epoch := staticEpoch{value: testEpoch, holds: true}
 	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: epoch, Lease: time.Minute})
@@ -90,6 +96,7 @@ func newChannelFixtureWithVersion(t *testing.T, db *store.DB, identity keystore.
 		Identity: identity,
 		Epoch:    epoch,
 		Attempts: attempts,
+		Compat:   compatService,
 		Version:  channelVersion,
 	})
 	if err != nil {

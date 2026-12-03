@@ -372,6 +372,7 @@ type HelloResponse struct {
 	Epoch             int64                  `protobuf:"varint,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	Reason            string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
 	ControllerVersion string                 `protobuf:"bytes,4,opt,name=controller_version,json=controllerVersion,proto3" json:"controller_version,omitempty"`
+	Compatibility     bool                   `protobuf:"varint,5,opt,name=compatibility,proto3" json:"compatibility,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -432,6 +433,13 @@ func (x *HelloResponse) GetControllerVersion() string {
 		return x.ControllerVersion
 	}
 	return ""
+}
+
+func (x *HelloResponse) GetCompatibility() bool {
+	if x != nil {
+		return x.Compatibility
+	}
+	return false
 }
 
 type HeartbeatRequest struct {
@@ -499,6 +507,7 @@ type HeartbeatResponse struct {
 	Accepted      bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
 	Epoch         int64                  `protobuf:"varint,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Compatibility bool                   `protobuf:"varint,4,opt,name=compatibility,proto3" json:"compatibility,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -552,6 +561,13 @@ func (x *HeartbeatResponse) GetReason() string {
 		return x.Reason
 	}
 	return ""
+}
+
+func (x *HeartbeatResponse) GetCompatibility() bool {
+	if x != nil {
+		return x.Compatibility
+	}
+	return false
 }
 
 type RenewRequest struct {
@@ -694,6 +710,7 @@ type ClaimRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	EpochSeen     int64                  `protobuf:"varint,2,opt,name=epoch_seen,json=epochSeen,proto3" json:"epoch_seen,omitempty"`
+	AgentVersion  string                 `protobuf:"bytes,3,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -740,6 +757,13 @@ func (x *ClaimRequest) GetEpochSeen() int64 {
 		return x.EpochSeen
 	}
 	return 0
+}
+
+func (x *ClaimRequest) GetAgentVersion() string {
+	if x != nil {
+		return x.AgentVersion
+	}
+	return ""
 }
 
 type ClaimResponse struct {
@@ -1292,21 +1316,23 @@ const file_agent_proto_rawDesc = "" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12#\n" +
 	"\ragent_version\x18\x02 \x01(\tR\fagentVersion\x12\x1d\n" +
 	"\n" +
-	"epoch_seen\x18\x03 \x01(\x03R\tepochSeen\"\x88\x01\n" +
+	"epoch_seen\x18\x03 \x01(\x03R\tepochSeen\"\xae\x01\n" +
 	"\rHelloResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x03R\x05epoch\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12-\n" +
-	"\x12controller_version\x18\x04 \x01(\tR\x11controllerVersion\"q\n" +
+	"\x12controller_version\x18\x04 \x01(\tR\x11controllerVersion\x12$\n" +
+	"\rcompatibility\x18\x05 \x01(\bR\rcompatibility\"q\n" +
 	"\x10HeartbeatRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12#\n" +
 	"\ragent_version\x18\x02 \x01(\tR\fagentVersion\x12\x1d\n" +
 	"\n" +
-	"epoch_seen\x18\x03 \x01(\x03R\tepochSeen\"]\n" +
+	"epoch_seen\x18\x03 \x01(\x03R\tepochSeen\"\x83\x01\n" +
 	"\x11HeartbeatResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x03R\x05epoch\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"B\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12$\n" +
+	"\rcompatibility\x18\x04 \x01(\bR\rcompatibility\"B\n" +
 	"\fRenewRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x17\n" +
 	"\acsr_pem\x18\x02 \x01(\tR\x06csrPem\"\xbc\x01\n" +
@@ -1316,11 +1342,12 @@ const file_agent_proto_rawDesc = "" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12'\n" +
 	"\x0fcertificate_pem\x18\x04 \x01(\tR\x0ecertificatePem\x12\x1b\n" +
 	"\tchain_pem\x18\x05 \x03(\tR\bchainPem\x12\x1b\n" +
-	"\tnot_after\x18\x06 \x01(\x03R\bnotAfter\"H\n" +
+	"\tnot_after\x18\x06 \x01(\x03R\bnotAfter\"m\n" +
 	"\fClaimRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x1d\n" +
 	"\n" +
-	"epoch_seen\x18\x02 \x01(\x03R\tepochSeen\"\x8b\x03\n" +
+	"epoch_seen\x18\x02 \x01(\x03R\tepochSeen\x12#\n" +
+	"\ragent_version\x18\x03 \x01(\tR\fagentVersion\"\x8b\x03\n" +
 	"\rClaimResponse\x12\x19\n" +
 	"\bhas_work\x18\x01 \x01(\bR\ahasWork\x12\x1d\n" +
 	"\n" +

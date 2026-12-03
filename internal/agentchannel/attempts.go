@@ -7,6 +7,7 @@ import (
 
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
+	"github.com/jayyu-asl/OpenDataHub/internal/compat"
 )
 
 const (
@@ -19,17 +20,23 @@ const (
 )
 
 func (s *Server) Claim(ctx context.Context, request *agentv1.ClaimRequest) (*agentv1.ClaimResponse, error) {
-	record, reason, err := s.validateAgent(ctx, handshake{
+	handshake := handshake{
 		action:     actionClaim,
 		agentID:    request.GetAgentId(),
+		version:    request.GetAgentVersion(),
 		epochSeen:  request.GetEpochSeen(),
 		checkEpoch: true,
-	})
+	}
+	record, pairing, err := s.validateAgent(ctx, handshake)
 	if err != nil {
 		return nil, err
 	}
-	if reason != "" {
-		return &agentv1.ClaimResponse{Reason: reason}, nil
+	if pairing.reason != "" {
+		return &agentv1.ClaimResponse{Reason: pairing.reason}, nil
+	}
+	if pairing.compatibility {
+		s.recordRefusal(ctx, handshake, record, compat.ReasonWindowRefused)
+		return &agentv1.ClaimResponse{Reason: compat.ReasonWindowRefused}, nil
 	}
 
 	claimed, err := s.attempts.Claim(ctx, attempt.ClaimInput{AgentID: record.agentID, Host: record.hostname})
@@ -60,13 +67,15 @@ func (s *Server) Claim(ctx context.Context, request *agentv1.ClaimRequest) (*age
 }
 
 func (s *Server) Ack(ctx context.Context, request *agentv1.AckRequest) (*agentv1.AckResponse, error) {
-	record, reason, err := s.validateAgent(ctx, handshake{action: actionAck, agentID: request.GetAgentId()})
+	handshake := handshake{action: actionAck, agentID: request.GetAgentId()}
+	record, pairing, err := s.validateAgent(ctx, handshake)
 	if err != nil {
 		return nil, err
 	}
-	if reason != "" {
-		return &agentv1.AckResponse{Reason: reason}, nil
+	if pairing.reason != "" {
+		return &agentv1.AckResponse{Reason: pairing.reason}, nil
 	}
+	s.recordCompatibilityUse(ctx, record, handshake, pairing)
 
 	decision, err := s.attempts.Ack(ctx, record.agentID, request.GetAttemptId(), request.GetFence())
 	if err != nil {
@@ -76,13 +85,15 @@ func (s *Server) Ack(ctx context.Context, request *agentv1.AckRequest) (*agentv1
 }
 
 func (s *Server) RenewLease(ctx context.Context, request *agentv1.RenewLeaseRequest) (*agentv1.RenewLeaseResponse, error) {
-	record, reason, err := s.validateAgent(ctx, handshake{action: actionRenewLease, agentID: request.GetAgentId()})
+	handshake := handshake{action: actionRenewLease, agentID: request.GetAgentId()}
+	record, pairing, err := s.validateAgent(ctx, handshake)
 	if err != nil {
 		return nil, err
 	}
-	if reason != "" {
-		return &agentv1.RenewLeaseResponse{Reason: reason}, nil
+	if pairing.reason != "" {
+		return &agentv1.RenewLeaseResponse{Reason: pairing.reason}, nil
 	}
+	s.recordCompatibilityUse(ctx, record, handshake, pairing)
 
 	renewal, err := s.attempts.RenewLease(ctx, record.agentID, request.GetAttemptId(), request.GetFence())
 	if err != nil {
@@ -96,13 +107,15 @@ func (s *Server) RenewLease(ctx context.Context, request *agentv1.RenewLeaseRequ
 }
 
 func (s *Server) Result(ctx context.Context, request *agentv1.ResultRequest) (*agentv1.ResultResponse, error) {
-	record, reason, err := s.validateAgent(ctx, handshake{action: actionResult, agentID: request.GetAgentId()})
+	handshake := handshake{action: actionResult, agentID: request.GetAgentId()}
+	record, pairing, err := s.validateAgent(ctx, handshake)
 	if err != nil {
 		return nil, err
 	}
-	if reason != "" {
-		return &agentv1.ResultResponse{Reason: reason}, nil
+	if pairing.reason != "" {
+		return &agentv1.ResultResponse{Reason: pairing.reason}, nil
 	}
+	s.recordCompatibilityUse(ctx, record, handshake, pairing)
 
 	decision, err := s.attempts.Result(ctx, attempt.ResultInput{
 		AgentID:           record.agentID,
