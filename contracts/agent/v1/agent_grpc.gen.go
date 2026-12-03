@@ -22,6 +22,7 @@ const (
 	AgentChannel_Enroll_FullMethodName     = "/odh.agent.v1.AgentChannel/Enroll"
 	AgentChannel_Hello_FullMethodName      = "/odh.agent.v1.AgentChannel/Hello"
 	AgentChannel_Heartbeat_FullMethodName  = "/odh.agent.v1.AgentChannel/Heartbeat"
+	AgentChannel_Renew_FullMethodName      = "/odh.agent.v1.AgentChannel/Renew"
 	AgentChannel_Claim_FullMethodName      = "/odh.agent.v1.AgentChannel/Claim"
 	AgentChannel_Ack_FullMethodName        = "/odh.agent.v1.AgentChannel/Ack"
 	AgentChannel_RenewLease_FullMethodName = "/odh.agent.v1.AgentChannel/RenewLease"
@@ -35,6 +36,7 @@ type AgentChannelClient interface {
 	Enroll(ctx context.Context, in *EnrollRequest, opts ...grpc.CallOption) (*EnrollResponse, error)
 	Hello(ctx context.Context, in *HelloRequest, opts ...grpc.CallOption) (*HelloResponse, error)
 	Heartbeat(ctx context.Context, in *HeartbeatRequest, opts ...grpc.CallOption) (*HeartbeatResponse, error)
+	Renew(ctx context.Context, in *RenewRequest, opts ...grpc.CallOption) (*RenewResponse, error)
 	Claim(ctx context.Context, in *ClaimRequest, opts ...grpc.CallOption) (*ClaimResponse, error)
 	Ack(ctx context.Context, in *AckRequest, opts ...grpc.CallOption) (*AckResponse, error)
 	RenewLease(ctx context.Context, in *RenewLeaseRequest, opts ...grpc.CallOption) (*RenewLeaseResponse, error)
@@ -73,6 +75,16 @@ func (c *agentChannelClient) Heartbeat(ctx context.Context, in *HeartbeatRequest
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(HeartbeatResponse)
 	err := c.cc.Invoke(ctx, AgentChannel_Heartbeat_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentChannelClient) Renew(ctx context.Context, in *RenewRequest, opts ...grpc.CallOption) (*RenewResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RenewResponse)
+	err := c.cc.Invoke(ctx, AgentChannel_Renew_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +138,7 @@ type AgentChannelServer interface {
 	Enroll(context.Context, *EnrollRequest) (*EnrollResponse, error)
 	Hello(context.Context, *HelloRequest) (*HelloResponse, error)
 	Heartbeat(context.Context, *HeartbeatRequest) (*HeartbeatResponse, error)
+	Renew(context.Context, *RenewRequest) (*RenewResponse, error)
 	Claim(context.Context, *ClaimRequest) (*ClaimResponse, error)
 	Ack(context.Context, *AckRequest) (*AckResponse, error)
 	RenewLease(context.Context, *RenewLeaseRequest) (*RenewLeaseResponse, error)
@@ -148,6 +161,9 @@ func (UnimplementedAgentChannelServer) Hello(context.Context, *HelloRequest) (*H
 }
 func (UnimplementedAgentChannelServer) Heartbeat(context.Context, *HeartbeatRequest) (*HeartbeatResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Heartbeat not implemented")
+}
+func (UnimplementedAgentChannelServer) Renew(context.Context, *RenewRequest) (*RenewResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Renew not implemented")
 }
 func (UnimplementedAgentChannelServer) Claim(context.Context, *ClaimRequest) (*ClaimResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Claim not implemented")
@@ -232,6 +248,24 @@ func _AgentChannel_Heartbeat_Handler(srv interface{}, ctx context.Context, dec f
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AgentChannelServer).Heartbeat(ctx, req.(*HeartbeatRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentChannel_Renew_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RenewRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentChannelServer).Renew(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentChannel_Renew_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentChannelServer).Renew(ctx, req.(*RenewRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -326,6 +360,10 @@ var AgentChannel_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Heartbeat",
 			Handler:    _AgentChannel_Heartbeat_Handler,
+		},
+		{
+			MethodName: "Renew",
+			Handler:    _AgentChannel_Renew_Handler,
 		},
 		{
 			MethodName: "Claim",

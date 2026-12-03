@@ -462,6 +462,43 @@ var documentJSON = []byte(`{
                                 "type": "null"
                               }
                             ]
+                          },
+                          "certificate": {
+                            "oneOf": [
+                              {
+                                "properties": {
+                                  "serial": {
+                                    "type": "string"
+                                  },
+                                  "generation": {
+                                    "type": "integer"
+                                  },
+                                  "not_after": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "renewal_due_at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "state": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "serial",
+                                  "generation",
+                                  "not_after",
+                                  "renewal_due_at",
+                                  "state"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "additionalProperties": false,
@@ -475,7 +512,8 @@ var documentJSON = []byte(`{
                           "agent_id",
                           "agent_version",
                           "last_seen_at",
-                          "enrolled_at"
+                          "enrolled_at",
+                          "certificate"
                         ]
                       },
                       "type": "array"
@@ -632,6 +670,43 @@ var documentJSON = []byte(`{
                           "type": "null"
                         }
                       ]
+                    },
+                    "certificate": {
+                      "oneOf": [
+                        {
+                          "properties": {
+                            "serial": {
+                              "type": "string"
+                            },
+                            "generation": {
+                              "type": "integer"
+                            },
+                            "not_after": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "renewal_due_at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "state": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "serial",
+                            "generation",
+                            "not_after",
+                            "renewal_due_at",
+                            "state"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "additionalProperties": false,
@@ -645,7 +720,8 @@ var documentJSON = []byte(`{
                     "agent_id",
                     "agent_version",
                     "last_seen_at",
-                    "enrolled_at"
+                    "enrolled_at",
+                    "certificate"
                   ]
                 }
               }
@@ -745,6 +821,105 @@ var documentJSON = []byte(`{
                     "host_id",
                     "token",
                     "expires_at"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/revocation": {
+      "post": {
+        "operationId": "revokeHost",
+        "summary": "Remove a host from the authorization set",
+        "tags": [
+          "inventory"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "host_id": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "revoked_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "already_revoked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "host_id",
+                    "state",
+                    "revoked_at",
+                    "already_revoked"
                   ]
                 }
               }

@@ -36,6 +36,14 @@ func sealedFixture(t *testing.T, identity keystore.Identity) string {
 	return path
 }
 
+func sealedDocument(t *testing.T, value any) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "controller.age")
+	keystoretest.SealDocument(t, path, passphrase, value)
+	return path
+}
+
 func TestSealAndOpenRoundTrip(t *testing.T) {
 	identity := fixture(t)
 	path := filepath.Join(t.TempDir(), "controller.age")
@@ -65,14 +73,17 @@ func TestSealAndOpenRoundTrip(t *testing.T) {
 	if opened.DNSName != dnsName {
 		t.Errorf("dns name = %q", opened.DNSName)
 	}
-	if opened.PrivateKeyPEM != identity.PrivateKeyPEM {
+	if len(opened.Intermediates) != 1 || !opened.Intermediates[0].Active {
+		t.Fatalf("generations = %+v, want one active generation", opened.Intermediates)
+	}
+	if opened.Intermediates[0].KeyPEM != identity.Intermediates[0].KeyPEM {
 		t.Error("the private key did not survive the round trip")
 	}
-	if opened.CertificatePEM != identity.CertificatePEM {
+	if opened.Intermediates[0].CertificatePEM != identity.Intermediates[0].CertificatePEM {
 		t.Error("the certificate did not survive the round trip")
 	}
-	if len(opened.ChainPEM) != len(identity.ChainPEM) || opened.ChainPEM[0] != identity.ChainPEM[0] {
-		t.Error("the chain did not survive the round trip")
+	if !opened.Intermediates[0].NotAfter.Equal(identity.Intermediates[0].NotAfter) {
+		t.Errorf("generation expiry = %v, want %v", opened.Intermediates[0].NotAfter, identity.Intermediates[0].NotAfter)
 	}
 	if opened.RootPEM != identity.RootPEM {
 		t.Error("the root did not survive the round trip")
@@ -82,7 +93,7 @@ func TestSealAndOpenRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fingerprint: %v", err)
 	}
-	expected := keystore.Fingerprint(mustCertificate(t, identity.CertificatePEM))
+	expected := keystore.Fingerprint(mustCertificate(t, identity.Intermediates[0].CertificatePEM))
 	if fingerprint != expected {
 		t.Errorf("fingerprint = %s, want %s", fingerprint, expected)
 	}
@@ -100,6 +111,47 @@ func TestSealWritesAFileOnlyItsOwnerCanRead(t *testing.T) {
 	}
 	if mode := info.Mode().Perm(); mode != 0o600 {
 		t.Fatalf("mode = %o, want 600", mode)
+	}
+}
+
+func TestOpenReadsALegacyDocumentAsASingleActiveGeneration(t *testing.T) {
+	now := time.Now().UTC()
+	root := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
+	intermediate := keystoretest.Intermediate(t, root, dnsName, now.Add(-time.Hour), now.AddDate(2, 0, 0))
+	path := sealedDocument(t, keystoretest.LegacyIdentity(t, intermediate, root, dnsName))
+
+	opened, err := keystore.Open(context.Background(), path, passphrase, keystore.ExpectedDNSName(dnsName))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if opened.SchemaVersion != keystore.SchemaVersion {
+		t.Fatalf("schema version = %d, want the upgraded %d", opened.SchemaVersion, keystore.SchemaVersion)
+	}
+	if len(opened.Intermediates) != 1 {
+		t.Fatalf("generations = %d, want the single legacy generation", len(opened.Intermediates))
+	}
+	generation := opened.Intermediates[0]
+	if !generation.Active || generation.Generation != 1 {
+		t.Fatalf("generation = %+v, want generation 1 active", generation)
+	}
+	if generation.CertificatePEM != string(keystoretest.CertificatePEM(intermediate.Certificate)) {
+		t.Fatal("the legacy certificate is not the generation certificate")
+	}
+	if generation.KeyPEM != string(keystoretest.KeyPEM(t, intermediate.Key)) {
+		t.Fatal("the legacy private key is not the generation key")
+	}
+	if !generation.NotAfter.Equal(intermediate.Certificate.NotAfter.UTC()) {
+		t.Fatalf("generation expiry = %v, want %v", generation.NotAfter, intermediate.Certificate.NotAfter)
+	}
+	if len(opened.TrustedRoots) != 0 {
+		t.Fatalf("trusted roots = %d, want none in a legacy document", len(opened.TrustedRoots))
+	}
+	active, err := opened.ActiveGeneration()
+	if err != nil {
+		t.Fatalf("active generation: %v", err)
+	}
+	if active.Generation != 1 {
+		t.Fatalf("active generation = %d, want 1", active.Generation)
 	}
 }
 
@@ -166,7 +218,7 @@ func TestOpenRefusesWithoutAPassphrase(t *testing.T) {
 
 func TestOpenRefusesAMismatchedKeyAndCertificate(t *testing.T) {
 	identity := fixture(t)
-	identity.PrivateKeyPEM = string(keystoretest.KeyPEM(t, keystoretest.Key(t)))
+	identity.Intermediates[0].KeyPEM = string(keystoretest.KeyPEM(t, keystoretest.Key(t)))
 	path := sealedFixture(t, identity)
 
 	_, err := keystore.Open(context.Background(), path, passphrase)
@@ -246,7 +298,7 @@ func TestOpenRefusesACertificateWithoutTheControllerDNSName(t *testing.T) {
 	}
 }
 
-func TestOpenRefusesAChainThatDoesNotLeadToTheRoot(t *testing.T) {
+func TestOpenRefusesAGenerationThatDoesNotLeadToTheRoot(t *testing.T) {
 	now := time.Now().UTC()
 	root := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
 	otherRoot := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
@@ -257,30 +309,38 @@ func TestOpenRefusesAChainThatDoesNotLeadToTheRoot(t *testing.T) {
 		identity keystore.Identity
 	}{
 		{
-			name:     "the certificate is signed by another root",
+			name:     "the generation is signed by another root",
 			identity: keystoretest.Identity(t, intermediate, otherRoot, dnsName),
 		},
 		{
-			name: "the chain does not end at the offline root",
+			name: "the recorded expiry contradicts the certificate",
 			identity: func() keystore.Identity {
 				identity := keystoretest.Identity(t, intermediate, root, dnsName)
-				identity.ChainPEM = []string{identity.CertificatePEM}
+				identity.Intermediates[0].NotAfter = now.AddDate(1, 0, 0)
 				return identity
 			}(),
 		},
 		{
-			name: "the certificate and the chain are reversed",
+			name: "no generation is present",
 			identity: func() keystore.Identity {
 				identity := keystoretest.Identity(t, intermediate, root, dnsName)
-				identity.ChainPEM = []string{identity.RootPEM, identity.CertificatePEM}
+				identity.Intermediates = nil
 				return identity
 			}(),
 		},
 		{
-			name: "the chain is empty",
+			name: "two generations are active",
 			identity: func() keystore.Identity {
 				identity := keystoretest.Identity(t, intermediate, root, dnsName)
-				identity.ChainPEM = nil
+				identity.Intermediates = append(identity.Intermediates, keystoretest.Generation(t, intermediate, 2, true))
+				return identity
+			}(),
+		},
+		{
+			name: "no generation is active",
+			identity: func() keystore.Identity {
+				identity := keystoretest.Identity(t, intermediate, root, dnsName)
+				identity.Intermediates[0].Active = false
 				return identity
 			}(),
 		},
@@ -291,10 +351,224 @@ func TestOpenRefusesAChainThatDoesNotLeadToTheRoot(t *testing.T) {
 			path := sealedFixture(t, tc.identity)
 
 			_, err := keystore.Open(context.Background(), path, passphrase)
-			if !errors.Is(err, keystore.ErrChain) {
-				t.Fatalf("err = %v, want the chain refusal", err)
+			if !errors.Is(err, keystore.ErrChain) && !errors.Is(err, keystore.ErrGeneration) {
+				t.Fatalf("err = %v, want the chain or generation refusal", err)
 			}
 		})
+	}
+}
+
+func TestRotateImportsTheNextGenerationAndKeepsTheFirst(t *testing.T) {
+	now := time.Now().UTC()
+	root := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
+	first := keystoretest.Intermediate(t, root, dnsName, now.Add(-time.Hour), now.AddDate(2, 0, 0))
+	second := keystoretest.Intermediate(t, root, dnsName, now, now.AddDate(2, 0, 0))
+	path := sealedFixture(t, keystoretest.Identity(t, first, root, dnsName))
+
+	rotated, generation, err := keystore.Rotate(context.Background(), path, passphrase,
+		keystoretest.KeyPEM(t, second.Key), keystoretest.CertificatePEM(second.Certificate))
+	if err != nil {
+		t.Fatalf("rotate: %v", err)
+	}
+	if generation.Generation != 2 || !generation.Active {
+		t.Fatalf("imported generation = %+v, want generation 2 active", generation)
+	}
+
+	opened, err := keystore.Open(context.Background(), path, passphrase, keystore.ExpectedDNSName(dnsName))
+	if err != nil {
+		t.Fatalf("open after rotating: %v", err)
+	}
+	if len(opened.Intermediates) != 2 {
+		t.Fatalf("generations = %d, want both generations", len(opened.Intermediates))
+	}
+	active, err := opened.ActiveGeneration()
+	if err != nil {
+		t.Fatalf("active generation: %v", err)
+	}
+	if active.Generation != 2 {
+		t.Fatalf("active generation = %d, want 2", active.Generation)
+	}
+	firstGeneration, found := opened.Generation(1)
+	if !found {
+		t.Fatal("the rotated keystore forgot generation 1")
+	}
+	if firstGeneration.Active {
+		t.Fatal("generation 1 is still active after the rotation")
+	}
+	if firstGeneration.CertificatePEM != string(keystoretest.CertificatePEM(first.Certificate)) {
+		t.Fatal("generation 1 no longer carries the first certificate")
+	}
+
+	pool, err := opened.TrustPool(now)
+	if err != nil {
+		t.Fatalf("trust pool: %v", err)
+	}
+	firstLeaf := keystoretest.ClientLeaf(t, first, "node-a.example.test", now.Add(-time.Hour), now.Add(time.Hour))
+	secondLeaf := keystoretest.ClientLeaf(t, second, "node-a.example.test", now.Add(-time.Hour), now.Add(time.Hour))
+	for name, leaf := range map[string]*x509.Certificate{"generation 1": firstLeaf.Certificate, "generation 2": secondLeaf.Certificate} {
+		if _, err := leaf.Verify(x509.VerifyOptions{
+			Roots:       pool,
+			CurrentTime: now,
+			KeyUsages:   []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+		}); err != nil {
+			t.Fatalf("a leaf signed by %s does not verify against the trust set: %v", name, err)
+		}
+	}
+	if rotated.DNSName != dnsName {
+		t.Fatalf("dns name = %q", rotated.DNSName)
+	}
+}
+
+func TestRotateRefusesAGenerationThatIsNotAnIntermediate(t *testing.T) {
+	now := time.Now().UTC()
+	root := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
+	intermediate := keystoretest.Intermediate(t, root, dnsName, now.Add(-time.Hour), now.AddDate(2, 0, 0))
+	otherRoot := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
+	elsewhere := keystoretest.Intermediate(t, otherRoot, dnsName, now, now.AddDate(2, 0, 0))
+	leaf := keystoretest.Leaf(t, root, dnsName, now, now.AddDate(2, 0, 0))
+	expired := keystoretest.Intermediate(t, root, dnsName, now.AddDate(0, 0, -30), now.Add(-time.Hour))
+	otherName := keystoretest.Intermediate(t, root, "other.example.test", now, now.AddDate(2, 0, 0))
+	path := sealedFixture(t, keystoretest.Identity(t, intermediate, root, dnsName))
+
+	cases := []struct {
+		name     string
+		material keystoretest.Material
+		expect   error
+	}{
+		{name: "signed by another root", material: elsewhere, expect: keystore.ErrChain},
+		{name: "not a CA", material: leaf, expect: keystore.ErrNotCA},
+		{name: "expired", material: expired, expect: keystore.ErrExpired},
+		{name: "another DNS name", material: otherName, expect: keystore.ErrDNSName},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, generation, err := keystore.Rotate(context.Background(), path, passphrase,
+				keystoretest.KeyPEM(t, tc.material.Key), keystoretest.CertificatePEM(tc.material.Certificate))
+			if !errors.Is(err, tc.expect) {
+				t.Fatalf("err = %v, want %v", err, tc.expect)
+			}
+			if generation.Generation != 0 {
+				t.Fatalf("a refused rotation returned generation %d", generation.Generation)
+			}
+			opened, openErr := keystore.Open(context.Background(), path, passphrase)
+			if openErr != nil {
+				t.Fatalf("open after a refused rotation: %v", openErr)
+			}
+			if len(opened.Intermediates) != 1 {
+				t.Fatalf("a refused rotation added generation %+v", opened.Intermediates)
+			}
+		})
+	}
+}
+
+func TestTrustAdmitsACustomerRoot(t *testing.T) {
+	now := time.Now().UTC()
+	root := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
+	intermediate := keystoretest.Intermediate(t, root, dnsName, now.Add(-time.Hour), now.AddDate(2, 0, 0))
+	customer := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
+	path := sealedFixture(t, keystoretest.Identity(t, intermediate, root, dnsName))
+
+	if _, err := keystore.Trust(context.Background(), path, passphrase, keystoretest.CertificatePEM(customer.Certificate)); err != nil {
+		t.Fatalf("trust: %v", err)
+	}
+	opened, err := keystore.Open(context.Background(), path, passphrase)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if len(opened.TrustedRoots) != 1 {
+		t.Fatalf("trusted roots = %d, want the customer root", len(opened.TrustedRoots))
+	}
+	trusted, err := opened.TrustedRootCertificates()
+	if err != nil {
+		t.Fatalf("trusted roots: %v", err)
+	}
+	if !bytes.Equal(trusted[0].Raw, customer.Certificate.Raw) {
+		t.Fatal("the admitted root is not the customer root")
+	}
+
+	pool, err := opened.TrustPool(now)
+	if err != nil {
+		t.Fatalf("trust pool: %v", err)
+	}
+	leaf := keystoretest.ClientLeaf(t, customer, "node-a.example.test", now.Add(-time.Hour), now.Add(time.Hour))
+	if _, err := leaf.Certificate.Verify(x509.VerifyOptions{
+		Roots:       pool,
+		CurrentTime: now,
+		KeyUsages:   []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	}); err != nil {
+		t.Fatalf("the customer-signed leaf does not verify against the trust set: %v", err)
+	}
+
+	admitted, err := keystore.Trust(context.Background(), path, passphrase, keystoretest.CertificatePEM(customer.Certificate))
+	if err != nil {
+		t.Fatalf("repeat trust: %v", err)
+	}
+	if len(admitted.TrustedRoots) != 1 {
+		t.Fatalf("a repeated trust admitted the root twice: %d", len(admitted.TrustedRoots))
+	}
+}
+
+func TestTrustRefusesAPublicRoot(t *testing.T) {
+	now := time.Now().UTC()
+	root := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
+	intermediate := keystoretest.Intermediate(t, root, dnsName, now.Add(-time.Hour), now.AddDate(2, 0, 0))
+	public := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
+	path := sealedFixture(t, keystoretest.Identity(t, intermediate, root, dnsName))
+
+	pool := x509.NewCertPool()
+	pool.AddCert(public.Certificate)
+	options := []keystore.Option{keystore.WithPublicRoots(keystore.NewPublicRoots(pool))}
+
+	_, err := keystore.Trust(context.Background(), path, passphrase, keystoretest.CertificatePEM(public.Certificate), options...)
+	if !errors.Is(err, keystore.ErrPublicRoot) {
+		t.Fatalf("err = %v, want the public-root refusal", err)
+	}
+	if _, statErr := os.Stat(path); statErr != nil {
+		t.Fatalf("a refused trust removed the keystore: %v", statErr)
+	}
+	opened, err := keystore.Open(context.Background(), path, passphrase)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if len(opened.TrustedRoots) != 0 {
+		t.Fatalf("a refused trust admitted %d roots", len(opened.TrustedRoots))
+	}
+
+	_, err = keystore.Open(context.Background(), path, passphrase, options...)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+}
+
+func TestOpenRefusesAPublicRootInTheTrustSet(t *testing.T) {
+	now := time.Now().UTC()
+	root := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
+	intermediate := keystoretest.Intermediate(t, root, dnsName, now.Add(-time.Hour), now.AddDate(2, 0, 0))
+	public := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
+
+	identity := keystoretest.Identity(t, intermediate, root, dnsName)
+	identity.TrustedRoots = []string{string(keystoretest.CertificatePEM(public.Certificate))}
+	path := sealedFixture(t, identity)
+
+	pool := x509.NewCertPool()
+	pool.AddCert(public.Certificate)
+	_, err := keystore.Open(context.Background(), path, passphrase, keystore.WithPublicRoots(keystore.NewPublicRoots(pool)))
+	if !errors.Is(err, keystore.ErrPublicRoot) {
+		t.Fatalf("err = %v, want the public-root refusal", err)
+	}
+}
+
+func TestTrustRefusesANonCACertificate(t *testing.T) {
+	now := time.Now().UTC()
+	root := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
+	intermediate := keystoretest.Intermediate(t, root, dnsName, now.Add(-time.Hour), now.AddDate(2, 0, 0))
+	leaf := keystoretest.ClientLeaf(t, root, "node-a.example.test", now.Add(-time.Hour), now.Add(time.Hour))
+	path := sealedFixture(t, keystoretest.Identity(t, intermediate, root, dnsName))
+
+	_, err := keystore.Trust(context.Background(), path, passphrase, keystoretest.CertificatePEM(leaf.Certificate))
+	if !errors.Is(err, keystore.ErrTrustedRoot) {
+		t.Fatalf("err = %v, want the trusted-root refusal", err)
 	}
 }
 
@@ -316,7 +590,7 @@ func TestSealReplacesTheKeystoreAtomically(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	if opened.CertificatePEM != replacement.CertificatePEM {
+	if opened.Intermediates[0].CertificatePEM != replacement.Intermediates[0].CertificatePEM {
 		t.Fatal("the keystore still carries the replaced identity")
 	}
 
