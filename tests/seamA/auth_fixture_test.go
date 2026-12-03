@@ -21,6 +21,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
+	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
@@ -111,7 +112,12 @@ func newFixture(t *testing.T, db *store.DB) *fixture {
 		t.Fatalf("build the auth service: %v", err)
 	}
 
-	registry := app.Registry(app.Dependencies{Store: db, Auth: service})
+	inventoryService, err := inventory.New(inventory.Options{DB: db, Epoch: holdingEpoch{}})
+	if err != nil {
+		t.Fatalf("build the inventory service: %v", err)
+	}
+
+	registry := app.Registry(app.Dependencies{Store: db, Auth: service, Inventory: inventoryService})
 	registerClusterProbe(registry)
 
 	server := httptest.NewServer(registry.Handler(service))
@@ -397,7 +403,9 @@ func firstOtherThanDenial(chain []auditRow) (auditRow, bool) {
 func writeManagerConfig(t *testing.T, dsn string) string {
 	t.Helper()
 
-	body := fmt.Sprintf("listen: \"127.0.0.1:18443\"\nstate_dir: %q\ndatabase:\n  dsn: %q\n", t.TempDir(), dsn)
+	stateDir := t.TempDir()
+	body := fmt.Sprintf("listen: \"127.0.0.1:18443\"\nstate_dir: %q\ndatabase:\n  dsn: %q\nkeystore:\n  path: %q\ncontroller:\n  dns_name: \"controller.example.test\"\nagent:\n  listen: \"127.0.0.1:19443\"\n",
+		stateDir, dsn, filepath.Join(stateDir, "controller.age"))
 	path := filepath.Join(t.TempDir(), "odh.yaml")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatalf("write the manager config: %v", err)

@@ -41,8 +41,8 @@ func newShell(t *testing.T, basePath string) *ui.Handler {
 }
 
 func shellConfigBody(fixture hostFixture, dsn string, basePath string) string {
-	return fmt.Sprintf("listen: \"127.0.0.1:18443\"\nbase_path: %q\nstate_dir: %q\ndatabase:\n  dsn: %q\nhost_contract:\n  path: %q\nauth:\n  cookie_secure: false\n",
-		basePath, fixture.stateDir, dsn, fixture.manifestPath)
+	return fmt.Sprintf("listen: \"127.0.0.1:18443\"\nbase_path: %q\nstate_dir: %q\ndatabase:\n  dsn: %q\nhost_contract:\n  path: %q\nauth:\n  cookie_secure: false\n%s",
+		basePath, fixture.stateDir, dsn, fixture.manifestPath, identitySections(fixture))
 }
 
 type exchange struct {
@@ -181,7 +181,7 @@ func TestShellServesTheAPIAndTheSessionContractAtTheEdge(t *testing.T) {
 		configPath := writeConfig(t, shellConfigBody(fixture, database.DSN, shellBasePath))
 
 		running := startManager(t, configPath)
-		waitForHealth(t, running.address)
+		waitForHealth(t, running)
 
 		index := request(t, http.DefaultClient, http.MethodGet, running.address+shellIndexPath, nil, nil)
 		if index.status != http.StatusOK {
