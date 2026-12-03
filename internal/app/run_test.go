@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
+	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
@@ -324,6 +326,142 @@ func TestRunMigratesAFreshDatabaseThenServes(t *testing.T) {
 			t.Fatalf("applied versions = %v, want %v", recorded, embedded)
 		}
 	})
+}
+
+func TestRunTakesTheControllerEpochAndReleasesItOnShutdown(t *testing.T) {
+	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
+		fixture := newHostFixture(t)
+		configPath := writeConfig(t, configBody(fixture, database.DSN))
+
+		running := startManager(t, configPath)
+		waitForHealth(t, running.address)
+
+		db := database.Open(t)
+		value, holder, live := epochRow(t, db)
+		if !live || value != 1 || holder == "" {
+			t.Fatalf("epoch = %d by %q live=%v, want the first active holder", value, holder, live)
+		}
+
+		if err := running.stop(t); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+		if _, _, live := epochRow(t, db); live {
+			t.Fatal("the manager did not release the controller epoch on shutdown")
+		}
+		if n := countRows(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", "epoch_release"); n != 1 {
+			t.Fatalf("epoch_release rows = %d, want 1", n)
+		}
+
+		restarted := startManager(t, configPath)
+		waitForHealth(t, restarted.address)
+
+		nextValue, nextHolder, nextLive := epochRow(t, db)
+		if !nextLive || nextValue != value+1 || nextHolder == holder {
+			t.Fatalf("epoch = %d by %q live=%v, want epoch %d by a new holder", nextValue, nextHolder, nextLive, value+1)
+		}
+		if n := countRows(t, db, "SELECT count(*) FROM controller_epoch"); n != 1 {
+			t.Fatalf("controller_epoch rows = %d, want 1", n)
+		}
+		if n := countRows(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", "epoch_takeover"); n != 2 {
+			t.Fatalf("epoch_takeover rows = %d, want 2", n)
+		}
+	})
+}
+
+func epochRow(t *testing.T, db *store.DB) (int64, string, bool) {
+	t.Helper()
+
+	var value int64
+	var holder string
+	var live int
+	err := db.SQL().QueryRowContext(context.Background(),
+		"SELECT epoch_value, holder, CASE WHEN expires_at > CURRENT_TIMESTAMP(6) THEN 1 ELSE 0 END FROM controller_epoch WHERE epoch_id = 1").Scan(&value, &holder, &live)
+	if err != nil {
+		t.Fatalf("read the controller epoch: %v", err)
+	}
+	return value, holder, live == 1
+}
+
+func countRows(t *testing.T, db *store.DB, query string, arguments ...any) int {
+	t.Helper()
+
+	var found int
+	if err := db.SQL().QueryRowContext(context.Background(), db.Rebind(query), arguments...).Scan(&found); err != nil {
+		t.Fatalf("count with %q: %v", query, err)
+	}
+	return found
+}
+
+func TestStandbyManagerServesAndRefusesManagementWrites(t *testing.T) {
+	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
+		fixture := newHostFixture(t)
+		configPath := writeConfig(t, configBody(fixture, database.DSN))
+
+		active := startManager(t, configPath)
+		waitForHealth(t, active.address)
+		standby := startManager(t, configPath)
+		waitForHealth(t, standby.address)
+
+		db := database.Open(t)
+		issued, err := auth.IssueBootstrapToken(context.Background(), db, time.Minute)
+		if err != nil {
+			t.Fatalf("issue the bootstrap token: %v", err)
+		}
+		payload := `{"token":"` + issued.Token + `","username":"administrator@example","password":"correct horse battery staple"}`
+
+		refused, body := post(t, standby.address+"/api/v1/bootstrap", payload)
+		if refused != http.StatusForbidden {
+			t.Fatalf("standby bootstrap status = %d (%s)", refused, body)
+		}
+		if !strings.Contains(body, `"code":"forbidden"`) || !strings.Contains(body, `"reason":"epoch_not_held"`) {
+			t.Fatalf("standby bootstrap body = %s", body)
+		}
+		detail := auditDetail(t, db, "deny")
+		if !strings.Contains(detail, "epoch_not_held") {
+			t.Fatalf("the refusal was not audited: %s", detail)
+		}
+
+		if status, body := get(t, standby.address+"/readyz"); status != http.StatusOK {
+			t.Fatalf("standby readyz status = %d (%s)", status, body)
+		}
+		if status, body := get(t, standby.address+"/api/v1/version"); status != http.StatusOK {
+			t.Fatalf("standby version status = %d (%s)", status, body)
+		}
+
+		accepted, body := post(t, active.address+"/api/v1/bootstrap", payload)
+		if accepted != http.StatusCreated {
+			t.Fatalf("active bootstrap status = %d (%s)", accepted, body)
+		}
+		if n := countRows(t, db, "SELECT count(*) FROM identity"); n != 1 {
+			t.Fatalf("identities = %d, want the single bootstrap identity", n)
+		}
+	})
+}
+
+func post(t *testing.T, url string, payload string) (int, string) {
+	t.Helper()
+
+	response, err := http.Post(url, "application/json", strings.NewReader(payload))
+	if err != nil {
+		return 0, err.Error()
+	}
+	defer func() { _ = response.Body.Close() }()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	return response.StatusCode, string(body)
+}
+
+func auditDetail(t *testing.T, db *store.DB, action string) string {
+	t.Helper()
+
+	var detail sql.NullString
+	query := db.Rebind("SELECT detail FROM management_audit WHERE action = ? ORDER BY audit_id DESC LIMIT 1")
+	if err := db.SQL().QueryRowContext(context.Background(), query, action).Scan(&detail); err != nil {
+		t.Fatalf("read the %s audit detail: %v", action, err)
+	}
+	return detail.String
 }
 
 func TestRunRefusesWhenTheSchemaLedgerIsTampered(t *testing.T) {

@@ -297,3 +297,62 @@ func TestLoadRefusesABadAuthSectionByName(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadAppliesTheEpochDefaults(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cfg, err := config.Load(writeConfig(t, validConfig))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	policy := cfg.Epoch.Policy()
+	if policy.Lease != 30*time.Second {
+		t.Errorf("epoch lease = %v, want 30s", policy.Lease)
+	}
+	if policy.Heartbeat != 10*time.Second {
+		t.Errorf("epoch heartbeat = %v, want 10s", policy.Heartbeat)
+	}
+}
+
+func TestLoadRefusesABadEpochSectionByName(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "unknown key",
+			body: validConfig + "epoch:\n  ttl: 30s\n",
+			want: "config: unknown key epoch.ttl",
+		},
+		{
+			name: "lease is zero",
+			body: validConfig + "epoch:\n  lease: 0s\n",
+			want: "config: invalid value for epoch.lease",
+		},
+		{
+			name: "heartbeat is negative",
+			body: validConfig + "epoch:\n  heartbeat: -1s\n",
+			want: "config: invalid value for epoch.heartbeat",
+		},
+		{
+			name: "heartbeat is not shorter than the lease",
+			body: validConfig + "epoch:\n  lease: 10s\n  heartbeat: 10s\n",
+			want: "config: invalid value for epoch.heartbeat",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := config.Load(writeConfig(t, tc.body))
+			if err == nil {
+				t.Fatal("load accepted an invalid epoch section")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("reason = %q, want it to contain %q", err.Error(), tc.want)
+			}
+		})
+	}
+}

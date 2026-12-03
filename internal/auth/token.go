@@ -56,15 +56,16 @@ func (s *Service) CreateToken(ctx context.Context, r *http.Request, principal ap
 
 	insert := store.Bind(s.engine, "INSERT INTO bearer_token (token_id, identity_id, name, token_hash, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP(6))")
 	event := audit.Event{
-		Actor:         record.Username,
-		Effective:     record.Username,
-		Scope:         managerScope,
-		Action:        actionTokenCreate,
-		ObjectType:    objectToken,
-		ObjectID:      tokenID,
-		NewState:      stateIssued,
-		Detail:        map[string]any{"name": name},
-		CorrelationID: requestID(r),
+		Actor:           record.Username,
+		Effective:       record.Username,
+		Scope:           managerScope,
+		Action:          actionTokenCreate,
+		ObjectType:      objectToken,
+		ObjectID:        tokenID,
+		NewState:        stateIssued,
+		ControllerEpoch: s.controllerEpoch(),
+		Detail:          map[string]any{"name": name},
+		CorrelationID:   requestID(r),
 	}
 	err = audit.Critical(ctx, s.db, event, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, insert, tokenID, record.IdentityID, name, hash)
@@ -137,16 +138,17 @@ func (s *Service) RevokeToken(ctx context.Context, r *http.Request, principal ap
 
 	revoke := store.Bind(s.engine, "UPDATE bearer_token SET revoked_at = CURRENT_TIMESTAMP(6) WHERE token_id = ? AND identity_id = ? AND revoked_at IS NULL")
 	event := audit.Event{
-		Actor:         record.Username,
-		Effective:     record.Username,
-		Scope:         managerScope,
-		Action:        actionTokenRevoke,
-		ObjectType:    objectToken,
-		ObjectID:      tokenID,
-		PrevState:     stateIssued,
-		NewState:      stateRevoked,
-		Detail:        map[string]any{"name": name},
-		CorrelationID: requestID(r),
+		Actor:           record.Username,
+		Effective:       record.Username,
+		Scope:           managerScope,
+		Action:          actionTokenRevoke,
+		ObjectType:      objectToken,
+		ObjectID:        tokenID,
+		PrevState:       stateIssued,
+		NewState:        stateRevoked,
+		ControllerEpoch: s.controllerEpoch(),
+		Detail:          map[string]any{"name": name},
+		CorrelationID:   requestID(r),
 	}
 	err = audit.Critical(ctx, s.db, event, func(ctx context.Context, tx *sql.Tx) error {
 		result, err := tx.ExecContext(ctx, revoke, tokenID, record.IdentityID)

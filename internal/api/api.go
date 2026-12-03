@@ -36,6 +36,7 @@ type Operation struct {
 	Public      bool
 	Grant       Grant
 	ManagerWide bool
+	Mutating    bool
 	ScopeParam  string
 	ScopeIn     string
 	Request     any
@@ -130,7 +131,7 @@ func PrincipalFrom(ctx context.Context) (Principal, bool) {
 
 func dispatch(op Operation, auth Authorizer) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !op.Public {
+		if !op.Public || op.Mutating {
 			principal, err := auth.Authorize(r.Context(), r, op)
 			if err != nil {
 				failAuthorization(w, r, err)
