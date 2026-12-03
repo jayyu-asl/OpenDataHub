@@ -109,6 +109,28 @@ func TestPublicOperationAnswersWithoutAPrincipal(t *testing.T) {
 	}
 }
 
+func TestPublicMutatingOperationConsultsTheAuthorizer(t *testing.T) {
+	registry := api.NewRegistry()
+	registry.Add(api.Operation{
+		ID:       "postOpen",
+		Method:   http.MethodPost,
+		Path:     "/open",
+		Public:   true,
+		Mutating: true,
+		Handler:  func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) },
+	})
+
+	recorder := serve(t, registry, api.DenyAll, httptest.NewRequest(http.MethodPost, "/open", nil))
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401 from the authorizer", recorder.Code)
+	}
+
+	recorder = serve(t, registry, acceptAll{}, httptest.NewRequest(http.MethodPost, "/open", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 from the handler", recorder.Code)
+	}
+}
+
 func TestProtectedOperationIsDeniedByDefault(t *testing.T) {
 	registry := api.NewRegistry()
 	registry.Add(protected(func(w http.ResponseWriter, _ *http.Request) {

@@ -82,6 +82,12 @@ type apiResponse struct {
 	Header http.Header
 }
 
+type holdingEpoch struct{}
+
+func (holdingEpoch) Holds() bool { return true }
+
+func (holdingEpoch) Value() int64 { return 1 }
+
 type fixture struct {
 	db      *store.DB
 	service *auth.Service
@@ -99,6 +105,7 @@ func newFixture(t *testing.T, db *store.DB) *fixture {
 		SessionAbsolute: 2 * time.Minute,
 		BootstrapTTL:    time.Minute,
 		CookieSecure:    false,
+		Epoch:           holdingEpoch{},
 	})
 	if err != nil {
 		t.Fatalf("build the auth service: %v", err)
