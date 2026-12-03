@@ -25,15 +25,18 @@ No build, no dependencies. Every state is in the URL.
 | `?sel=q:op-4f2a` | Command detail: step → Target Intent → Attempt → Observation, with fencing value, holder, lease, probe |
 | `?route=hosts` | All hosts |
 | `?route=commands` | All recent commands |
+| `?route=charts` | *removed* — panels live inside a service page |
 | `?route=diagnostics` | Events and log search |
 | `?route=audits` | Management audit, English by decision |
 | `?route=declarations` | The four permanent declaration tables |
+| `?route=users` | Users, grants, scope, last sign-in |
 
 Floating bar: `中文` / `EN`, `◐` system → dark → light, `state:` default → `unknown` → `forbidden` → `disconnected`.
 
 ## What is deliberately CM
 
 - Left rail lists services with health dots and an issue count; there is no object tree.
+- Navigation is ours, not CM's: Services, Home, Hosts, Commands, Diagnostics, then Audits and Declarations under Governance, then Settings and Users & Roles. No Parcels, Reports, Replication or chart builder.
 - Node identity is reached by drill-down: rail → service → tab → instance.
 - Page header carries the object's health and its actions; the tab strip is per object type.
 - Tables carry the content; there is no card grid except the four counters.

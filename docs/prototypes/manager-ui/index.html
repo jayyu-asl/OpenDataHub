@@ -160,6 +160,7 @@ const I18N = {
   en:{
     search:"Search", services:"Services", cluster:"Cluster", home:"Home", hosts:"Hosts", diagnostics:"Diagnostics",
     audits:"Audits", charts:"Charts", admin:"Administration", settings:"Settings", users:"Users & Roles",
+    governance:"Governance", name:"Name", grants:"Grants", lastSeen:"Last sign-in",
     declarations:"Declarations", status:"Status", instances:"Instances", configuration:"Configuration",
     commands:"Commands", logs:"Logs", events:"Events", healthIssues:"Health Issues",
     configIssues:"Configuration Issues", recentCommands:"Recent Commands", recentAlerts:"Recent Alerts",
@@ -187,6 +188,7 @@ const I18N = {
   zh:{
     search:"搜索", services:"服务", cluster:"集群", home:"主页", hosts:"主机", diagnostics:"诊断",
     audits:"审计", charts:"图表", admin:"管理", settings:"设置", users:"用户与角色",
+    governance:"治理", name:"姓名", grants:"授权", lastSeen:"最近登录",
     declarations:"声明", status:"状态", instances:"实例", configuration:"配置",
     commands:"命令", logs:"日志", events:"事件", healthIssues:"健康问题",
     configIssues:"配置问题", recentCommands:"最近命令", recentAlerts:"最近告警",
@@ -302,7 +304,6 @@ function stripBar(){
     <select class="cluster" aria-label="${t('cluster')}"><option>${CLUSTER}</option><option>dev-lake-02</option></select>
     <span class="badge">${t('commands')} · 1</span>
     <div class="right">
-      <a href="#" data-route="diagnostics">${t('diagnostics')}</a>
       <span class="sep"></span>
       <span>${t('login')}</span>
     </div>
@@ -324,11 +325,12 @@ function rail(){
     <button type="button" class="item" data-route="hosts" aria-current="${route === 'hosts'}">${t('hosts')}</button>
     <button type="button" class="item" data-route="commands" aria-current="${route === 'commands'}">${t('commands')}</button>
     <button type="button" class="item" data-route="diagnostics" aria-current="${route === 'diagnostics'}">${t('diagnostics')}</button>
+    <div class="grp">${t('governance')}</div>
     <button type="button" class="item" data-route="audits" aria-current="${route === 'audits'}">${t('audits')}</button>
-    <button type="button" class="item" data-route="charts" aria-current="${route === 'charts'}">${t('charts')}</button>
+    <button type="button" class="item" data-route="declarations" aria-current="${route === 'declarations'}">${t('declarations')}</button>
     <div class="grp">${t('admin')}</div>
     <button type="button" class="item" data-route="admin" aria-current="${route === 'admin'}">${t('settings')}</button>
-    <button type="button" class="item" data-route="declarations" aria-current="${route === 'declarations'}">${t('declarations')}</button>
+    <button type="button" class="item" data-route="users" aria-current="${route === 'users'}">${t('users')}</button>
   </nav>`;
 }
 
@@ -648,10 +650,16 @@ function auditsPage(){
   </div>`;
 }
 
-function chartsPage(){
+function usersPage(){
+  const rows = [
+    ['l.zhou', 'operator', 'HDFS, YARN', '2026-12-04 08:02:11Z'],
+    ['s.chen', 'configurator', 'HDFS', '2026-12-04 07:41:52Z'],
+    ['a.wang', 'cluster administrator', 'all services', '2026-12-03 18:20:04Z'],
+    ['auditor', 'auditor', 'read-only, audit', '2026-12-02 09:11:30Z']
+  ].map(r => `<tr><td class="mono">${r[0]}</td><td>${esc(r[1])}</td><td class="dim">${esc(r[2])}</td><td class="mono dim">${r[3]}</td></tr>`).join('');
   return `<div class="page">
-    ${pageHead(t('charts'))}
-    <div class="empty">${esc(t('notImplemented'))}</div>
+    ${pageHead(t('users'))}
+    ${section(t('users'), `<table><thead><tr><th>${t('name')}</th><th>${t('grants')}</th><th>${t('scope')}</th><th>${t('lastSeen')}</th></tr></thead><tbody>${rows}</tbody></table>`)}
   </div>`;
 }
 
@@ -707,7 +715,7 @@ function body(){
   if (route === 'commands') return commandsPage();
   if (route === 'diagnostics') return diagnosticsPage();
   if (route === 'audits') return auditsPage();
-  if (route === 'charts') return chartsPage();
+  if (route === 'users') return usersPage();
   if (route === 'admin') return adminPage();
   if (route === 'declarations') return declarationsPage();
   return home();
