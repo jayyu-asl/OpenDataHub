@@ -387,3 +387,147 @@ func filesCarrying(t *testing.T, directory, marker string) []string {
 	}
 	return carrying
 }
+
+func TestCARotateImportsTheNextGeneration(t *testing.T) {
+	ceremony := newCeremony(t)
+	ceremony.runRoot(t)
+	ceremony.runRequest(t)
+	ceremony.runSign(t, ceremony.rootDir)
+	if _, stderr, err := ceremony.runImport(t, ceremony.rootDir); err != nil {
+		t.Fatalf("ca import: %v\n%s", err, stderr)
+	}
+
+	second := filepath.Join(ceremony.root, "second")
+	if _, stderr, err := execute(t, "ca", "request", "--dir", second, "--dns", ceremonyDNSName); err != nil {
+		t.Fatalf("ca request: %v\n%s", err, stderr)
+	}
+	secondCertificate := filepath.Join(ceremony.root, "second.crt")
+	if _, stderr, err := execute(t, "ca", "sign", "--root", ceremony.rootDir, "--csr", filepath.Join(second, "controller.csr"), "--out", secondCertificate); err != nil {
+		t.Fatalf("ca sign: %v\n%s", err, stderr)
+	}
+
+	rotated, stderr, err := execute(t, "ca", "rotate",
+		"--keystore", ceremony.keystore,
+		"--key", filepath.Join(second, "controller.key"),
+		"--cert", secondCertificate)
+	if err != nil {
+		t.Fatalf("ca rotate: %v\n%s", err, stderr)
+	}
+	requireNoPrivateKey(t, rotated)
+	if outputField(t, rotated, "generation") != "2" {
+		t.Fatalf("ca rotate generation = %q", outputField(t, rotated, "generation"))
+	}
+	if _, statErr := os.Stat(filepath.Join(second, "controller.key")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatal("ca rotate left the plaintext intermediate key on the Manager host")
+	}
+
+	shown, stderr, err := execute(t, "ca", "show", "--keystore", ceremony.keystore)
+	if err != nil {
+		t.Fatalf("ca show: %v\n%s", err, stderr)
+	}
+	requireNoPrivateKey(t, shown)
+	generations := outputFields(t, shown, "generation")
+	if len(generations) != 2 {
+		t.Fatalf("ca show lists %d generations:\n%s", len(generations), shown)
+	}
+	if !strings.HasPrefix(generations[0], "1 retired ") || !strings.HasPrefix(generations[1], "2 active ") {
+		t.Fatalf("ca show generations = %v", generations)
+	}
+
+	identity, err := keystore.Open(context.Background(), ceremony.keystore, ceremonyPassphrase)
+	if err != nil {
+		t.Fatalf("open the rotated keystore: %v", err)
+	}
+	active, err := identity.ActiveGeneration()
+	if err != nil {
+		t.Fatalf("active generation: %v", err)
+	}
+	if active.Generation != 2 {
+		t.Fatalf("active generation = %d, want 2", active.Generation)
+	}
+	if fingerprint := outputField(t, shown, "fingerprint"); fingerprint != mustFingerprint(t, active.CertificatePEM) {
+		t.Fatalf("ca show fingerprint = %q, want generation 2", fingerprint)
+	}
+}
+
+func TestCATrustAdmitsACustomerRootAndRefusesAPublicOne(t *testing.T) {
+	ceremony := newCeremony(t)
+	ceremony.runRoot(t)
+	ceremony.runRequest(t)
+	ceremony.runSign(t, ceremony.rootDir)
+	if _, stderr, err := ceremony.runImport(t, ceremony.rootDir); err != nil {
+		t.Fatalf("ca import: %v\n%s", err, stderr)
+	}
+
+	customer := filepath.Join(ceremony.root, "customer")
+	if _, stderr, err := execute(t, "ca", "root", "--out", customer); err != nil {
+		t.Fatalf("ca root: %v\n%s", err, stderr)
+	}
+	trusted, stderr, err := execute(t, "ca", "trust", "--keystore", ceremony.keystore, "--root", filepath.Join(customer, "root.crt"))
+	if err != nil {
+		t.Fatalf("ca trust: %v\n%s", err, stderr)
+	}
+	requireNoPrivateKey(t, trusted)
+	if outputField(t, trusted, "trusted_roots") != "1" {
+		t.Fatalf("ca trust trusted_roots = %q", outputField(t, trusted, "trusted_roots"))
+	}
+
+	shown, stderr, err := execute(t, "ca", "show", "--keystore", ceremony.keystore)
+	if err != nil {
+		t.Fatalf("ca show: %v\n%s", err, stderr)
+	}
+	roots := outputFields(t, shown, "trusted_root")
+	if len(roots) != 1 || !strings.HasPrefix(roots[0], outputField(t, trusted, "fingerprint")) {
+		t.Fatalf("ca show trusted roots = %v", roots)
+	}
+
+	public := filepath.Join(ceremony.root, "public")
+	if _, stderr, err := execute(t, "ca", "root", "--out", public); err != nil {
+		t.Fatalf("ca root: %v\n%s", err, stderr)
+	}
+	bundle := filepath.Join(ceremony.root, "public-bundle.pem")
+	publicPEM, err := os.ReadFile(filepath.Join(public, "root.crt"))
+	if err != nil {
+		t.Fatalf("read the public root: %v", err)
+	}
+	if err := os.WriteFile(bundle, publicPEM, 0o644); err != nil {
+		t.Fatalf("write the trust bundle: %v", err)
+	}
+	t.Setenv(keystore.EnvironmentTrustBundle, bundle)
+
+	_, _, err = execute(t, "ca", "trust", "--keystore", ceremony.keystore, "--root", filepath.Join(public, "root.crt"))
+	if !errors.Is(err, keystore.ErrPublicRoot) {
+		t.Fatalf("err = %v, want the public-root refusal", err)
+	}
+
+	unchanged, stderr, err := execute(t, "ca", "show", "--keystore", ceremony.keystore)
+	if err != nil {
+		t.Fatalf("ca show after the refusal: %v\n%s", err, stderr)
+	}
+	if n := len(outputFields(t, unchanged, "trusted_root")); n != 1 {
+		t.Fatalf("the refused root left %d trusted roots", n)
+	}
+}
+
+func outputFields(t *testing.T, output, field string) []string {
+	t.Helper()
+
+	var values []string
+	prefix := field + ": "
+	for _, line := range strings.Split(output, "\n") {
+		if strings.HasPrefix(line, prefix) {
+			values = append(values, strings.TrimPrefix(line, prefix))
+		}
+	}
+	return values
+}
+
+func mustFingerprint(t *testing.T, certificatePEM string) string {
+	t.Helper()
+
+	certificate, err := keystore.ParseCertificatePEM([]byte(certificatePEM))
+	if err != nil {
+		t.Fatalf("parse the generation certificate: %v", err)
+	}
+	return keystore.Fingerprint(certificate)
+}

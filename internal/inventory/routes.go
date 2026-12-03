@@ -153,6 +153,35 @@ func Register(registry *api.Registry, service *Service) {
 	})
 
 	registry.Add(api.Operation{
+		ID:         "revokeHost",
+		Method:     http.MethodPost,
+		Path:       "/api/v1/clusters/{cluster}/hosts/{host}/revocation",
+		Summary:    "Remove a host from the authorization set",
+		Tags:       []string{"inventory"},
+		Grant:      api.Grant{Verb: "write", Object: objectHost},
+		ScopeParam: "cluster",
+		ScopeIn:    api.ScopeInPath,
+		Mutating:   true,
+		Response:   Revocation{},
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			if service == nil {
+				unavailable(w, r)
+				return
+			}
+			principal, ok := principalOf(w, r)
+			if !ok {
+				return
+			}
+			revocation, err := service.RevokeHost(r.Context(), principal, r.PathValue("cluster"), r.PathValue("host"))
+			if err != nil {
+				refuse(w, r, err)
+				return
+			}
+			api.WriteJSON(w, r, http.StatusOK, revocation)
+		},
+	})
+
+	registry.Add(api.Operation{
 		ID:         "createEnrollmentToken",
 		Success:    http.StatusCreated,
 		Method:     http.MethodPost,

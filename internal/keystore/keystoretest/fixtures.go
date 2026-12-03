@@ -66,6 +66,16 @@ func Intermediate(t *testing.T, root Material, dnsName string, notBefore, notAft
 
 func Leaf(t *testing.T, root Material, dnsName string, notBefore, notAfter time.Time) Material {
 	t.Helper()
+	return leaf(t, root, dnsName, notBefore, notAfter, x509.ExtKeyUsageServerAuth)
+}
+
+func ClientLeaf(t *testing.T, root Material, dnsName string, notBefore, notAfter time.Time) Material {
+	t.Helper()
+	return leaf(t, root, dnsName, notBefore, notAfter, x509.ExtKeyUsageClientAuth)
+}
+
+func leaf(t *testing.T, root Material, dnsName string, notBefore, notAfter time.Time, usage x509.ExtKeyUsage) Material {
+	t.Helper()
 
 	key := Key(t)
 	template := &x509.Certificate{
@@ -75,7 +85,7 @@ func Leaf(t *testing.T, root Material, dnsName string, notBefore, notAfter time.
 		NotBefore:          notBefore.UTC(),
 		NotAfter:           notAfter.UTC(),
 		KeyUsage:           x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:        []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		ExtKeyUsage:        []x509.ExtKeyUsage{usage},
 		SignatureAlgorithm: x509.ECDSAWithSHA256,
 	}
 	return Material{Key: key, Certificate: issue(t, template, root.Certificate, &key.PublicKey, root.Key)}
@@ -83,9 +93,38 @@ func Leaf(t *testing.T, root Material, dnsName string, notBefore, notAfter time.
 
 func Identity(t *testing.T, intermediate, root Material, dnsName string) keystore.Identity {
 	t.Helper()
+	return IdentityWithGenerations(t, root, dnsName, Generation(t, intermediate, 1, true))
+}
+
+func IdentityWithGenerations(t *testing.T, root Material, dnsName string, generations ...keystore.Generation) keystore.Identity {
+	t.Helper()
 
 	return keystore.Identity{
-		SchemaVersion:  keystore.SchemaVersion,
+		SchemaVersion: keystore.SchemaVersion,
+		DNSName:       dnsName,
+		CreatedAt:     time.Now().UTC(),
+		RootPEM:       string(CertificatePEM(root.Certificate)),
+		Intermediates: generations,
+	}
+}
+
+func Generation(t *testing.T, intermediate Material, number int, active bool) keystore.Generation {
+	t.Helper()
+
+	return keystore.Generation{
+		Generation:     number,
+		KeyPEM:         string(KeyPEM(t, intermediate.Key)),
+		CertificatePEM: string(CertificatePEM(intermediate.Certificate)),
+		Active:         active,
+		NotAfter:       intermediate.Certificate.NotAfter.UTC(),
+	}
+}
+
+func LegacyIdentity(t *testing.T, intermediate, root Material, dnsName string) LegacyDocument {
+	t.Helper()
+
+	return LegacyDocument{
+		SchemaVersion:  1,
 		DNSName:        dnsName,
 		CreatedAt:      time.Now().UTC(),
 		PrivateKeyPEM:  string(KeyPEM(t, intermediate.Key)),
@@ -95,10 +134,25 @@ func Identity(t *testing.T, intermediate, root Material, dnsName string) keystor
 	}
 }
 
+type LegacyDocument struct {
+	SchemaVersion  int       `json:"schema_version"`
+	DNSName        string    `json:"dns_name"`
+	CreatedAt      time.Time `json:"created_at"`
+	PrivateKeyPEM  string    `json:"private_key"`
+	CertificatePEM string    `json:"certificate"`
+	ChainPEM       []string  `json:"chain"`
+	RootPEM        string    `json:"root"`
+}
+
 func Seal(t *testing.T, path, passphrase string, identity keystore.Identity) {
 	t.Helper()
+	SealDocument(t, path, passphrase, identity)
+}
 
-	document, err := json.Marshal(identity)
+func SealDocument(t *testing.T, path, passphrase string, value any) {
+	t.Helper()
+
+	document, err := json.Marshal(value)
 	if err != nil {
 		t.Fatalf("marshal the identity: %v", err)
 	}

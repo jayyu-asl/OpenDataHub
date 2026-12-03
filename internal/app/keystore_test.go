@@ -58,8 +58,9 @@ func TestRunRefusesUnusableKeystoreMaterial(t *testing.T) {
 	intermediate := keystoretest.Intermediate(t, root, identityDNSName, now.Add(-time.Hour), now.AddDate(2, 0, 0))
 	valid := keystoretest.Identity(t, intermediate, root, identityDNSName)
 
-	mismatched := valid
-	mismatched.PrivateKeyPEM = string(keystoretest.KeyPEM(t, keystoretest.Key(t)))
+	mismatched := keystoretest.IdentityWithGenerations(t, root, identityDNSName,
+		keystoretest.Generation(t, keystoretest.Intermediate(t, root, identityDNSName, now.Add(-time.Hour), now.AddDate(2, 0, 0)), 1, true))
+	mismatched.Intermediates[0].KeyPEM = string(keystoretest.KeyPEM(t, keystoretest.Key(t)))
 	leaf := keystoretest.Leaf(t, root, identityDNSName, now.Add(-time.Hour), now.AddDate(2, 0, 0))
 	expiredIntermediate := keystoretest.Intermediate(t, root, identityDNSName, now.AddDate(0, 0, -30), now.Add(-time.Minute))
 
@@ -334,11 +335,51 @@ func appendIdentityEvent(t *testing.T, database storetest.Database, fingerprint 
 func keyMaterial(t *testing.T, identity keystore.Identity) []string {
 	t.Helper()
 
-	block, _ := pem.Decode([]byte(identity.PrivateKeyPEM))
+	keyPEM := identity.Intermediates[0].KeyPEM
+	block, _ := pem.Decode([]byte(keyPEM))
 	if block == nil {
 		t.Fatal("the fixture private key is not PEM")
 	}
 	encoded := base64.StdEncoding.EncodeToString(block.Bytes)
 
-	return []string{identityPassphrase, "PRIVATE KEY", identity.PrivateKeyPEM, encoded[:48], encoded[len(encoded)-48:]}
+	return []string{identityPassphrase, "PRIVATE KEY", keyPEM, encoded[:48], encoded[len(encoded)-48:]}
+}
+
+func TestRunRefusesAPublicRootInTheTrustSet(t *testing.T) {
+	fixture := newHostFixture(t)
+	t.Setenv(config.EnvKeystorePassphrase, identityPassphrase)
+
+	now := time.Now().UTC()
+	public := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
+	identity := identityFixture(t, identityDNSName)
+	identity.TrustedRoots = []string{string(keystoretest.CertificatePEM(public.Certificate))}
+	path := sealIdentity(t, filepath.Join(t.TempDir(), "controller.age"), identityPassphrase, identity)
+
+	bundle := filepath.Join(t.TempDir(), "public-roots.pem")
+	if err := os.WriteFile(bundle, keystoretest.CertificatePEM(public.Certificate), 0o644); err != nil {
+		t.Fatalf("write the trust bundle: %v", err)
+	}
+	t.Setenv(keystore.EnvironmentTrustBundle, bundle)
+
+	address := freeAddress(t)
+	configPath := writeConfig(t, identityConfigBody(t, fixture, "postgres://odh:odh@127.0.0.1:1/odh?sslmode=disable", address, path, identityDNSName))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	err := app.Run(ctx, app.Options{ConfigPath: configPath})
+	if err == nil {
+		t.Fatal("the manager started with a public CA as a management trust anchor")
+	}
+	var refusal app.Refusal
+	if !errors.As(err, &refusal) {
+		t.Fatalf("err = %v, want a refusal", err)
+	}
+	if !strings.HasPrefix(refusal.Reason, keystore.ErrPublicRoot.Error()) {
+		t.Fatalf("reason = %q, want the public-root refusal", refusal.Reason)
+	}
+	if connection, dialErr := net.DialTimeout("tcp", address, 500*time.Millisecond); dialErr == nil {
+		_ = connection.Close()
+		t.Fatal("the manager bound a socket after refusing the trust set")
+	}
 }
