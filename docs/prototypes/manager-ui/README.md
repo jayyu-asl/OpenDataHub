@@ -34,7 +34,8 @@ Floating bar: `中文` / `EN`, `◐` system → dark → light, `state:` default
 
 ## What is deliberately CM
 
-- Left rail lists services with health dots and an issue count; there is no object tree.
+- The rail is headed by the cluster selector; that cluster's services hang beneath it in a collapsible group with a health dot and issue count. The list scrolls inside a bounded height, so a large cluster does not push the rest off the rail.
+- Pages are split by scope: cluster-scoped Home, Hosts, Commands, Diagnostics under the cluster; Manager-scoped Audits and Declarations under Governance, Settings and Users & Roles under Administration.
 - Navigation is ours, not CM's: Services, Home, Hosts, Commands, Diagnostics, then Audits and Declarations under Governance, then Settings and Users & Roles. No Parcels, Reports, Replication or chart builder.
 - Node identity is reached by drill-down: rail → service → tab → instance.
 - Page header carries the object's health and its actions; the tab strip is per object type.

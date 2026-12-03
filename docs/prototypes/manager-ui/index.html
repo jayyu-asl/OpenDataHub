@@ -50,6 +50,16 @@ h3{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05
 nav.rail{border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:8px 0 20px}
 nav.rail .search{margin:0 10px 10px;width:calc(100% - 20px);border:1px solid var(--line);background:var(--panel2);border-radius:var(--r);padding:4px 8px;font:inherit}
 nav.rail .grp{margin:10px 0 2px;padding:0 12px;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+nav.rail .clusterhead{padding:2px 6px 4px}
+nav.rail .clusterhead select{width:100%;border:0;background:none;font:inherit;font-weight:650;padding:4px 6px;cursor:pointer;border-radius:var(--r)}
+nav.rail .clusterhead select:hover{background:var(--panel2)}
+nav.rail details{margin:0}
+nav.rail details > summary{display:flex;align-items:center;gap:6px;padding:5px 12px;cursor:pointer;list-style:none;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+nav.rail details > summary::-webkit-details-marker{display:none}
+nav.rail details > summary:hover{color:var(--text)}
+nav.rail details > summary .tri{transition:none;font-size:9px;color:var(--dim)}
+nav.rail details[open] > summary .tri{transform:rotate(90deg)}
+nav.rail .svclist{max-height:40vh;overflow:auto}
 nav.rail button.item,nav.rail a.item{display:flex;align-items:center;gap:7px;width:100%;padding:5px 12px;background:none;border:0;border-left:2px solid transparent;text-align:left;cursor:pointer;color:var(--text);font:inherit}
 nav.rail button.item:hover,nav.rail a.item:hover{background:var(--panel2);text-decoration:none}
 nav.rail [aria-current="page"]{background:color-mix(in oklab, var(--accent) 10%, transparent);border-left-color:var(--accent)}
@@ -301,14 +311,14 @@ const serviceIssues = svc => instancesOf(svc).filter(i => i.health !== 'ok').len
 function stripBar(){
   return `<div class="strip">
     <span class="brand">OpenDataHub</span>
-    <select class="cluster" aria-label="${t('cluster')}"><option>${CLUSTER}</option><option>dev-lake-02</option></select>
     <span class="badge">${t('commands')} · 1</span>
     <div class="right">
-      <span class="sep"></span>
       <span>${t('login')}</span>
     </div>
   </div>`;
 }
+
+let svcOpen = qs.get('svc') !== 'closed';
 
 function rail(){
   const svc = sel && sel.startsWith('svc:') ? sel.slice(4) : (sel && sel.startsWith('inst:') ? (findInstance(sel.slice(5)) || {}).svc?.id : null);
@@ -318,9 +328,11 @@ function rail(){
   }).join('');
   return `<nav class="rail" aria-label="${t('services')}">
     <input class="search" type="search" placeholder="${t('search')}  ⌘K" aria-label="${t('search')}">
-    <div class="grp">${t('services')}</div>
-    ${items}
-    <div class="grp">${t('cluster')}</div>
+    <div class="clusterhead"><select class="cluster" aria-label="${t('cluster')}"><option>${CLUSTER}</option><option>dev-lake-02</option></select></div>
+    <details ${svcOpen ? 'open' : ''}>
+      <summary data-toggle="svc"><span class="tri">▶</span>${t('services')}<span class="n" style="margin-left:auto">${visibleServices().length}</span></summary>
+      <div class="svclist">${items}</div>
+    </details>
     <button type="button" class="item" data-route="home" aria-current="${route === 'home'}">${t('home')}</button>
     <button type="button" class="item" data-route="hosts" aria-current="${route === 'hosts'}">${t('hosts')}</button>
     <button type="button" class="item" data-route="commands" aria-current="${route === 'commands'}">${t('commands')}</button>
@@ -745,6 +757,7 @@ function syncUrl(){
   if (lang !== 'en') q.set('lang', lang);
   if (demo !== 'default') q.set('demo', demo);
   if (theme !== 'system') q.set('theme', theme);
+  if (!svcOpen) q.set('svc', 'closed');
   history.replaceState(null, '', '?' + q.toString());
 }
 
@@ -761,6 +774,8 @@ document.addEventListener('click', e => {
   if (tabEl) { tab = tabEl.getAttribute('data-tab'); sel = null; render(); return; }
   const cmdEl = e.target.closest('[data-command]');
   if (cmdEl) { sel = 'q:' + cmdEl.getAttribute('data-command'); render(); return; }
+  const toggleEl = e.target.closest('[data-toggle]');
+  if (toggleEl) { e.preventDefault(); svcOpen = !svcOpen; render(); return; }
   const act = e.target.closest('[data-act]');
   if (!act) return;
   const a = act.getAttribute('data-act');
