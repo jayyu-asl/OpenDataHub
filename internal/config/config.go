@@ -1,0 +1,173 @@
+package config
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+const (
+	DefaultBasePath         = "/"
+	DefaultHostContractPath = "/etc/odh/host-contract.json"
+	EnvDatabaseDSN          = "ODH_DATABASE_DSN"
+)
+
+type Database struct {
+	DSN string `yaml:"dsn"`
+}
+
+type HostContract struct {
+	Path string `yaml:"path"`
+}
+
+type Config struct {
+	Listen       string       `yaml:"listen"`
+	BasePath     string       `yaml:"base_path"`
+	StateDir     string       `yaml:"state_dir"`
+	Database     Database     `yaml:"database"`
+	HostContract HostContract `yaml:"host_contract"`
+}
+
+type keys map[string]keys
+
+var knownKeys = keys{
+	"listen":        {},
+	"base_path":     {},
+	"state_dir":     {},
+	"database":      keys{"dsn": {}},
+	"host_contract": keys{"path": {}},
+}
+
+func Load(path string) (Config, error) {
+	source, err := os.ReadFile(path)
+	if err != nil {
+		return Config{}, fmt.Errorf("config: cannot read config file %s", path)
+	}
+
+	var document yaml.Node
+	if err := yaml.Unmarshal(source, &document); err != nil {
+		return Config{}, fmt.Errorf("config: cannot parse config file")
+	}
+
+	var problems []string
+	walk(&document, "", knownKeys, &problems)
+	if len(problems) > 0 {
+		return Config{}, fmt.Errorf("%s", problems[0])
+	}
+
+	var cfg Config
+	if err := yaml.Unmarshal(source, &cfg); err != nil {
+		return Config{}, fmt.Errorf("config: cannot parse config file")
+	}
+
+	cfg.applyDefaults()
+	cfg.applyEnvironment()
+
+	if err := cfg.validate(); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+func (c *Config) applyDefaults() {
+	if c.BasePath == "" {
+		c.BasePath = DefaultBasePath
+	}
+	if c.HostContract.Path == "" {
+		c.HostContract.Path = DefaultHostContractPath
+	}
+}
+
+func (c *Config) applyEnvironment() {
+	if dsn := os.Getenv(EnvDatabaseDSN); dsn != "" {
+		c.Database.DSN = dsn
+	}
+}
+
+func (c Config) validate() error {
+	if c.Listen == "" {
+		return fmt.Errorf("config: missing required field listen")
+	}
+	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
+		return fmt.Errorf("config: invalid value for listen")
+	}
+	if port, err := portOf(c.Listen); err != nil || port < 1 || port > 65535 {
+		return fmt.Errorf("config: invalid value for listen")
+	}
+
+	if c.StateDir == "" {
+		return fmt.Errorf("config: missing required field state_dir")
+	}
+	if !filepath.IsAbs(c.StateDir) {
+		return fmt.Errorf("config: invalid value for state_dir")
+	}
+
+	if c.Database.DSN == "" {
+		return fmt.Errorf("config: missing required field database.dsn")
+	}
+
+	if !strings.HasPrefix(c.BasePath, "/") {
+		return fmt.Errorf("config: invalid value for base_path")
+	}
+
+	if !filepath.IsAbs(c.HostContract.Path) {
+		return fmt.Errorf("config: invalid value for host_contract.path")
+	}
+	return nil
+}
+
+func portOf(listen string) (int, error) {
+	_, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(port)
+}
+
+func walk(node *yaml.Node, prefix string, known keys, problems *[]string) {
+	if node.Kind == yaml.DocumentNode {
+		if len(node.Content) == 0 {
+			return
+		}
+		walk(node.Content[0], prefix, known, problems)
+		return
+	}
+	if node.Kind == yaml.AliasNode && node.Alias != nil {
+		walk(node.Alias, prefix, known, problems)
+		return
+	}
+	if node.Kind != yaml.MappingNode {
+		if prefix == "" {
+			*problems = append(*problems, "config: cannot parse config file")
+			return
+		}
+		*problems = append(*problems, fmt.Sprintf("config: invalid value for %s", prefix))
+		return
+	}
+
+	for index := 0; index+1 < len(node.Content); index += 2 {
+		key := node.Content[index].Value
+		value := node.Content[index+1]
+		dotted := key
+		if prefix != "" {
+			dotted = prefix + "." + key
+		}
+		children, accepted := known[key]
+		if !accepted {
+			*problems = append(*problems, fmt.Sprintf("config: unknown key %s", dotted))
+			continue
+		}
+		if len(children) == 0 {
+			if value.Kind != yaml.ScalarNode {
+				*problems = append(*problems, fmt.Sprintf("config: invalid value for %s", dotted))
+			}
+			continue
+		}
+		walk(value, dotted, children, problems)
+	}
+}
