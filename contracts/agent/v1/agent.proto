@@ -140,6 +140,7 @@ message ResultRequest {
   string probe = 6;
   string observed_state = 7;
   repeated string missing_privileges = 8;
+  uint64 evicted_through_seq = 9;
 }
 
 message ResultResponse {
