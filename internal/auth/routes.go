@@ -75,6 +75,7 @@ type RevocationResponse struct {
 func Register(registry *api.Registry, service *Service) {
 	registry.Add(api.Operation{
 		ID:       "createSession",
+		Success:  http.StatusCreated,
 		Method:   http.MethodPost,
 		Path:     "/api/v1/session",
 		Summary:  "Sign in and open a cookie session",
@@ -175,6 +176,7 @@ func Register(registry *api.Registry, service *Service) {
 
 	registry.Add(api.Operation{
 		ID:       "createToken",
+		Success:  http.StatusCreated,
 		Method:   http.MethodPost,
 		Path:     "/api/v1/tokens",
 		Summary:  "Issue a named bearer token for the signed-in identity",
@@ -272,6 +274,7 @@ func Register(registry *api.Registry, service *Service) {
 
 	registry.Add(api.Operation{
 		ID:       "bootstrapAdministrator",
+		Success:  http.StatusCreated,
 		Method:   http.MethodPost,
 		Path:     "/api/v1/bootstrap",
 		Summary:  "Create the first administrator from a single-use bootstrap token",
