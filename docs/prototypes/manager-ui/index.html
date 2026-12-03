@@ -143,6 +143,56 @@ dialog::backdrop{background:rgba(0,0,0,.42)}
 dialog .dlg-body{padding:16px 18px}
 dialog p{margin:6px 0 0;color:var(--muted)}
 dialog .dlg-actions{display:flex;gap:7px;justify-content:flex-end;padding:10px 18px;border-top:1px solid var(--line);background:var(--panel2)}
+body[data-style="instrument"]{
+  --bg: light-dark(#f5f7f9,#080b0e);
+  --panel: light-dark(#ffffff,#0e1317);
+  --panel2: light-dark(#f1f4f7,#0b0f13);
+  --line: light-dark(#d9e1e9,#1b242e);
+  --line2: light-dark(#edf1f5,#141c24);
+  --text: light-dark(#0c1218,#d6e0e9);
+  --muted: light-dark(#57646f,#7f8d9a);
+  --dim: light-dark(#8a96a2,#556270);
+  --accent: light-dark(#0b63ce,#6aa8ff);
+  --ok: light-dark(#0f7a4a,#3fbf7f);
+  --warn: light-dark(#8a5a00,#d8a13a);
+  --bad: light-dark(#b42318,#e5534b);
+  --unk: light-dark(#7b8794,#5d6a77);
+  --r: 2px;
+  font-variant-numeric: tabular-nums;
+}
+body[data-style="instrument"] .topbar{background:var(--panel2)}
+body[data-style="instrument"] .brand{text-transform:uppercase;letter-spacing:.14em;font-size:11.5px;font-weight:600}
+body[data-style="instrument"] .brand::before{content:"";display:inline-block;width:7px;height:7px;margin-right:8px;background:var(--accent);vertical-align:1px}
+body[data-style="instrument"] .module{letter-spacing:.01em;border-radius:0}
+body[data-style="instrument"] .module[aria-current="page"]{background:none;box-shadow:inset 0 -1px 0 var(--accent);color:var(--text)}
+body[data-style="instrument"] .rail .item{border-left-width:1px}
+body[data-style="instrument"] .grp,
+body[data-style="instrument"] h3{letter-spacing:.12em;font-size:10px}
+body[data-style="instrument"] .sec-head{border-bottom:1px solid var(--line);padding-bottom:5px;margin-bottom:8px}
+body[data-style="instrument"] .sec-head h2{font-size:10.5px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);font-weight:600}
+body[data-style="instrument"] thead th{background:none;font-size:10px;letter-spacing:.1em;border-bottom:1px solid var(--line)}
+body[data-style="instrument"] .panel{border-color:var(--line)}
+body[data-style="instrument"] .tile{border-radius:0;padding:9px 12px 11px}
+body[data-style="instrument"] .tile .k{text-transform:uppercase;letter-spacing:.1em;font-size:9.5px}
+body[data-style="instrument"] .tile .v{font-size:21px;font-weight:500;letter-spacing:-.02em}
+body[data-style="instrument"] .svcgroup{border-radius:0}
+body[data-style="instrument"] .svcgroup-head{background:none;text-transform:uppercase;letter-spacing:.1em;font-size:10px;color:var(--muted);border-bottom:1px solid var(--line)}
+body[data-style="instrument"] .svcgroup-head .ver{font-size:10px}
+body[data-style="instrument"] .grprow td{background:none;text-transform:uppercase;letter-spacing:.1em;font-size:10px;color:var(--muted);border-bottom:1px solid var(--line)}
+body[data-style="instrument"] .dot{width:6px;height:6px;border-radius:1px}
+body[data-style="instrument"] .dot.unk{background:none;border:1px solid var(--unk)}
+body[data-style="instrument"] .pill{border-radius:2px;letter-spacing:.02em}
+body[data-style="instrument"] .btn{border-radius:2px}
+body[data-style="instrument"] .tab{border-bottom-width:1px;letter-spacing:.01em}
+body[data-style="instrument"] .svc:hover{background:color-mix(in oklab, var(--accent) 7%, transparent)}
+body[data-style="instrument"] tbody tr:hover{background:color-mix(in oklab, var(--accent) 5%, transparent)}
+body[data-style="instrument"] .empty{border-style:solid;border-color:var(--line)}
+body[data-style="instrument"] .live{display:inline-flex;align-items:center;gap:6px;color:var(--dim);font-size:10px;text-transform:uppercase;letter-spacing:.12em}
+body[data-style="instrument"] .live i{display:inline-block;width:5px;height:5px;background:var(--ok);border-radius:50%;animation:breathe 2.6s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.3}}
+.chartbox{padding:10px 12px 6px}
+.chartbox svg{display:block;width:100%;height:92px;color:var(--accent)}
+.chartbox .cap{display:flex;justify-content:space-between;color:var(--dim);font-size:10px;text-transform:uppercase;letter-spacing:.1em;margin-top:4px}
 @media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important}}
 </style>
 </head>
@@ -154,6 +204,7 @@ dialog .dlg-actions{display:flex;gap:7px;justify-content:flex-end;padding:10px 1
   <span class="sep"></span>
   <button type="button" data-act="lang" id="langbtn">中文</button>
   <button type="button" data-act="theme" id="themebtn">◐</button>
+  <button type="button" data-act="style" id="stylebtn">style</button>
   <button type="button" data-act="demo" id="demobtn">state: default</button>
   <span class="hint">prototype</span>
 </div>
@@ -238,6 +289,7 @@ let demo = qs.get('demo') || 'default';
 let route = qs.get('route') || 'cluster';
 let tab = qs.get('tab') || null;
 let sel = qs.get('sel') || null;
+let style = qs.get('style') || 'instrument';
 let expanded = new Set();
 const t = k => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -330,6 +382,7 @@ function topbar(){
   return `<header class="topbar">
     <span class="brand">OpenDataHub</span>
     <div class="modules">${modules.map(([k, l]) => `<button class="module" type="button" data-route="${k}" aria-current="${route === k}">${l}</button>`).join('')}</div>
+    <span class="live" title="server-sent events"><i></i>live</span>
     <input class="search" type="search" placeholder="${t('search')}  ⌘K" aria-label="${t('search')}">
     <span class="who">l.zhou</span>
   </header>`;
@@ -417,7 +470,7 @@ function clusterPage(){
   if (current === 'overview') {
     body = `<div class="overview">
       <div>
-        <div class="sec-head"><h2>${t('services')}</h2><span class="dim mono" style="font-size:11px">${list.length} ${t('instancesUnit')}</span></div>
+        <div class="sec-head"><h2>${t('services')}</h2><span class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.1em">${list.length} ${t('instancesUnit')}</span></div>
         ${serviceGroups()}
       </div>
       <div>
@@ -431,7 +484,14 @@ function clusterPage(){
           <td style="width:14px">${dotMark(q.sev)}</td>
           <td><button class="linkish" type="button" data-sel="q:${q.id}">${esc(q.title[lang] || q.title.en)}</button><div class="note">${esc(q.meta[lang] || q.meta.en)}</div></td>
         </tr>`).join('')}</tbody></table>`)}
-        ${section(t('charts'), `<div class="empty" style="border:0">${esc(t('noCharts'))}</div>`)}
+        ${section(t('charts'), `<div class="chartbox">
+          <svg viewBox="0 0 560 110" preserveAspectRatio="none" aria-hidden="true">
+            <defs><pattern id="g" width="56" height="22" patternUnits="userSpaceOnUse"><path d="M56 0V110M0 22H560" fill="none" stroke="currentColor" stroke-opacity=".13" stroke-width="1"/></pattern></defs>
+            <rect width="560" height="110" fill="url(#g)"/>
+            <polyline points="0,74 40,70 80,76 120,64 160,68 200,56 240,60 280,48 320,54 360,40 400,46 440,34 480,40 520,28 560,34" fill="none" stroke="currentColor" stroke-opacity=".85" stroke-width="1.25"/>
+          </svg>
+          <div class="cap"><span>${lang === 'zh' ? '占位序列' : 'placeholder series'}</span><span>${lang === 'zh' ? '指标管道 · ⑦' : 'metric pipeline · spec ⑦'}</span></div>
+        </div>`)}
       </div>
     </div>
     ${section(t('hosts'), hostTable(true), `<button class="linkish more" type="button" data-tab="hosts">${t('allHosts')} ›</button>`)}`;
@@ -732,10 +792,12 @@ function banner(){
 
 function render(){
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.body.dataset.style = style;
   document.getElementById('app').innerHTML = `<div class="app">${topbar()}<div class="body">${rail()}<main id="main">${banner()}${body()}</main></div></div>`;
   document.getElementById('langbtn').textContent = lang === 'zh' ? 'EN' : '中文';
   document.getElementById('themebtn').textContent = theme === 'system' ? '◐' : theme === 'dark' ? '●' : '○';
   document.getElementById('demobtn').textContent = `state: ${demo}`;
+  document.getElementById('stylebtn').textContent = style;
   syncUrl();
 }
 
@@ -748,6 +810,7 @@ function syncUrl(){
   if (lang !== 'en') q.set('lang', lang);
   if (demo !== 'default') q.set('demo', demo);
   if (theme !== 'system') q.set('theme', theme);
+  if (style !== 'instrument') q.set('style', style);
   history.replaceState(null, '', '?' + q.toString());
 }
 
@@ -775,6 +838,7 @@ document.addEventListener('click', e => {
     render();
   }
   if (a === 'confirm') document.getElementById('confirm').showModal();
+  if (a === 'style') { style = style === 'instrument' ? 'classic' : 'instrument'; render(); }
 });
 
 applyTheme();
