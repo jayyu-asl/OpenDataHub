@@ -10,13 +10,18 @@ import (
 	"os"
 	"time"
 
+	"google.golang.org/grpc"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/agentchannel"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
+	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/preflight"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/ui"
+	"github.com/jayyu-asl/OpenDataHub/internal/version"
 )
 
 const (
@@ -37,8 +42,9 @@ func (r Refusal) Error() string {
 }
 
 type Options struct {
-	ConfigPath string
-	Listener   net.Listener
+	ConfigPath    string
+	Listener      net.Listener
+	AgentListener net.Listener
 }
 
 func Run(ctx context.Context, opts Options) error {
@@ -62,13 +68,14 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return Refusal{Reason: err.Error()}
 	}
-	if identity != nil {
-		fingerprint, err := identity.Fingerprint()
-		if err != nil {
-			return Refusal{Reason: err.Error()}
-		}
-		slog.Info("manager identity loaded", "dns_name", identity.DNSName, "fingerprint", fingerprint)
+	if identity == nil {
+		return Refusal{Reason: "keystore: missing required field keystore.path"}
 	}
+	fingerprint, err := identity.Fingerprint()
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+	slog.Info("manager identity loaded", "dns_name", identity.DNSName, "fingerprint", fingerprint)
 
 	openCtx, cancel := context.WithTimeout(ctx, databaseOpenTimeout)
 	defer cancel()
@@ -118,6 +125,25 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "ui: " + err.Error()}
 	}
 
+	inventoryService, err := inventory.New(inventory.Options{DB: database, Epoch: authority})
+	if err != nil {
+		return Refusal{Reason: "inventory: " + err.Error()}
+	}
+
+	channel, err := agentchannel.New(agentchannel.Options{
+		DB:       database,
+		Identity: *identity,
+		Epoch:    authority,
+		Version:  version.Current().Version,
+	})
+	if err != nil {
+		return Refusal{Reason: "agent: " + err.Error()}
+	}
+	channelTLS, err := agentchannel.ServerTLSConfig(*identity, time.Now().UTC())
+	if err != nil {
+		return Refusal{Reason: "agent: " + err.Error()}
+	}
+
 	listener := opts.Listener
 	if listener == nil {
 		listener, err = net.Listen("tcp", cfg.Listen)
@@ -125,15 +151,22 @@ func Run(ctx context.Context, opts Options) error {
 			return Refusal{Reason: fmt.Sprintf("listen: cannot listen on %s", cfg.Listen)}
 		}
 	}
+	agentListener := opts.AgentListener
+	if agentListener == nil {
+		agentListener, err = net.Listen("tcp", cfg.Agent.Listen)
+		if err != nil {
+			return Refusal{Reason: fmt.Sprintf("listen: cannot listen on %s", cfg.Agent.Listen)}
+		}
+	}
 
-	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority}
+	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
 		IdleTimeout:       idleTimeout,
 	}
 
-	return serve(ctx, server, listener)
+	return serve(ctx, server, listener, channel.GRPCServer(channelTLS), agentListener)
 }
 
 func loadIdentity(ctx context.Context, cfg config.Config) (*keystore.Identity, error) {
@@ -155,30 +188,36 @@ func release(authority *epoch.Service) {
 	}
 }
 
-func serve(ctx context.Context, server *http.Server, listener net.Listener) error {
+func serve(ctx context.Context, server *http.Server, listener net.Listener, channel *grpc.Server, agentListener net.Listener) error {
 	served := make(chan error, 1)
 	go func() {
 		served <- server.Serve(listener)
 	}()
+	channelServed := make(chan error, 1)
+	go func() {
+		channelServed <- channel.Serve(agentListener)
+	}()
 	slog.Info("manager listening", "address", listener.Addr().String())
+	slog.Info("agent channel listening", "address", agentListener.Addr().String())
 
+	var failure error
 	select {
 	case err := <-served:
-		if errors.Is(err, http.ErrServerClosed) {
-			return nil
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			failure = fmt.Errorf("app: cannot serve: %w", err)
 		}
-		return fmt.Errorf("app: cannot serve: %w", err)
+	case err := <-channelServed:
+		if err != nil {
+			failure = fmt.Errorf("app: cannot serve the agent channel: %w", err)
+		}
 	case <-ctx.Done():
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
-	if err := server.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("app: cannot shut down: %w", err)
+	if err := server.Shutdown(shutdownCtx); err != nil && failure == nil {
+		failure = fmt.Errorf("app: cannot shut down: %w", err)
 	}
-
-	if err := <-served; err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("app: cannot serve: %w", err)
-	}
-	return nil
+	channel.Stop()
+	return failure
 }

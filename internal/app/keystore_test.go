@@ -48,8 +48,8 @@ func sealIdentity(t *testing.T, path, passphrase string, identity keystore.Ident
 func identityConfigBody(t *testing.T, fixture hostFixture, dsn, listen, keystorePath, dnsName string) string {
 	t.Helper()
 
-	return fmt.Sprintf("listen: %q\nstate_dir: %q\ndatabase:\n  dsn: %q\nhost_contract:\n  path: %q\nkeystore:\n  path: %q\ncontroller:\n  dns_name: %q\n",
-		listen, fixture.stateDir, dsn, fixture.manifestPath, keystorePath, dnsName)
+	return fmt.Sprintf("listen: %q\nstate_dir: %q\ndatabase:\n  dsn: %q\nhost_contract:\n  path: %q\nkeystore:\n  path: %q\ncontroller:\n  dns_name: %q\nagent:\n  listen: %q\n",
+		listen, fixture.stateDir, dsn, fixture.manifestPath, keystorePath, dnsName, freeAddress(t))
 }
 
 func TestRunRefusesUnusableKeystoreMaterial(t *testing.T) {
@@ -134,9 +134,8 @@ func TestRunRefusesUnusableKeystoreMaterial(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv(config.EnvKeystorePassphrase, tc.passphrase)
-
 			fixture := newHostFixture(t)
+			t.Setenv(config.EnvKeystorePassphrase, tc.passphrase)
 			path := filepath.Join(t.TempDir(), "controller.age")
 			if tc.write != nil {
 				tc.write(t, path)
@@ -177,9 +176,8 @@ func TestRunRefusesUnusableKeystoreMaterial(t *testing.T) {
 
 func TestRunReusesTheStoredIdentityAcrossRestarts(t *testing.T) {
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
-		t.Setenv(config.EnvKeystorePassphrase, identityPassphrase)
-
 		fixture := newHostFixture(t)
+		t.Setenv(config.EnvKeystorePassphrase, identityPassphrase)
 		directory := filepath.Join(fixture.root, "keystore")
 		if err := os.Mkdir(directory, 0o700); err != nil {
 			t.Fatalf("mkdir: %v", err)
@@ -202,13 +200,13 @@ func TestRunReusesTheStoredIdentityAcrossRestarts(t *testing.T) {
 		configPath := writeConfig(t, identityConfigBody(t, fixture, database.DSN, freeAddress(t), path, identityDNSName))
 
 		running := startManager(t, configPath)
-		waitForHealth(t, running.address)
+		waitForHealth(t, running)
 		if err := running.stop(t); err != nil {
 			t.Fatalf("run: %v", err)
 		}
 
 		second := startManager(t, writeConfig(t, identityConfigBody(t, fixture, database.DSN, freeAddress(t), path, identityDNSName)))
-		waitForHealth(t, second.address)
+		waitForHealth(t, second)
 		if err := second.stop(t); err != nil {
 			t.Fatalf("run again: %v", err)
 		}
@@ -245,9 +243,8 @@ func TestRunReusesTheStoredIdentityAcrossRestarts(t *testing.T) {
 
 func TestRunKeepsKeyMaterialOutOfLogsAuditAndResponses(t *testing.T) {
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
-		t.Setenv(config.EnvKeystorePassphrase, identityPassphrase)
-
 		fixture := newHostFixture(t)
+		t.Setenv(config.EnvKeystorePassphrase, identityPassphrase)
 		identity := identityFixture(t, identityDNSName)
 		path := sealIdentity(t, filepath.Join(t.TempDir(), "controller.age"), identityPassphrase, identity)
 
@@ -258,7 +255,7 @@ func TestRunKeepsKeyMaterialOutOfLogsAuditAndResponses(t *testing.T) {
 
 		configPath := writeConfig(t, identityConfigBody(t, fixture, database.DSN, freeAddress(t), path, identityDNSName))
 		running := startManager(t, configPath)
-		waitForHealth(t, running.address)
+		waitForHealth(t, running)
 
 		var responses []string
 		for _, route := range []string{"/healthz", "/readyz", "/api/v1/version"} {
