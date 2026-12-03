@@ -5,7 +5,7 @@
 
 The Manager interface owns deployment, configuration, operation, observation and declaration for a Customer Deployment. It does not host SQL editing, DAG authoring, notebooks, catalogue browsing, lineage or profiling. Data engineers and analysts reach Airflow, Trino and, from R2, OpenMetadata through contextual deep links that carry a correlation identifier and a return path, and each of those tools authenticates the person itself. The interface says so instead of promising single sign-on.
 
-Navigation is the object tree — Managed Cluster, Managed Service, Service Role, Service Role Instance, host — with four global surfaces beside it: Operations, Alerts, Declarations and Search. The tree is the only spine, so a setting or an action has one address rather than two.
+Navigation is an object model, not a tree. A left rail lists the Managed Services of the selected Managed Cluster with their health; a cluster selector sits in the top strip; and each object opens with a page header and a tab strip — Status, Instances, Configuration, Commands — behind a breadcrumb. A fixed page set sits beside the rail: Home, Hosts, Commands and Diagnostics, with Audits and Declarations under Governance and Settings and Users & Roles under Administration. The shape follows Cloudera Manager because customer operators are trained on it; the page set is ours, because a chart builder, Parcels, Reports and Replication are not R1 surfaces.
 
 Decided on [the Manager UI specification](https://github.com/jayyu-asl/OpenDataHub/issues/84), under the [R1 implementation tracker](https://github.com/jayyu-asl/OpenDataHub/issues/76).
 
@@ -22,4 +22,4 @@ Decided on [the Manager UI specification](https://github.com/jayyu-asl/OpenDataH
 - Professional-tool entry is a link with a correlation identifier and a return path. The platform does not exchange tokens, does not embed tools in frames, and does not claim universal single sign-on (`ODH-SEC-002`, `ODH-SEC-003`).
 - The interface's value is the approved intent, the fenced attempt and the native observation. A screen that hides those behind a status word is a defect, not a simplification.
 - The comparison with Cloudera Manager is expected. This boundary is what keeps the comparison from turning into an implementation plan.
-- A discovery surface in R2 extends the object tree with metadata entities; it does not reopen the boundary.
+- A discovery surface in R2 extends the object model with metadata entities; it does not reopen the boundary.
