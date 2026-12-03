@@ -117,6 +117,35 @@ An action that must run with a component's identity is packaged as an **actuator
 - The same approval, fencing and audit rules apply as for any operation: the actuator is started as the effect of an approved record, and its exit status is evidence, not an outcome.
 - `kinit` needs no entry either: the actuator unit runs as the role account and uses that account's keytab and private credential cache.
 
+## What management actually consists of
+
+Component management is three surfaces, and native commands are the smallest of them.
+
+1. **Declared configuration** is the main surface. ODH generates, validates and writes each role's configuration into `/etc/odh/roles/<role-instance>/`, detects drift, and restarts to make a change effective. Configuration groups, role overrides, pre- and post-change validation all live here; start and stop are how configuration becomes effective, not what management is.
+2. **Unit lifecycle** covers install, enable, start, stop, restart, version replacement and retirement. A owns files and installation, B owns unit state.
+3. **Native administrative actions** exist only where a component's own API or SQL cannot express the operation, and each is an admitted actuator unit with a literal command, shipped and reviewed with its bundle, or a component's own REST or RPC interface.
+
+R1's complete native action set:
+
+| Component | Action | Entry point | Identity |
+| --- | --- | --- | --- |
+| HDFS NameNode | planned transition between `nn1` and `nn2` | actuator unit | `odh-hdfs` |
+| HDFS | safe-mode enter or leave, `saveNamespace` | actuator unit | `odh-hdfs` |
+| HDFS DataNode | decommission or recommission | exclude file written by A, then `refreshNodes` actuator | `odh-hdfs` |
+| YARN ResourceManager | planned transition, `refreshQueues` | actuator unit | `odh-yarn` |
+| YARN | queue definition change | configuration written by A, then `refreshQueues` | `odh-yarn` |
+| Hive Metastore | schema initialisation or upgrade | actuator unit | `odh-hms` |
+| Ranger | policy create, update, delete | Ranger Admin REST as the platform principal | network, no shell |
+| Trino | catalog or configuration change | configuration by A, restart by B | none |
+| Airflow | DAG publication and configuration | file placement by A, restart by B | none |
+| Patroni | switchover or failover | local REST with mutual TLS | the Agent itself |
+| FreeIPA | user, group and service principal | IPA JSON-RPC as the admin principal | network, no shell |
+| FreeIPA | keytab issuance for a role | actuator unit on the target host | that role's account |
+
+A fourth surface touches no component at all and is still management: approval, fencing, audit, evidence and the queries against Prometheus and VictoriaLogs.
+
+The product's value is generated and validated configuration, operation records, fencing and evidence — not a per-component command repertoire. Where a native command is unavoidable it becomes an enumerable actuator rather than a general shell, which is also why the PRD refuses to clone Cloudera Manager.
+
 ## List A — installation and declared change
 
 Shared by every host, granted to A:
