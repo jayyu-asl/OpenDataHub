@@ -14,6 +14,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
+	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/preflight"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/ui"
@@ -110,6 +111,11 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "auth: " + err.Error()}
 	}
 
+	operations, err := operation.New(operation.Options{DB: database, Epoch: authority})
+	if err != nil {
+		return Refusal{Reason: "operation: " + err.Error()}
+	}
+
 	go authority.Heartbeat(ctx)
 	defer release(authority)
 
@@ -126,7 +132,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority}
+	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Operation: operations}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
