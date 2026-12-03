@@ -30,7 +30,7 @@ No build, no dependencies. Every state is in the URL.
 | `?route=governance` | Audits, and the four declaration tables |
 | `?route=admin` | Settings and Users & Roles |
 
-Floating bar: `中文` / `EN`, `◐` system → dark → light, `instrument` / `classic` skin, `state:` default → `unknown` → `disconnected`.
+Floating bar: `中文` / `EN`, `◐` system → dark → light, `state:` default → `unknown` → `disconnected`.
 
 ## Visual language — `instrument`
 
@@ -40,7 +40,7 @@ Floating bar: `中文` / `EN`, `◐` system → dark → light, `instrument` / `
 - Status is a small square, and `unknown` is a hollow square — absence looks different from presence.
 - One restrained motion: the `live` pulse, disabled under `prefers-reduced-motion`.
 
-The previous rounded, filled look is still reachable with `?style=classic` for comparison.
+The rounded, filled skin that preceded it is gone; it was judged and dropped.
 
 ## What is deliberately the customer's console shape
 
