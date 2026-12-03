@@ -20,11 +20,23 @@ func writeConfig(t *testing.T, body string) string {
 	return path
 }
 
-const validConfig = `listen: "127.0.0.1:8443"
+const coreConfig = `listen: "127.0.0.1:8443"
 state_dir: "/var/lib/odh"
 database:
   dsn: "postgres://odh:odh@db/odh?sslmode=verify-full"
 `
+
+const identityConfig = `keystore:
+  path: "/var/lib/odh/controller.age"
+controller:
+  dns_name: "controller.example.test"
+`
+
+const agentConfig = `agent:
+  listen: "127.0.0.1:9443"
+`
+
+const validConfig = coreConfig + identityConfig + agentConfig
 
 func TestLoadReadsAStrictConfigAndAppliesDefaults(t *testing.T) {
 	t.Setenv(config.EnvDatabaseDSN, "")
@@ -114,6 +126,21 @@ func TestLoadRefusesMissingRequiredFieldsByName(t *testing.T) {
 			name: "database dsn",
 			body: "listen: \"127.0.0.1:8443\"\nstate_dir: \"/var/lib/odh\"\n",
 			want: "config: missing required field database.dsn",
+		},
+		{
+			name: "keystore path",
+			body: coreConfig + agentConfig,
+			want: "keystore: missing required field keystore.path",
+		},
+		{
+			name: "controller dns name",
+			body: coreConfig + agentConfig + "keystore:\n  path: \"/var/lib/odh/controller.age\"\n",
+			want: "keystore: missing required field controller.dns_name",
+		},
+		{
+			name: "agent listen",
+			body: coreConfig + identityConfig,
+			want: "config: missing required field agent.listen",
 		},
 	}
 
@@ -320,14 +347,10 @@ func TestLoadRefusesABadAuthSectionByName(t *testing.T) {
 	}
 }
 
-func TestLoadReadsTheKeystoreAndControllerSection(t *testing.T) {
+func TestLoadReadsTheKeystoreControllerAndAgentSection(t *testing.T) {
 	t.Setenv(config.EnvDatabaseDSN, "")
 
-	cfg, err := config.Load(writeConfig(t, validConfig+`keystore:
-  path: "/var/lib/odh/controller.age"
-controller:
-  dns_name: "controller.example.test"
-`))
+	cfg, err := config.Load(writeConfig(t, validConfig))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -337,20 +360,8 @@ controller:
 	if cfg.Controller.DNSName != "controller.example.test" {
 		t.Errorf("controller dns name = %q", cfg.Controller.DNSName)
 	}
-}
-
-func TestLoadDefaultsTheKeystoreAndControllerSectionToEmpty(t *testing.T) {
-	t.Setenv(config.EnvDatabaseDSN, "")
-
-	cfg, err := config.Load(writeConfig(t, validConfig))
-	if err != nil {
-		t.Fatalf("load: %v", err)
-	}
-	if cfg.Keystore.Path != "" {
-		t.Errorf("keystore path = %q, want empty", cfg.Keystore.Path)
-	}
-	if cfg.Controller.DNSName != "" {
-		t.Errorf("controller dns name = %q, want empty", cfg.Controller.DNSName)
+	if cfg.Agent.Listen != "127.0.0.1:9443" {
+		t.Errorf("agent listen = %q", cfg.Agent.Listen)
 	}
 }
 
@@ -380,23 +391,33 @@ func TestLoadRefusesABadKeystoreOrControllerSectionByName(t *testing.T) {
 	}{
 		{
 			name: "unknown keystore key",
-			body: validConfig + "keystore:\n  file: /var/lib/odh/controller.age\n",
+			body: coreConfig + agentConfig + "keystore:\n  file: /var/lib/odh/controller.age\n",
 			want: "config: unknown key keystore.file",
 		},
 		{
 			name: "unknown controller key",
-			body: validConfig + "controller:\n  dns: controller.example.test\n",
+			body: coreConfig + agentConfig + "controller:\n  dns: controller.example.test\n",
 			want: "config: unknown key controller.dns",
 		},
 		{
+			name: "unknown agent key",
+			body: coreConfig + identityConfig + "agent:\n  address: 127.0.0.1:9443\n",
+			want: "config: unknown key agent.address",
+		},
+		{
 			name: "keystore path relative",
-			body: validConfig + "keystore:\n  path: controller.age\n",
+			body: coreConfig + agentConfig + "keystore:\n  path: controller.age\ncontroller:\n  dns_name: controller.example.test\n",
 			want: "config: invalid value for keystore.path",
 		},
 		{
 			name: "controller dns name carries a port",
-			body: validConfig + "controller:\n  dns_name: \"controller.example.test:8443\"\n",
+			body: coreConfig + agentConfig + "keystore:\n  path: /var/lib/odh/controller.age\ncontroller:\n  dns_name: \"controller.example.test:8443\"\n",
 			want: "config: invalid value for controller.dns_name",
+		},
+		{
+			name: "agent listen without a port",
+			body: coreConfig + identityConfig + "agent:\n  listen: localhost\n",
+			want: "config: invalid value for agent.listen",
 		},
 	}
 

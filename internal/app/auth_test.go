@@ -46,7 +46,7 @@ func TestRunServesTheRealAuthorizer(t *testing.T) {
 		configPath := writeConfig(t, configBody(fixture, database.DSN))
 
 		running := startManager(t, configPath)
-		waitForHealth(t, running.address)
+		waitForHealth(t, running)
 
 		status, body := get(t, running.address+"/api/v1/audit/verify")
 		if status != http.StatusConflict {

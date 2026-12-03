@@ -9,6 +9,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
+	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
@@ -21,6 +22,7 @@ type Dependencies struct {
 	Identity  *keystore.Identity
 	UI        http.Handler
 	Epoch     *epoch.Service
+	Inventory *inventory.Service
 	Operation *operation.Service
 }
 
@@ -33,6 +35,7 @@ func Registry(deps Dependencies) *api.Registry {
 	api.RegisterAudit(registry, api.AuditDeps{Verify: deps.verifyAudit})
 	auth.Register(registry, deps.Auth)
 	epoch.Register(registry, deps.Epoch)
+	inventory.Register(registry, deps.Inventory)
 	operation.Register(registry, deps.Operation)
 	if deps.UI != nil {
 		registry.SetFallback(deps.UI)

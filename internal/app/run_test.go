@@ -18,6 +18,9 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
+	"github.com/jayyu-asl/OpenDataHub/internal/config"
+	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
+	"github.com/jayyu-asl/OpenDataHub/internal/keystore/keystoretest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
@@ -26,13 +29,19 @@ const (
 	postgresDSNEnv = "ODH_TEST_POSTGRES_DSN"
 	mysqlDSNEnv    = "ODH_TEST_MYSQL_DSN"
 	requireDBEnv   = "ODH_TEST_REQUIRE_DB"
+
+	fixtureDNSName    = "manager.example.test"
+	fixturePassphrase = "a passphrase only the tests hold"
 )
 
 type hostFixture struct {
-	root         string
-	manifestPath string
-	stateDir     string
-	manifest     map[string]any
+	root             string
+	manifestPath     string
+	stateDir         string
+	manifest         map[string]any
+	keystorePath     string
+	keystoreIdentity keystore.Identity
+	agentAddress     string
 }
 
 func newHostFixture(t *testing.T) hostFixture {
@@ -77,12 +86,29 @@ func newHostFixture(t *testing.T) hostFixture {
 		t.Fatalf("write manifest: %v", err)
 	}
 
+	identity := fixtureIdentity(t, fixtureDNSName)
+	keystorePath := filepath.Join(root, "controller.age")
+	keystoretest.Seal(t, keystorePath, fixturePassphrase, identity)
+	t.Setenv(config.EnvKeystorePassphrase, fixturePassphrase)
+
 	return hostFixture{
-		root:         root,
-		manifestPath: path,
-		stateDir:     filepath.Join(root, "state"),
-		manifest:     manifest,
+		root:             root,
+		manifestPath:     path,
+		stateDir:         filepath.Join(root, "state"),
+		manifest:         manifest,
+		keystorePath:     keystorePath,
+		keystoreIdentity: identity,
+		agentAddress:     freeAddress(t),
 	}
+}
+
+func fixtureIdentity(t *testing.T, dnsName string) keystore.Identity {
+	t.Helper()
+
+	now := time.Now().UTC()
+	root := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
+	intermediate := keystoretest.Intermediate(t, root, dnsName, now.Add(-time.Hour), now.AddDate(2, 0, 0))
+	return keystoretest.Identity(t, intermediate, root, dnsName)
 }
 
 func (f hostFixture) writeManifest(t *testing.T) {
@@ -112,8 +138,13 @@ func configBody(fixture hostFixture, dsn string) string {
 }
 
 func configBodyAt(fixture hostFixture, dsn string, listen string) string {
-	return fmt.Sprintf("listen: %q\nstate_dir: %q\ndatabase:\n  dsn: %q\nhost_contract:\n  path: %q\n",
-		listen, fixture.stateDir, dsn, fixture.manifestPath)
+	return fmt.Sprintf("listen: %q\nstate_dir: %q\ndatabase:\n  dsn: %q\nhost_contract:\n  path: %q\n%s",
+		listen, fixture.stateDir, dsn, fixture.manifestPath, identitySections(fixture))
+}
+
+func identitySections(fixture hostFixture) string {
+	return fmt.Sprintf("keystore:\n  path: %q\ncontroller:\n  dns_name: %q\nagent:\n  listen: %q\n",
+		fixture.keystorePath, fixtureDNSName, fixture.agentAddress)
 }
 
 func freeAddress(t *testing.T) string {
@@ -160,8 +191,8 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 		{
 			name: "host contract manifest missing",
 			config: func(t *testing.T, fixture hostFixture) string {
-				return writeConfig(t, fmt.Sprintf("listen: \"127.0.0.1:18443\"\nstate_dir: %q\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\nhost_contract:\n  path: %q\n",
-					fixture.stateDir, filepath.Join(t.TempDir(), "absent.json")))
+				return writeConfig(t, fmt.Sprintf("listen: \"127.0.0.1:18443\"\nstate_dir: %q\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\nhost_contract:\n  path: %q\n%s",
+					fixture.stateDir, filepath.Join(t.TempDir(), "absent.json"), identitySections(fixture)))
 			},
 			expected: "preflight: host contract manifest not found",
 		},
@@ -185,8 +216,8 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 				if err := os.Chmod(sealed, 0o555); err != nil {
 					t.Fatalf("chmod sealed: %v", err)
 				}
-				return writeConfig(t, fmt.Sprintf("listen: \"127.0.0.1:18443\"\nstate_dir: %q\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\nhost_contract:\n  path: %q\n",
-					sealed, fixture.manifestPath))
+				return writeConfig(t, fmt.Sprintf("listen: \"127.0.0.1:18443\"\nstate_dir: %q\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\nhost_contract:\n  path: %q\n%s",
+					sealed, fixture.manifestPath, identitySections(fixture)))
 			},
 			expected: "preflight: state dir not writable",
 		},
@@ -251,10 +282,13 @@ func TestRegistryIsAssembledWithoutADatabase(t *testing.T) {
 type manager struct {
 	address    string
 	tcpAddress string
-	done       chan error
+	finished   chan struct{}
 	cancel     context.CancelFunc
 	once       sync.Once
-	err        error
+	stopErr    error
+
+	mu  sync.Mutex
+	err error
 }
 
 func startManager(t *testing.T, configPath string) *manager {
@@ -264,18 +298,34 @@ func startManager(t *testing.T, configPath string) *manager {
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
+	agentListener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen on the agent channel: %v", err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	running := &manager{
 		address:    "http://" + listener.Addr().String(),
 		tcpAddress: listener.Addr().String(),
-		done:       make(chan error, 1),
+		finished:   make(chan struct{}),
 		cancel:     cancel,
 	}
 	go func() {
-		running.done <- app.Run(ctx, app.Options{ConfigPath: configPath, Listener: listener})
+		err := app.Run(ctx, app.Options{ConfigPath: configPath, Listener: listener, AgentListener: agentListener})
+		_ = listener.Close()
+		_ = agentListener.Close()
+		running.mu.Lock()
+		running.err = err
+		running.mu.Unlock()
+		close(running.finished)
 	}()
 	t.Cleanup(func() { _ = running.stop(t) })
 	return running
+}
+
+func (m *manager) outcome() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.err
 }
 
 func (m *manager) stop(t *testing.T) error {
@@ -284,12 +334,15 @@ func (m *manager) stop(t *testing.T) error {
 	m.once.Do(func() {
 		m.cancel()
 		select {
-		case m.err = <-m.done:
+		case <-m.finished:
 		case <-time.After(20 * time.Second):
-			m.err = errors.New("the manager did not shut down")
+			m.stopErr = errors.New("the manager did not shut down")
 		}
 	})
-	return m.err
+	if m.stopErr != nil {
+		return m.stopErr
+	}
+	return m.outcome()
 }
 
 func TestRunMigratesAFreshDatabaseThenServes(t *testing.T) {
@@ -298,7 +351,7 @@ func TestRunMigratesAFreshDatabaseThenServes(t *testing.T) {
 		configPath := writeConfig(t, configBody(fixture, database.DSN))
 
 		running := startManager(t, configPath)
-		waitForHealth(t, running.address)
+		waitForHealth(t, running)
 
 		status, body := get(t, running.address+"/api/v1/version")
 		if status != http.StatusOK {
@@ -334,7 +387,7 @@ func TestRunTakesTheControllerEpochAndReleasesItOnShutdown(t *testing.T) {
 		configPath := writeConfig(t, configBody(fixture, database.DSN))
 
 		running := startManager(t, configPath)
-		waitForHealth(t, running.address)
+		waitForHealth(t, running)
 
 		db := database.Open(t)
 		value, holder, live := epochRow(t, db)
@@ -353,7 +406,7 @@ func TestRunTakesTheControllerEpochAndReleasesItOnShutdown(t *testing.T) {
 		}
 
 		restarted := startManager(t, configPath)
-		waitForHealth(t, restarted.address)
+		waitForHealth(t, restarted)
 
 		nextValue, nextHolder, nextLive := epochRow(t, db)
 		if !nextLive || nextValue != value+1 || nextHolder == holder {
@@ -398,9 +451,9 @@ func TestStandbyManagerServesAndRefusesManagementWrites(t *testing.T) {
 		configPath := writeConfig(t, configBody(fixture, database.DSN))
 
 		active := startManager(t, configPath)
-		waitForHealth(t, active.address)
+		waitForHealth(t, active)
 		standby := startManager(t, configPath)
-		waitForHealth(t, standby.address)
+		waitForHealth(t, standby)
 
 		db := database.Open(t)
 		issued, err := auth.IssueBootstrapToken(context.Background(), db, time.Minute)
@@ -550,10 +603,12 @@ func httptestServer(handler http.Handler, t *testing.T) string {
 	return "http://" + listener.Addr().String()
 }
 
+var testClient = &http.Client{Timeout: 5 * time.Second}
+
 func get(t *testing.T, url string) (int, string) {
 	t.Helper()
 
-	response, err := http.Get(url)
+	response, err := testClient.Get(url)
 	if err != nil {
 		return 0, err.Error()
 	}
@@ -565,16 +620,25 @@ func get(t *testing.T, url string) (int, string) {
 	return response.StatusCode, string(body)
 }
 
-func waitForHealth(t *testing.T, address string) {
+func waitForHealth(t *testing.T, running *manager) {
 	t.Helper()
 
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
-		status, _ := get(t, address+"/healthz")
+		select {
+		case <-running.finished:
+			t.Fatalf("the manager stopped before answering /healthz: %v", running.outcome())
+		default:
+		}
+		status, _ := get(t, running.address+"/healthz")
 		if status == http.StatusOK {
 			return
 		}
-		time.Sleep(50 * time.Millisecond)
+		select {
+		case <-running.finished:
+			t.Fatalf("the manager stopped before answering /healthz: %v", running.outcome())
+		case <-time.After(50 * time.Millisecond):
+		}
 	}
-	t.Fatalf("the manager did not answer %s/healthz", address)
+	t.Fatalf("the manager did not answer %s/healthz", running.address)
 }
