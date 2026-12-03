@@ -238,6 +238,18 @@ CREATE INDEX IF NOT EXISTS agent_certificate_host ON agent_certificate (host_id)
 
 CREATE INDEX IF NOT EXISTS agent_certificate_agent ON agent_certificate (agent_id);
 `},
+		{Version: "0500", Name: "leaf_lifecycle", SQL: `ALTER TABLE agent_certificate ADD COLUMN IF NOT EXISTS generation integer NOT NULL DEFAULT 0;
+
+ALTER TABLE agent_certificate ADD COLUMN IF NOT EXISTS superseded_at timestamptz;
+
+ALTER TABLE host ADD COLUMN IF NOT EXISTS revoked_at timestamptz;
+
+ALTER TABLE host DROP CONSTRAINT IF EXISTS host_state_check;
+
+ALTER TABLE host DROP CONSTRAINT IF EXISTS host_state_valid;
+
+ALTER TABLE host ADD CONSTRAINT host_state_valid CHECK (state IN ('inventory', 'enrolled', 'revoked'));
+`},
 		{Version: "0700", Name: "operation_extensions", SQL: `ALTER TABLE operation ADD COLUMN IF NOT EXISTS request_digest varchar(64) NOT NULL DEFAULT '';
 
 ALTER TABLE target_intent ADD COLUMN IF NOT EXISTS service varchar(255) NOT NULL DEFAULT '';
@@ -494,6 +506,27 @@ CREATE TABLE IF NOT EXISTS agent_certificate (
     CONSTRAINT agent_certificate_lifetime CHECK (not_after > not_before),
     CONSTRAINT agent_certificate_host_reference FOREIGN KEY (host_id) REFERENCES host (host_id)
 ) ENGINE = InnoDB;
+`},
+		{Version: "0500", Name: "leaf_lifecycle", SQL: `SET @odh_agent_certificate_generation = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE agent_certificate ADD COLUMN generation integer NOT NULL DEFAULT 0', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'agent_certificate' AND COLUMN_NAME = 'generation');
+PREPARE odh_agent_certificate_generation_stmt FROM @odh_agent_certificate_generation;
+EXECUTE odh_agent_certificate_generation_stmt;
+DEALLOCATE PREPARE odh_agent_certificate_generation_stmt;
+SET @odh_agent_certificate_superseded_at = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE agent_certificate ADD COLUMN superseded_at datetime(6) NULL', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'agent_certificate' AND COLUMN_NAME = 'superseded_at');
+PREPARE odh_agent_certificate_superseded_at_stmt FROM @odh_agent_certificate_superseded_at;
+EXECUTE odh_agent_certificate_superseded_at_stmt;
+DEALLOCATE PREPARE odh_agent_certificate_superseded_at_stmt;
+SET @odh_host_revoked_at = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE host ADD COLUMN revoked_at datetime(6) NULL', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'host' AND COLUMN_NAME = 'revoked_at');
+PREPARE odh_host_revoked_at_stmt FROM @odh_host_revoked_at;
+EXECUTE odh_host_revoked_at_stmt;
+DEALLOCATE PREPARE odh_host_revoked_at_stmt;
+SET @odh_host_state_check = (SELECT IF(COUNT(*) = 0, 'SELECT 1', MIN(CONCAT('ALTER TABLE host DROP CHECK ', c.CONSTRAINT_NAME))) FROM information_schema.CHECK_CONSTRAINTS c JOIN information_schema.TABLE_CONSTRAINTS t ON t.CONSTRAINT_SCHEMA = c.CONSTRAINT_SCHEMA AND t.CONSTRAINT_NAME = c.CONSTRAINT_NAME WHERE c.CONSTRAINT_SCHEMA = DATABASE() AND t.TABLE_NAME = 'host' AND c.CHECK_CLAUSE LIKE '%inventory%');
+PREPARE odh_host_state_check_stmt FROM @odh_host_state_check;
+EXECUTE odh_host_state_check_stmt;
+DEALLOCATE PREPARE odh_host_state_check_stmt;
+SET @odh_host_state_valid = (SELECT IF(COUNT(*) = 0, CONCAT('ALTER TABLE host ADD CONSTRAINT host_state_valid CHECK (state IN (', CHAR(39), 'inventory', CHAR(39), ', ', CHAR(39), 'enrolled', CHAR(39), ', ', CHAR(39), 'revoked', CHAR(39), '))'), 'SELECT 1') FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'host' AND CONSTRAINT_NAME = 'host_state_valid');
+PREPARE odh_host_state_valid_stmt FROM @odh_host_state_valid;
+EXECUTE odh_host_state_valid_stmt;
+DEALLOCATE PREPARE odh_host_state_valid_stmt;
 `},
 		{Version: "0700", Name: "operation_extensions", SQL: `SET @odh_operation_request_digest = (SELECT IF(COUNT(*) = 0, CONCAT('ALTER TABLE operation ADD COLUMN request_digest varchar(64) NOT NULL DEFAULT ', CHAR(39), CHAR(39)), 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'operation' AND COLUMN_NAME = 'request_digest');
 PREPARE odh_operation_request_digest_stmt FROM @odh_operation_request_digest;

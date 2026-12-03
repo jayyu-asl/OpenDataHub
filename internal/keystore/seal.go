@@ -23,7 +23,8 @@ const (
 type Option func(*openSettings)
 
 type openSettings struct {
-	dnsName string
+	dnsName     string
+	publicRoots *PublicRoots
 }
 
 func ExpectedDNSName(name string) Option {
@@ -32,35 +33,19 @@ func ExpectedDNSName(name string) Option {
 	}
 }
 
+func WithPublicRoots(roots *PublicRoots) Option {
+	return func(settings *openSettings) {
+		settings.publicRoots = roots
+	}
+}
+
 func Open(ctx context.Context, path, passphrase string, options ...Option) (Identity, error) {
 	if err := ctx.Err(); err != nil {
 		return Identity{}, err
 	}
-	if passphrase == "" {
-		return Identity{}, ErrPassphraseMissing
-	}
 
-	settings := openSettings{}
-	for _, option := range options {
-		option(&settings)
-	}
-
-	source, err := os.ReadFile(path)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return Identity{}, fmt.Errorf("%w: %s", ErrNotFound, path)
-		}
-		return Identity{}, fmt.Errorf("%w: %s", ErrUnreadable, path)
-	}
-
-	identity, err := decrypt(source, passphrase)
-	if err != nil {
-		return Identity{}, err
-	}
-	if err := validate(identity, time.Now().UTC(), settings.dnsName); err != nil {
-		return Identity{}, err
-	}
-	return identity, nil
+	settings := settingsOf(options)
+	return openWith(path, passphrase, settings)
 }
 
 func Seal(ctx context.Context, path, passphrase string, identity Identity) error {
@@ -74,6 +59,43 @@ func Seal(ctx context.Context, path, passphrase string, identity Identity) error
 		return fmt.Errorf("%w: %d", ErrSchemaVersion, identity.SchemaVersion)
 	}
 	return seal(path, passphrase, identity)
+}
+
+func settingsOf(options []Option) openSettings {
+	settings := openSettings{}
+	for _, option := range options {
+		option(&settings)
+	}
+	if settings.publicRoots == nil {
+		settings.publicRoots = SystemPublicRoots()
+	}
+	return settings
+}
+
+func openWith(path, passphrase string, settings openSettings) (Identity, error) {
+	if passphrase == "" {
+		return Identity{}, ErrPassphraseMissing
+	}
+	source, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return Identity{}, fmt.Errorf("%w: %s", ErrNotFound, path)
+		}
+		return Identity{}, fmt.Errorf("%w: %s", ErrUnreadable, path)
+	}
+
+	stored, err := decrypt(source, passphrase)
+	if err != nil {
+		return Identity{}, err
+	}
+	identity, err := upgrade(stored, time.Now().UTC())
+	if err != nil {
+		return Identity{}, err
+	}
+	if err := validate(identity, time.Now().UTC(), settings.dnsName, settings.publicRoots); err != nil {
+		return Identity{}, err
+	}
+	return identity, nil
 }
 
 func seal(path, passphrase string, identity Identity) error {
@@ -101,26 +123,26 @@ func seal(path, passphrase string, identity Identity) error {
 	return writeAtomically(path, sealed.Bytes())
 }
 
-func decrypt(source []byte, passphrase string) (Identity, error) {
+func decrypt(source []byte, passphrase string) (document, error) {
 	identity, err := age.NewScryptIdentity(passphrase)
 	if err != nil {
-		return Identity{}, fmt.Errorf("%w: the payload carries no passphrase stanza", ErrCorrupt)
+		return document{}, fmt.Errorf("%w: the payload carries no passphrase stanza", ErrCorrupt)
 	}
 
 	plaintext, err := age.Decrypt(bytes.NewReader(source), identity)
 	if err != nil {
-		return Identity{}, classifyDecryption(err)
+		return document{}, classifyDecryption(err)
 	}
-	document, err := io.ReadAll(plaintext)
+	payload, err := io.ReadAll(plaintext)
 	if err != nil {
-		return Identity{}, classifyDecryption(err)
+		return document{}, classifyDecryption(err)
 	}
 
-	var opened Identity
-	if err := json.Unmarshal(document, &opened); err != nil {
-		return Identity{}, fmt.Errorf("%w: the payload is not a keystore document", ErrCorrupt)
+	var stored document
+	if err := json.Unmarshal(payload, &stored); err != nil {
+		return document{}, fmt.Errorf("%w: the payload is not a keystore document", ErrCorrupt)
 	}
-	return opened, nil
+	return stored, nil
 }
 
 func classifyDecryption(err error) error {
