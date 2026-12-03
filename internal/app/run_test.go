@@ -17,6 +17,7 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
+	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
 
 const (
@@ -105,26 +106,26 @@ func writeConfig(t *testing.T, body string) string {
 }
 
 func configBody(fixture hostFixture, dsn string) string {
-	return fmt.Sprintf("listen: \"127.0.0.1:18443\"\nstate_dir: %q\ndatabase:\n  dsn: %q\nhost_contract:\n  path: %q\n",
-		fixture.stateDir, dsn, fixture.manifestPath)
+	return configBodyAt(fixture, dsn, "127.0.0.1:18443")
 }
 
-func profileDSN(t *testing.T, engine store.Engine) string {
+func configBodyAt(fixture hostFixture, dsn string, listen string) string {
+	return fmt.Sprintf("listen: %q\nstate_dir: %q\ndatabase:\n  dsn: %q\nhost_contract:\n  path: %q\n",
+		listen, fixture.stateDir, dsn, fixture.manifestPath)
+}
+
+func freeAddress(t *testing.T) string {
 	t.Helper()
 
-	variable := postgresDSNEnv
-	if engine == store.EngineMySQL {
-		variable = mysqlDSNEnv
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
 	}
-	dsn := os.Getenv(variable)
-	if dsn != "" {
-		return dsn
+	address := listener.Addr().String()
+	if err := listener.Close(); err != nil {
+		t.Fatalf("close the probe listener: %v", err)
 	}
-	if os.Getenv(requireDBEnv) == "1" {
-		t.Fatalf("%s is not set and %s=1", variable, requireDBEnv)
-	}
-	t.Skipf("%s is not set", variable)
-	return ""
+	return address
 }
 
 func TestRunRefusesWithANamedReason(t *testing.T) {
@@ -289,37 +290,113 @@ func (m *manager) stop(t *testing.T) error {
 	return m.err
 }
 
-func TestRunServesHealthReadinessAndVersion(t *testing.T) {
-	for _, engine := range []store.Engine{store.EnginePostgres, store.EngineMySQL} {
-		t.Run(string(engine), func(t *testing.T) {
-			dsn := profileDSN(t, engine)
-			fixture := newHostFixture(t)
-			configPath := writeConfig(t, configBody(fixture, dsn))
+func TestRunMigratesAFreshDatabaseThenServes(t *testing.T) {
+	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
+		fixture := newHostFixture(t)
+		configPath := writeConfig(t, configBody(fixture, database.DSN))
 
-			running := startManager(t, configPath)
-			waitForHealth(t, running.address)
+		running := startManager(t, configPath)
+		waitForHealth(t, running.address)
 
-			status, body := get(t, running.address+"/api/v1/version")
-			if status != http.StatusOK {
-				t.Fatalf("version status = %d", status)
-			}
-			if !strings.Contains(body, `"version":"dev"`) {
-				t.Fatalf("version body = %s", body)
-			}
+		status, body := get(t, running.address+"/api/v1/version")
+		if status != http.StatusOK {
+			t.Fatalf("version status = %d", status)
+		}
+		if !strings.Contains(body, `"version":"dev"`) {
+			t.Fatalf("version body = %s", body)
+		}
 
-			status, body = get(t, running.address+"/readyz")
-			if status != http.StatusOK {
-				t.Fatalf("readyz status = %d, body %s", status, body)
-			}
+		status, body = get(t, running.address+"/readyz")
+		if status != http.StatusOK {
+			t.Fatalf("readyz status = %d, body %s", status, body)
+		}
 
-			if err := running.stop(t); err != nil {
-				t.Fatalf("run: %v", err)
-			}
-			if _, err := net.DialTimeout("tcp", running.tcpAddress, time.Second); err == nil {
-				t.Fatal("the listener is still accepting connections after shutdown")
-			}
-		})
+		if err := running.stop(t); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+		if _, err := net.DialTimeout("tcp", running.tcpAddress, time.Second); err == nil {
+			t.Fatal("the listener is still accepting connections after shutdown")
+		}
+
+		recorded := ledgerVersions(t, database)
+		embedded := versions(store.SchemaMigrations(database.Engine))
+		if len(recorded) == 0 || strings.Join(recorded, ",") != strings.Join(embedded, ",") {
+			t.Fatalf("applied versions = %v, want %v", recorded, embedded)
+		}
+	})
+}
+
+func TestRunRefusesWhenTheSchemaLedgerIsTampered(t *testing.T) {
+	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
+		db := database.Open(t)
+		if err := store.Migrate(context.Background(), db); err != nil {
+			t.Fatalf("migrate: %v", err)
+		}
+		if _, err := db.SQL().ExecContext(context.Background(), db.Rebind("UPDATE schema_migration SET checksum = ? WHERE version = ?"),
+			strings.Repeat("d", 64), "0001"); err != nil {
+			t.Fatalf("tamper the ledger: %v", err)
+		}
+
+		fixture := newHostFixture(t)
+		address := freeAddress(t)
+		configPath := writeConfig(t, configBodyAt(fixture, database.DSN, address))
+
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		err := app.Run(ctx, app.Options{ConfigPath: configPath})
+		if err == nil {
+			t.Fatal("the manager started against a tampered schema ledger")
+		}
+		var refusal app.Refusal
+		if !errors.As(err, &refusal) {
+			t.Fatalf("err = %v, want a refusal", err)
+		}
+		if !strings.HasPrefix(refusal.Reason, "migration: ") {
+			t.Fatalf("reason = %q, want the migration prefix", refusal.Reason)
+		}
+		if !strings.Contains(refusal.Reason, "store: checksum mismatch for version 0001") {
+			t.Fatalf("reason = %q", refusal.Reason)
+		}
+
+		connection, dialErr := net.DialTimeout("tcp", address, 500*time.Millisecond)
+		if dialErr == nil {
+			_ = connection.Close()
+			t.Fatal("the manager served a socket after the migration was refused")
+		}
+	})
+}
+
+func ledgerVersions(t *testing.T, database storetest.Database) []string {
+	t.Helper()
+
+	db := database.Open(t)
+	rows, err := db.SQL().QueryContext(context.Background(), "SELECT version FROM schema_migration ORDER BY version")
+	if err != nil {
+		t.Fatalf("read the schema ledger: %v", err)
 	}
+	defer func() { _ = rows.Close() }()
+
+	var recorded []string
+	for rows.Next() {
+		var version string
+		if err := rows.Scan(&version); err != nil {
+			t.Fatalf("read a schema ledger row: %v", err)
+		}
+		recorded = append(recorded, version)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read the schema ledger: %v", err)
+	}
+	return recorded
+}
+
+func versions(migrations []store.Migration) []string {
+	listed := make([]string, 0, len(migrations))
+	for _, migration := range migrations {
+		listed = append(listed, migration.Version)
+	}
+	return listed
 }
 
 func httptestServer(handler http.Handler, t *testing.T) string {

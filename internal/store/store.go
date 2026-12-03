@@ -85,7 +85,11 @@ func (d *DB) Engine() Engine {
 }
 
 func (d *DB) Rebind(query string) string {
-	if d.engine != EnginePostgres {
+	return rebind(d.engine, query)
+}
+
+func rebind(engine Engine, query string) string {
+	if engine != EnginePostgres {
 		return query
 	}
 
