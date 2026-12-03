@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package odh.agent.v1;
+
+option go_package = "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1;agentv1";
+
+service AgentChannel {
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+  rpc Hello(HelloRequest) returns (HelloResponse);
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+}
+
+message EnrollRequest {
+  string token = 1;
+  string hostname = 2;
+  string ssh_host_key_fingerprint = 3;
+  string csr_pem = 4;
+}
+
+message EnrollResponse {
+  bool accepted = 1;
+  int64 epoch = 2;
+  string reason = 3;
+  string agent_id = 4;
+  string certificate_pem = 5;
+  repeated string chain_pem = 6;
+}
+
+message HelloRequest {
+  string agent_id = 1;
+  string agent_version = 2;
+  int64 epoch_seen = 3;
+}
+
+message HelloResponse {
+  bool accepted = 1;
+  int64 epoch = 2;
+  string reason = 3;
+  string controller_version = 4;
+}
+
+message HeartbeatRequest {
+  string agent_id = 1;
+  string agent_version = 2;
+  int64 epoch_seen = 3;
+}
+
+message HeartbeatResponse {
+  bool accepted = 1;
+  int64 epoch = 2;
+  string reason = 3;
+}
