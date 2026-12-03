@@ -21,6 +21,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/agentchannel"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
+	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore/keystoretest"
@@ -62,10 +63,15 @@ func newChannelFixture(t *testing.T, db *store.DB) *channelFixture {
 	identity := keystoretest.Identity(t, intermediate, root, testDNSName)
 
 	epoch := staticEpoch{value: testEpoch, holds: true}
+	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: epoch, Lease: time.Minute})
+	if err != nil {
+		t.Fatalf("build the attempt manager: %v", err)
+	}
 	channel, err := agentchannel.New(agentchannel.Options{
 		DB:       db,
 		Identity: identity,
 		Epoch:    epoch,
+		Attempts: attempts,
 		Version:  testVersion,
 	})
 	if err != nil {

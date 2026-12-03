@@ -246,6 +246,12 @@ ALTER TABLE target_intent ADD COLUMN IF NOT EXISTS host varchar(255) NOT NULL DE
 
 CREATE INDEX IF NOT EXISTS target_intent_service_host ON target_intent (service, host);
 `},
+		{Version: "0800", Name: "attempt_lifecycle", SQL: `ALTER TABLE attempt ADD COLUMN IF NOT EXISTS refusal_kind varchar(32) NOT NULL DEFAULT '' CHECK (refusal_kind IN ('', 'policy_refused', 'command_failed', 'wrong_target_state'));
+
+ALTER TABLE target_intent ADD COLUMN IF NOT EXISTS last_attempt_id varchar(64);
+
+CREATE INDEX IF NOT EXISTS target_intent_last_attempt ON target_intent (last_attempt_id);
+`},
 	},
 	EngineMySQL: {
 		{Version: "0001", Name: "core_records", SQL: `CREATE TABLE IF NOT EXISTS operation (
@@ -505,6 +511,19 @@ SET @odh_target_intent_service_host = (SELECT IF(COUNT(*) = 0, 'CREATE INDEX tar
 PREPARE odh_target_intent_service_host_stmt FROM @odh_target_intent_service_host;
 EXECUTE odh_target_intent_service_host_stmt;
 DEALLOCATE PREPARE odh_target_intent_service_host_stmt;
+`},
+		{Version: "0800", Name: "attempt_lifecycle", SQL: `SET @odh_attempt_refusal_kind = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE attempt ADD COLUMN refusal_kind varchar(32) NOT NULL DEFAULT '''' CHECK (refusal_kind IN ('''', ''policy_refused'', ''command_failed'', ''wrong_target_state''))', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attempt' AND COLUMN_NAME = 'refusal_kind');
+PREPARE odh_attempt_refusal_kind_stmt FROM @odh_attempt_refusal_kind;
+EXECUTE odh_attempt_refusal_kind_stmt;
+DEALLOCATE PREPARE odh_attempt_refusal_kind_stmt;
+SET @odh_target_intent_last_attempt = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE target_intent ADD COLUMN last_attempt_id varchar(64) NULL', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_intent' AND COLUMN_NAME = 'last_attempt_id');
+PREPARE odh_target_intent_last_attempt_stmt FROM @odh_target_intent_last_attempt;
+EXECUTE odh_target_intent_last_attempt_stmt;
+DEALLOCATE PREPARE odh_target_intent_last_attempt_stmt;
+SET @odh_target_intent_last_attempt_index = (SELECT IF(COUNT(*) = 0, 'CREATE INDEX target_intent_last_attempt ON target_intent (last_attempt_id)', 'SELECT 1') FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_intent' AND INDEX_NAME = 'target_intent_last_attempt');
+PREPARE odh_target_intent_last_attempt_index_stmt FROM @odh_target_intent_last_attempt_index;
+EXECUTE odh_target_intent_last_attempt_index_stmt;
+DEALLOCATE PREPARE odh_target_intent_last_attempt_index_stmt;
 `},
 	},
 }
