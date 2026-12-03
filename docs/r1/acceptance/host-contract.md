@@ -1,76 +1,97 @@
 # Host contract: accounts, paths and the two privilege lists
 
-What a managed host must look like, what the two privileged principals may do, and what the agent needs root for. This is the input a customer's administrator turns into `visudo` entries; the product never edits `sudoers` itself.
+What a managed host must look like, what the two privileged principals may do, and the exact commands a customer's administrator reviews before writing `visudo`. The product never edits `sudoers`.
 
 ## Principals
 
 | Principal | Who it is | Scope |
 | --- | --- | --- |
-| **A** | The installation principal. The Manager itself runs as A on the Manager host; on every other host A executes the approved installation on the Manager's behalf over the verified SSH route | Installation only: packages, accounts, directories, payloads, units, agent start |
-| **B** | `odh-agent`, a non-root system account running the Agent service | Routine role actions only. Never A's installation authority |
+| **A** | The installation principal. The Manager runs as A on its own host; on every other host A executes the approved installation on the Manager's behalf over the verified SSH route | Installation and declared change: packages, accounts, directories, payloads, configuration, units, agent start |
+| **B** | `odh-agent`, a non-root system account running the Agent service | Routine role actions: service state and native administrative commands |
 | **Role accounts** | Per-service non-login accounts, listed below | Own one service's processes, configuration and state |
 | **Acceptance account** | A human or automation account with elevated rights, used only on the acceptance estate | Not a product model. The product's own least privilege is what `PRIV-A`, `PRIV-B` and `ACCT` test |
 
-A and B are distinct host principals with independently scoped lists. A's list is not copied to B, and no path widens one into the other.
+A and B are distinct host principals with independently scoped lists. A's list is never copied to B, and no entry widens one into the other.
 
-## The helper boundary
+## Why the lists are literal
 
-One root-owned executable, `/usr/libexec/odh/hostctl`, carries every privileged effect. It takes a subcommand and a typed JSON request on stdin, validates the request against a root-owned registry, and performs a fixed mapping. It accepts no shell, executable path, script, package name, run-as identity, filesystem path or systemd unit name from its caller, so a compromised Agent cannot ask for one.
+The reviewed artifact is **the generated `sudoers` file for that host**, not a template and not a privileged wrapper. A customer security review has to read the actual native commands, with their actual arguments, and be able to say what each one does. A single opaque helper would move that review inside a binary the customer cannot inspect, so there is no helper on either list.
 
-- Registry: `/etc/odh/registry/actions.json`, owned `root:root`, mode `0644`; A and B may read it, neither may write it.
-- Requests carry an admitted action id, a bounded parameter object, the expected immutable identity of anything staged, and the approving operation record.
-- `check` is read-only. `install` is the A family. `apply` is the B family.
-- A request whose action is not in the registry, whose parameter schema does not match, whose digest does not match, or whose role/path/mount is not admitted is refused before any effect.
-- Staged material is verified against its immutable identity and used from that identity, never from a mutable caller-owned path.
-- Effects are recorded with the operation record and the effect class declared for the action.
+The generator is deterministic and its input is the admitted role manifest:
 
-## The two lists
+```text
+role manifest (roles, instances, paths, packages, native actions)
+  → generated /etc/sudoers.d/odh-<host>   (reviewed, then installed by the customer)
+  → generated /etc/sudoers.d/odh-<host>.md (same entries with a one-line effect note each)
+```
 
-Site-chosen names; `odh-manager` here means whatever account A is on that host.
+Both files ship in the handoff packet. Re-running the generator on the same manifest produces the same file, byte for byte, and a manifest change produces a reviewable diff.
 
-**List A — installation, granted to A on every managed host:**
+### Generation rules
+
+1. One entry per command and literal argument vector. Nothing is matched by pattern.
+2. The run-as identity is written into the entry: `(root)` for service and file effects, the specific role account for a native command that must use its own Kerberos identity.
+3. No wildcard, no `ALL` command token, no `sudo sh -c`, no `env`, no interpreter, no caller-supplied path, package, unit or identity.
+4. File effects are literal source-to-destination pairs with fixed mode and owner, so an entry can never read an arbitrary file or write an arbitrary path.
+5. Package entries are generated one package at a time from the signed closure. The list is long on purpose; its length is the price of auditability.
+6. `check`-style probes need no entry: `findmnt`, `df`, `stat`, `systemctl show`, `journalctl` through group membership, REST reads and hashing are all unprivileged.
+7. The generated file is verified with `visudo -c` and diffed against the manifest before handoff.
+
+The effect class of each action stays declared in the operation definition schema, as decided earlier, but it is an audit and approval property. It is **not** the privilege mechanism: `sudoers` carries the privilege, and it names real commands.
+
+## List A — installation and declared change, granted to A
+
+Generated per host from the roles it carries. Representative entries, with the literal values shown as `<literal>` where the generator has resolved them:
 
 ```
 Defaults:odh-manager !requiretty
-odh-manager ALL=(root) NOPASSWD: /usr/libexec/odh/hostctl check
-odh-manager ALL=(root) NOPASSWD: /usr/libexec/odh/hostctl install
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/lib/odh/roles/namenode-nn1
+odh-manager ALL=(root) NOPASSWD: /usr/sbin/groupadd --system odh-hdfs
+odh-manager ALL=(root) NOPASSWD: /usr/sbin/useradd --system --no-create-home --gid odh-hdfs --shell /sbin/nologin odh-hdfs
+odh-manager ALL=(root) NOPASSWD: /usr/bin/sha256sum --check /opt/odh/bundles/hadoop-3.5.0/SHA256SUMS
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/core-site.xml /etc/odh/roles/namenode-nn1/conf/core-site.xml
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/systemd/odh-namenode-nn1.service /etc/systemd/system/odh-namenode-nn1.service
+odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload
+odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-namenode-nn1.service
+odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-agent.service
+odh-manager ALL=(root) NOPASSWD: /usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install java-17-openjdk-headless
 ```
 
-**List B — routine operation, granted to the non-root Agent:**
+Every role on the host contributes its own directory, account, configuration, unit and package entries; the file therefore grows with the host's role list and stays readable.
+
+## List B — routine operation, granted to the non-root Agent
+
+Service state per admitted role instance, generated one entry per verb and unit:
 
 ```
 Defaults:odh-agent !requiretty
-odh-agent ALL=(root) NOPASSWD: /usr/libexec/odh/hostctl check
-odh-agent ALL=(root) NOPASSWD: /usr/libexec/odh/hostctl apply
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-namenode-nn1.service
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-namenode-nn1.service
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-namenode-nn1.service
 ```
 
-Four exact entries, no wildcard, no argument matching, no shell. The Agent's block does not include `install`; the Manager's block does not include `apply` on hosts where the Agent is the routine owner, except where a declared change operation needs A, which is a separate approved operation rather than a widened list.
+Native administrative actions, one entry each, with the run-as identity that owns the Kerberos identity for that command:
 
-## What the Agent needs root for
+```
+odh-agent ALL=(odh-hdfs) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/hdfs haadmin -transitionToActive nn1
+odh-agent ALL=(odh-hdfs) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/hdfs haadmin -transitionToStandby nn1
+odh-agent ALL=(odh-hdfs) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/hdfs dfsadmin -safemode enter
+odh-agent ALL=(odh-hdfs) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/hdfs dfsadmin -safemode leave
+odh-agent ALL=(odh-hdfs) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/hdfs dfsadmin -saveNamespace
+odh-agent ALL=(odh-yarn) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/yarn rmadmin -transitionToActive rm1
+odh-agent ALL=(odh-yarn) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/yarn rmadmin -transitionToStandby rm1
+odh-agent ALL=(odh-yarn) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/yarn rmadmin -refreshQueues
+```
 
-Everything privileged goes through `apply`. This table is the answer to "what does the agent actually do with privileges".
+Where an action needs a Kerberos ticket, the corresponding `kinit` entry is generated with the literal keytab path and the literal principal, under the same role account. Managed PostgreSQL transitions do not appear here at all: Patroni is driven through its local REST interface with mutual TLS as the Agent, which needs no privilege.
 
-| Action id | Family | Effect class | Fixed mapping | Runs as |
-| --- | --- | --- | --- | --- |
-| `host.packages` | install | package-state | `dnf` transaction from the approved closure in the signed bundle | root |
-| `host.accounts` | install | identity | `getent`, `groupadd`, `useradd` for declared accounts; home only at creation | root |
-| `host.directories` | install | local-state | `install -d` on a verified mount, fixed owner and mode | root |
-| `host.payload` | install | artifact | digest verification, then extraction into `/opt/odh/bundles/<bundle-id>/` | root |
-| `host.config` | install | configuration | `install -m` of role configuration into `/etc/odh/roles/<role-instance>/` | root |
-| `host.units` | install | service-definition | write fixed unit files, `systemctl daemon-reload`, `enable` | root |
-| `host.agent.start` | install | service-state | `systemctl start odh-agent.service` | root |
-| `role.start` / `role.stop` / `role.restart` | apply | service-state | `systemctl <verb> odh-<role>.service` for an admitted role instance | root |
-| `bundle.stage` | apply | artifact | digest verification into `/opt/odh/bundles/.staging/<bundle-id>/` | root |
-| `bundle.activate` | apply | artifact + service-state | atomic switch of the admitted bundle pointer, then restart of dependent roles | root |
-| `config.apply` | apply | configuration | typed configuration for an admitted role instance | root |
-| `native.hdfs.ha` | apply | authority-moving | `hdfs haadmin -transitionToActive` / `-transitionToStandby` for an admitted nameservice | role account via its keytab |
-| `native.hdfs.safemode` | apply | authoritative-state | `hdfs dfsadmin -safemode enter` / `leave` / `wait` | role account |
-| `native.hdfs.saveNamespace` | apply | metadata-effect | `hdfs dfsadmin -saveNamespace` | role account |
-| `native.hdfs.refreshNodes` | apply | membership | `hdfs dfsadmin -refreshNodes` | role account |
-| `native.yarn.rm` | apply | authority-moving | `yarn rmadmin -transitionToActive` / `-transitionToStandby` / `-refreshQueues` | role account |
-| `native.pg.switchover` | apply | authority-moving | Patroni local REST `POST /switchover` or `/failover` | no sudo; mutual TLS as the Agent |
+B's list never contains `dnf`, `useradd`, `groupadd`, `install`, `tar`, `systemctl enable`, `systemctl daemon-reload`, or any write into `/etc/systemd/system`, `/etc/odh` or `/opt/odh/bundles`.
 
-Not privileged, so not on any list: `findmnt` and `df` mount and capacity probes, `systemctl show`, `journalctl` through `systemd-journal` group membership, Prometheus and health endpoint reads, Patroni REST reads, and hashing staged artifacts.
+## Residual risk, stated
+
+- The package entries trust the approved offline repository and the signed closure, not the argv: a compromised A can install any package that the signed repo contains. Repo signing and closure review are the control.
+- A literal administrative command can still move authority if B is compromised; that is why approval, fencing and audit live in the operation record, and why `sudoers` is only the last line of defence.
+- A generated file that is not regenerated after a manifest change drifts from the roles actually deployed. Handoff includes the diff check and a drift test.
 
 ## Accounts and paths
 
@@ -97,10 +118,10 @@ ODH-created accounts carry `/var/lib/<account>` as their home value, created onl
 Per guest, before any platform action:
 
 1. Guest created from the admitted EL9 or EL8 image, at the admitted vCPU, memory and disk envelope, with a separate data disk.
-2. Hostname set, static address assigned, forward and reverse DNS resolving from every guest — Kerberos preflight fails without reverse resolution.
+2. Hostname set, static address assigned, forward and reverse DNS resolving from every guest; Kerberos preflight fails without reverse resolution.
 3. Time synchronised from the declared source.
 4. Acceptance account present with the agent operator's SSH public key and elevated rights.
 5. Outbound network denied except the declared artifact ingress path.
-6. The four `hostctl` entries above written into `sudoers` for A and B, and verified with `visudo -c`.
+6. The generated A and B files installed into `/etc/sudoers.d/`, verified with `visudo -c`, and the reviewed copy kept with its manifest digest.
 
-Nothing in this file grants rights by itself; it is the reviewed input to that checklist and to the `PRIV-A`, `PRIV-B` and `ACCT` cases.
+Nothing here grants rights by itself; it is the reviewed input to that checklist and to the `PRIV-A`, `PRIV-B` and `ACCT` cases.
