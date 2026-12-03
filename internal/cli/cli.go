@@ -103,6 +103,7 @@ func New(source []byte) (*cobra.Command, error) {
 	for _, op := range operations {
 		root.AddCommand(newOperationCommand(op))
 	}
+	root.AddCommand(newAdminCommand())
 	return root, nil
 }
 

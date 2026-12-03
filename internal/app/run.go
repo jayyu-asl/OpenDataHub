@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
 	"github.com/jayyu-asl/OpenDataHub/internal/preflight"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
@@ -67,6 +68,18 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "migration: " + err.Error()}
 	}
 
+	policy := cfg.Auth.Policy()
+	service, err := auth.New(auth.Options{
+		DB:              database,
+		SessionIdle:     policy.SessionIdle,
+		SessionAbsolute: policy.SessionAbsolute,
+		BootstrapTTL:    policy.BootstrapTTL,
+		CookieSecure:    policy.CookieSecure,
+	})
+	if err != nil {
+		return Refusal{Reason: "auth: " + err.Error()}
+	}
+
 	listener := opts.Listener
 	if listener == nil {
 		listener, err = net.Listen("tcp", cfg.Listen)
@@ -75,8 +88,9 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
+	deps := Dependencies{Store: database, Auth: service}
 	server := &http.Server{
-		Handler:           Registry(Dependencies{Store: database}).Handler(nil),
+		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
 		IdleTimeout:       idleTimeout,
 	}

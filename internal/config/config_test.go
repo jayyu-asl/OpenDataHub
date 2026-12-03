@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
 )
@@ -195,5 +196,104 @@ func TestLoadTakesTheDatabaseDSNFromTheEnvironment(t *testing.T) {
 	}
 	if cfg.Database.DSN != "postgres://env:env@db/odh" {
 		t.Fatalf("dsn = %q, want the environment override", cfg.Database.DSN)
+	}
+}
+
+func TestLoadAppliesAuthDefaults(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cfg, err := config.Load(writeConfig(t, validConfig))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	policy := cfg.Auth.Policy()
+	if policy.SessionIdle != 15*time.Minute {
+		t.Errorf("session idle = %v, want 15m", policy.SessionIdle)
+	}
+	if policy.SessionAbsolute != 12*time.Hour {
+		t.Errorf("session absolute = %v, want 12h", policy.SessionAbsolute)
+	}
+	if !policy.CookieSecure {
+		t.Error("cookie_secure = false, want true by default")
+	}
+	if policy.BootstrapTTL != 60*time.Minute {
+		t.Errorf("bootstrap ttl = %v, want 60m", policy.BootstrapTTL)
+	}
+}
+
+func TestLoadReadsTheAuthSection(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cfg, err := config.Load(writeConfig(t, validConfig+`auth:
+  session_idle: 90s
+  session_absolute: 2h
+  cookie_secure: false
+  bootstrap_ttl: 5m
+`))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	policy := cfg.Auth.Policy()
+	if policy.SessionIdle != 90*time.Second || policy.SessionAbsolute != 2*time.Hour {
+		t.Fatalf("lifetimes = %v/%v", policy.SessionIdle, policy.SessionAbsolute)
+	}
+	if policy.CookieSecure {
+		t.Fatal("cookie_secure = true, want the configured false")
+	}
+	if policy.BootstrapTTL != 5*time.Minute {
+		t.Fatalf("bootstrap ttl = %v", policy.BootstrapTTL)
+	}
+}
+
+func TestLoadRefusesABadAuthSectionByName(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "unknown key",
+			body: validConfig + "auth:\n  session_ttl: 15m\n",
+			want: "config: unknown key auth.session_ttl",
+		},
+		{
+			name: "idle is not a duration",
+			body: validConfig + "auth:\n  session_idle: soon\n",
+			want: "config: cannot parse config file",
+		},
+		{
+			name: "idle is zero",
+			body: validConfig + "auth:\n  session_idle: 0s\n",
+			want: "config: invalid value for auth.session_idle",
+		},
+		{
+			name: "absolute is negative",
+			body: validConfig + "auth:\n  session_absolute: -1h\n",
+			want: "config: invalid value for auth.session_absolute",
+		},
+		{
+			name: "idle is not shorter than absolute",
+			body: validConfig + "auth:\n  session_idle: 12h\n  session_absolute: 12h\n",
+			want: "config: invalid value for auth.session_idle",
+		},
+		{
+			name: "bootstrap ttl is zero",
+			body: validConfig + "auth:\n  bootstrap_ttl: 0m\n",
+			want: "config: invalid value for auth.bootstrap_ttl",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := config.Load(writeConfig(t, tc.body))
+			if err == nil {
+				t.Fatal("load accepted an invalid auth section")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("reason = %q, want it to contain %q", err.Error(), tc.want)
+			}
+		})
 	}
 }

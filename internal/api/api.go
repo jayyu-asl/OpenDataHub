@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -37,18 +36,25 @@ type Operation struct {
 	Public      bool
 	Grant       Grant
 	ManagerWide bool
+	ScopeParam  string
+	ScopeIn     string
 	Request     any
 	Response    any
 	Handler     http.HandlerFunc
 }
+
+const (
+	ScopeInPath  = "path"
+	ScopeInQuery = "query"
+)
 
 type Authorizer interface {
 	Authorize(ctx context.Context, r *http.Request, op Operation) (Principal, error)
 }
 
 var (
-	ErrUnauthorized = errors.New("api: unauthorized")
-	ErrForbidden    = errors.New("api: forbidden")
+	ErrUnauthorized = Deny(CodeUnauthorized, nil)
+	ErrForbidden    = Deny(CodeForbidden, nil)
 )
 
 type denyAll struct{}
@@ -136,15 +142,11 @@ func dispatch(op Operation, auth Authorizer) http.Handler {
 }
 
 func failAuthorization(w http.ResponseWriter, r *http.Request, err error) {
-	switch {
-	case errors.Is(err, ErrUnauthorized):
-		Fail(w, r, http.StatusUnauthorized, CodeUnauthorized, nil)
-	case errors.Is(err, ErrForbidden):
-		Fail(w, r, http.StatusForbidden, CodeForbidden, nil)
-	default:
-		slog.Error("authorization failed", "request_id", r.Header.Get(RequestIDHeader), "error", err)
-		Fail(w, r, http.StatusInternalServerError, CodeInternal, nil)
+	if FailDenial(w, r, err) {
+		return
 	}
+	slog.Error("authorization failed", "request_id", r.Header.Get(RequestIDHeader), "error", err)
+	Fail(w, r, http.StatusInternalServerError, CodeInternal, nil)
 }
 
 func withRequestID(next http.Handler) http.Handler {
@@ -152,6 +154,7 @@ func withRequestID(next http.Handler) http.Handler {
 		id := r.Header.Get(RequestIDHeader)
 		if id == "" {
 			id = newRequestID()
+			r.Header.Set(RequestIDHeader, id)
 		}
 		w.Header().Set(RequestIDHeader, id)
 		next.ServeHTTP(w, r)
