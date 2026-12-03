@@ -11,7 +11,7 @@
   --panel: light-dark(#ffffff, #171817);
   --panel2: light-dark(#fafaf8, #1d1f1d);
   --line: light-dark(#dfe1dc, #2a2c2a);
-  --line2: light-dark(#eceeE9, #222422);
+  --line2: light-dark(#eceee9, #222422);
   --text: light-dark(#1a1b19, #e9e9e5);
   --muted: light-dark(#5f635c, #9b9e97);
   --dim: light-dark(#868a82, #787c75);
@@ -32,57 +32,52 @@ a:hover{text-decoration:underline}
 button{font:inherit;color:inherit}
 h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.01em}
 h1{font-size:17px}
-h2{font-size:12.5px}
+h2{font-size:13px}
 h3{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .skip{position:absolute;left:-9999px}
 .skip:focus{left:8px;top:8px;z-index:99;background:var(--panel);padding:8px 12px;border:1px solid var(--line)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
-.app{display:grid;grid-template-columns:212px 1fr;grid-template-rows:40px 1fr;height:100vh}
-.strip{grid-column:1 / -1;display:flex;align-items:center;gap:12px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--panel)}
-.brand{font-weight:650;letter-spacing:-.02em;padding-right:8px}
-.cluster{border:1px solid var(--line);background:var(--panel2);border-radius:var(--r);padding:3px 7px;font:inherit}
-.strip .right{margin-left:auto;display:flex;align-items:center;gap:12px;color:var(--muted)}
-.strip .right .sep{width:1px;height:16px;background:var(--line)}
-.badge{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:11px;color:var(--muted)}
+.app{display:grid;grid-template-rows:44px 1fr;height:100vh}
+.topbar{display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{font-weight:650;letter-spacing:-.02em;padding-right:6px}
+.modules{display:flex;gap:2px;margin-left:6px}
+.module{padding:6px 11px;border-radius:var(--r);color:var(--muted);background:none;border:0;cursor:pointer;font:inherit}
+.module:hover{background:var(--panel2);color:var(--text);text-decoration:none}
+.module[aria-current="page"]{background:var(--panel2);color:var(--text);box-shadow:inset 0 -2px 0 var(--accent)}
+.topbar .search{margin-left:auto;width:260px;border:1px solid var(--line);background:var(--panel2);border-radius:999px;padding:4px 12px;font:inherit}
+.topbar .who{padding-left:10px;border-left:1px solid var(--line);color:var(--text)}
 
-nav.rail{border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:8px 0 20px}
-nav.rail .search{margin:0 10px 10px;width:calc(100% - 20px);border:1px solid var(--line);background:var(--panel2);border-radius:var(--r);padding:4px 8px;font:inherit}
-nav.rail .grp{margin:10px 0 2px;padding:0 12px;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
-nav.rail .clusterhead{padding:2px 6px 4px}
-nav.rail .clusterhead select{width:100%;border:0;background:none;font:inherit;font-weight:650;padding:4px 6px;cursor:pointer;border-radius:var(--r)}
-nav.rail .clusterhead select:hover{background:var(--panel2)}
-nav.rail details{margin:0}
-nav.rail details > summary{display:flex;align-items:center;gap:6px;padding:5px 12px;cursor:pointer;list-style:none;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
-nav.rail details > summary::-webkit-details-marker{display:none}
-nav.rail details > summary:hover{color:var(--text)}
-nav.rail details > summary .tri{transition:none;font-size:9px;color:var(--dim)}
-nav.rail details[open] > summary .tri{transform:rotate(90deg)}
-nav.rail .svclist{max-height:40vh;overflow:auto}
-nav.rail button.item,nav.rail a.item{display:flex;align-items:center;gap:7px;width:100%;padding:5px 12px;background:none;border:0;border-left:2px solid transparent;text-align:left;cursor:pointer;color:var(--text);font:inherit}
-nav.rail button.item:hover,nav.rail a.item:hover{background:var(--panel2);text-decoration:none}
-nav.rail [aria-current="page"]{background:color-mix(in oklab, var(--accent) 10%, transparent);border-left-color:var(--accent)}
-nav.rail .n{margin-left:auto;color:var(--dim);font-family:var(--mono);font-size:11px}
+.body{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:0}
+.rail{border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:8px 0 20px}
+.rail .grp{margin:8px 0 4px;padding:0 12px;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.rail .item{display:flex;align-items:center;gap:7px;width:100%;padding:6px 12px;background:none;border:0;border-left:2px solid transparent;text-align:left;cursor:pointer;color:var(--text);font:inherit}
+.rail .item:hover{background:var(--panel2)}
+.rail [aria-current="page"]{background:color-mix(in oklab, var(--accent) 10%, transparent);border-left-color:var(--accent)}
+.rail .add{margin:10px 10px 0;width:calc(100% - 20px);border:1px dashed var(--line);border-radius:var(--r);background:none;padding:6px;color:var(--muted);cursor:pointer;font:inherit}
+.rail .add:hover{color:var(--text);background:var(--panel2)}
 
 main{overflow:auto;min-width:0}
-.page{padding:12px 20px 80px}
-.pagehead{display:flex;align-items:center;gap:10px;padding:4px 0 10px}
-.pagehead .actions{margin-left:auto;display:flex;gap:6px}
-.tabs{display:flex;gap:1px;border-bottom:1px solid var(--line);margin:0 -20px 14px;padding:0 20px}
+.page{padding:14px 20px 80px}
+.pagehead{display:flex;align-items:flex-start;gap:10px;margin-bottom:2px}
+.pagehead h1{display:flex;align-items:center;gap:8px}
+.pagehead .desc{color:var(--muted);font-size:11.5px;margin-top:3px}
+.pagehead .actions{margin-left:auto;display:flex;gap:6px;align-items:center}
+.tabs{display:flex;gap:1px;border-bottom:1px solid var(--line);margin:12px -20px 16px;padding:0 20px}
 .tab{background:none;border:0;border-bottom:2px solid transparent;padding:8px 11px;color:var(--muted);cursor:pointer;font:inherit}
 .tab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--accent)}
 
-.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 16px}
-.tile{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);padding:9px 11px}
-.tile .k{color:var(--dim);font-size:11px;margin-bottom:3px}
-.tile .v{font-size:18px;font-weight:600;letter-spacing:-.02em}
+.overview{display:grid;grid-template-columns:360px minmax(0,1fr);gap:18px;align-items:start}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.tile{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);padding:8px 11px}
+.tile .k{color:var(--dim);font-size:11px;margin-bottom:2px}
+.tile .v{font-size:17px;font-weight:600;letter-spacing:-.02em}
 .tile .v small{font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0}
 
-section{margin:0 0 18px}
+section{margin:0 0 16px}
 .sec-head{display:flex;align-items:baseline;gap:8px;margin:0 0 6px}
 .sec-head h2{font-size:13px}
-.sec-head .n{color:var(--dim);font-family:var(--mono);font-size:11px}
 .sec-head .more{margin-left:auto;font-size:11.5px}
 .panel{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);overflow:hidden}
 
@@ -93,7 +88,6 @@ tbody tr:last-child td{border-bottom:0}
 tbody tr:hover{background:var(--panel2)}
 td.mono{font-family:var(--mono);font-size:11.5px}
 td.num,th.num{text-align:right;font-family:var(--mono);font-size:11.5px}
-.sortable{cursor:pointer}
 
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--unk);flex:none}
 .dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--bad)} .dot.unk{background:var(--unk)}
@@ -103,29 +97,40 @@ td.num,th.num{text-align:right;font-family:var(--mono);font-size:11.5px}
 .pill.warn{color:var(--warn);border-color:color-mix(in oklab, var(--warn) 38%, var(--line))}
 .pill.bad{color:var(--bad);border-color:color-mix(in oklab, var(--bad) 38%, var(--line))}
 .pill.unk{color:var(--unk);border-color:color-mix(in oklab, var(--unk) 42%, var(--line))}
-.btn{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:3px 9px;cursor:pointer}
+.btn{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:4px 10px;cursor:pointer}
 .btn:hover{background:var(--panel2)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .linkish{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font:inherit;text-align:left}
 .linkish:hover{text-decoration:underline}
 
-.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:8px 0 0}
-.kv dt{color:var(--dim);font-size:11.5px}
-.kv dd{margin:0;font-family:var(--mono);font-size:11.5px;overflow-wrap:anywhere}
+.svcgroup{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin:0 0 10px;background:var(--panel)}
+.svcgroup-head{display:flex;align-items:baseline;gap:8px;padding:6px 10px;background:var(--panel2);border-bottom:1px solid var(--line2);font-weight:600;font-size:12px}
+.svcgroup-head .ver{color:var(--dim);font-family:var(--mono);font-size:11px;font-weight:400;margin-left:auto}
+.svc{display:flex;align-items:center;gap:7px;padding:7px 10px;border-bottom:1px solid var(--line2);cursor:pointer;background:none;border-left:0;border-right:0;border-top:0;width:100%;text-align:left;font:inherit}
+.svc:last-child{border-bottom:0}
+.svc:hover{background:var(--panel2)}
+.svc .caret{width:12px;color:var(--dim);font-size:10px;cursor:pointer;background:none;border:0;padding:0}
+.svc .name{flex:1}
+.grprow td{background:var(--panel2);font-weight:600;font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.svc .n{color:var(--dim);font-family:var(--mono);font-size:11px}
+.subrows{padding:0 0 4px 30px;background:var(--panel2)}
+.subrow{display:flex;gap:7px;align-items:center;padding:3px 0;font-family:var(--mono);font-size:11.5px;color:var(--muted);background:none;border:0;cursor:pointer}
+.subrow:hover{color:var(--text)}
+
 .card{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);padding:12px 14px;margin:0 0 12px}
 .layers{display:grid;gap:8px}
 .layer{border:1px solid var(--line2);border-radius:var(--r);padding:9px 11px;background:var(--panel2)}
 .layer-head{display:flex;align-items:baseline;gap:9px;margin-bottom:5px}
 .layer-head .kind{font-family:var(--mono);font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:8px 0 0}
+.kv dt{color:var(--dim);font-size:11.5px}
+.kv dd{margin:0;font-family:var(--mono);font-size:11.5px;overflow-wrap:anywhere}
 .diff{font-family:var(--mono);font-size:11.5px;background:var(--panel2);border:1px solid var(--line2);border-radius:var(--r);padding:8px 10px;white-space:pre-wrap}
 .diff .del{color:var(--bad)} .diff .add{color:var(--ok)}
 .note{color:var(--muted);font-size:11.5px;margin:6px 0 0}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px}
-.chip{display:inline-flex;gap:5px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:1px 8px;background:var(--panel);cursor:pointer;font-size:11.5px;white-space:nowrap}
-.chip.bad{border-color:color-mix(in oklab, var(--bad) 42%, var(--line))}
-.chip.warn{border-color:color-mix(in oklab, var(--warn) 42%, var(--line))}
 .empty{border:1px dashed var(--line);border-radius:var(--r);padding:18px;color:var(--muted);text-align:center;background:var(--panel)}
 .banner{display:flex;gap:7px;align-items:center;padding:6px 14px;border-bottom:1px solid var(--line);background:color-mix(in oklab, var(--warn) 12%, var(--panel));font-size:11.5px}
+.crumbs{color:var(--dim);font-family:var(--mono);font-size:11px;margin-bottom:6px}
 
 .proto-bar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:6px;background:#101211;color:#f2f3ef;border:1px solid #33372f;border-radius:999px;padding:5px;box-shadow:0 8px 26px rgba(0,0,0,.28);font-size:11.5px}
 .proto-bar button{background:#1c1f1c;color:inherit;border:1px solid #33372f;border-radius:999px;padding:4px 9px;cursor:pointer}
@@ -145,9 +150,7 @@ dialog .dlg-actions{display:flex;gap:7px;justify-content:flex-end;padding:10px 1
 <a class="skip" href="#main">Skip to main content</a>
 <div id="app"></div>
 <div class="proto-bar" role="region" aria-label="Prototype controls">
-  <button type="button" data-act="prev" aria-label="Previous variant">◀</button>
-  <span class="vlabel" id="vlabel">CM · Console</span>
-  <button type="button" data-act="next" aria-label="Next variant">▶</button>
+  <span class="vlabel">prototype · cluster page</span>
   <span class="sep"></span>
   <button type="button" data-act="lang" id="langbtn">中文</button>
   <button type="button" data-act="theme" id="themebtn">◐</button>
@@ -158,7 +161,7 @@ dialog .dlg-actions{display:flex;gap:7px;justify-content:flex-end;padding:10px 1
   <div class="dlg-body">
     <h2 id="confirm-title">Restart 3 role instances?</h2>
     <p>Type <span class="mono">prod-lake-01</span> to confirm. This produces one Management Operation with one Target Intent per instance.</p>
-    <input class="search" style="width:100%;margin-top:10px;border:1px solid var(--line);background:var(--panel2);padding:5px 8px;font:inherit" aria-label="Type the cluster name" autofocus>
+    <input style="width:100%;margin-top:10px;border:1px solid var(--line);background:var(--panel2);padding:5px 8px;font:inherit" aria-label="Type the cluster name" autofocus>
   </div>
   <div class="dlg-actions">
     <button class="btn" value="cancel" formmethod="dialog">Cancel</button>
@@ -168,74 +171,87 @@ dialog .dlg-actions{display:flex;gap:7px;justify-content:flex-end;padding:10px 1
 <script>
 const I18N = {
   en:{
-    search:"Search", services:"Services", cluster:"Cluster", home:"Home", hosts:"Hosts", diagnostics:"Diagnostics",
-    audits:"Audits", charts:"Charts", admin:"Administration", settings:"Settings", users:"Users & Roles",
-    governance:"Governance", name:"Name", grants:"Grants", lastSeen:"Last sign-in",
-    declarations:"Declarations", status:"Status", instances:"Instances", configuration:"Configuration",
-    commands:"Commands", logs:"Logs", events:"Events", healthIssues:"Health Issues",
-    configIssues:"Configuration Issues", recentCommands:"Recent Commands", recentAlerts:"Recent Alerts",
-    service:"Service", role:"Role", roleInstance:"Role instance", host:"Host", state:"State",
-    health:"Health", started:"Started", duration:"Duration", user:"User", command:"Command",
-    maintenance:"Maintenance", lastObs:"Last observation", healthy:"healthy", degraded:"degraded",
-    failed:"failed", unknown:"unknown", pendingRestart:"pending restart", unresolved:"unresolved",
-    completed:"completed", open:"Open", restart:"Restart", maintenanceAct:"Enter maintenance",
-    viewLogs:"View logs", details:"Details", fence:"Fencing Value", holder:"Holder",
-    lease:"Attempt Lease", probe:"Probe", attempts:"Attempts", observations:"Observations",
+    search:"Search", clusterMgmt:"Cluster Management", operations:"Operations", diagnostics:"Diagnostics",
+    governance:"Governance", admin:"Administration", clusters:"Clusters", addCluster:"Add cluster",
+    overview:"Overview", services:"Services", hosts:"Hosts", access:"Access", status:"Status",
+    instances:"Instances", instancesUnit:"instances", configuration:"Configuration", commands:"Commands", charts:"Charts",
+    deployService:"Deploy service", startAll:"Start all", stopAll:"Stop all",
+    clusterDesc:"View cluster status and perform administrative operations on this cluster.",
+    healthIssues:"Health Issues", configIssues:"Configuration Issues", recentCommands:"Recent Commands",
+    recentAlerts:"Recent Alerts", service:"Service", role:"Role", roleInstance:"Role instance",
+    host:"Host", state:"State", health:"Health", started:"Started", duration:"Duration", user:"User",
+    command:"Command", maintenance:"Maintenance", lastObs:"Last observation", healthy:"healthy",
+    degraded:"degraded", failed:"failed", unknown:"unknown", pendingRestart:"pending restart",
+    unresolved:"unresolved", completed:"completed", open:"Open", restart:"Restart",
+    maintenanceAct:"Enter maintenance", viewLogs:"View logs", details:"Details", fence:"Fencing Value",
+    holder:"Holder", lease:"Attempt Lease", probe:"Probe", attempts:"Attempts", observations:"Observations",
     source:"Source", result:"Result", at:"At", audit:"Audit", requestedBy:"Requested by",
     approved:"Approved", effectClass:"Effect class", step:"Step", intent:"Target Intent",
     setting:"Setting", baseline:"Baseline", override:"Override", effective:"Effective",
     drift:"Drift", diff:"Diff", apply:"Apply", cores:"Cores", memory:"Memory", rack:"Rack",
-    roles:"Roles", heartbeat:"Last heartbeat", allClusters:"All clusters", allHosts:"All hosts",
+    roles:"Roles", heartbeat:"Last heartbeat", allHosts:"All hosts", allClusters:"All clusters",
     disconnected:"Disconnected · values may be stale", unknownNote:"No observation within the freshness window",
     forbidden:"Not available", forbiddenBody:"This object is outside your grants.",
     empty:"Nothing here", emptyBody:"No record matches this scope in this cluster.",
-    issues:"issues", visible:"visible", evidenceEn:"Evidence stays English",
-    unenabled:"Unenabled boundaries", actors:"Trusted Privileged Actors", pairings:"Unverified pairings",
-    restricted:"Restricted capabilities", boundary:"Boundary", scope:"Scope", pairing:"Pairing",
-    notImplemented:"Charts belong to the metric pipeline; this surface is a placeholder in the prototype.",
-    login:"l.zhou", allRec:"All recent", since:"since"
+    evidenceEn:"Evidence stays English", failedInstances:"Failed instances", unenabled:"Unenabled boundaries", actors:"Trusted Privileged Actors",
+    pairings:"Unverified pairings", restricted:"Restricted capabilities", boundary:"Boundary",
+    scope:"Scope", pairing:"Pairing", name:"Name", grants:"Grants", lastSeen:"Last sign-in",
+    identity:"Identity", verbs:"Verbs", noCharts:"Charts belong to the metric pipeline; this panel is a prototype placeholder.",
+    auditTab:"Audits", declTab:"Declarations", settingsTab:"Settings", usersTab:"Users & Roles",
+    events:"Events", logs:"Logs", eventsTab:"Events", logsTab:"Logs"
   },
   zh:{
-    search:"搜索", services:"服务", cluster:"集群", home:"主页", hosts:"主机", diagnostics:"诊断",
-    audits:"审计", charts:"图表", admin:"管理", settings:"设置", users:"用户与角色",
-    governance:"治理", name:"姓名", grants:"授权", lastSeen:"最近登录",
-    declarations:"声明", status:"状态", instances:"实例", configuration:"配置",
-    commands:"命令", logs:"日志", events:"事件", healthIssues:"健康问题",
-    configIssues:"配置问题", recentCommands:"最近命令", recentAlerts:"最近告警",
-    service:"服务", role:"角色", roleInstance:"角色实例", host:"主机", state:"状态",
-    health:"健康", started:"开始时间", duration:"耗时", user:"用户", command:"命令",
-    maintenance:"维护", lastObs:"最近观测", healthy:"健康", degraded:"降级",
-    failed:"失败", unknown:"未知", pendingRestart:"待重启", unresolved:"未决",
-    completed:"已完成", open:"打开", restart:"重启", maintenanceAct:"进入维护",
-    viewLogs:"查看日志", details:"详情", fence:"隔离序号", holder:"持有者",
-    lease:"尝试租约", probe:"探针", attempts:"尝试", observations:"观测",
+    search:"搜索", clusterMgmt:"集群管理", operations:"操作", diagnostics:"诊断",
+    governance:"治理", admin:"管理", clusters:"集群", addCluster:"添加集群",
+    overview:"总览", services:"服务", hosts:"主机", access:"访问", status:"状态",
+    instances:"实例", instancesUnit:"个实例", configuration:"配置", commands:"命令", charts:"图表",
+    deployService:"部署服务", startAll:"全部启动", stopAll:"全部停止",
+    clusterDesc:"查看集群状态，并对该集群执行管理操作。",
+    healthIssues:"健康问题", configIssues:"配置问题", recentCommands:"最近命令",
+    recentAlerts:"最近告警", service:"服务", role:"角色", roleInstance:"角色实例",
+    host:"主机", state:"状态", health:"健康", started:"开始时间", duration:"耗时", user:"用户",
+    command:"命令", maintenance:"维护", lastObs:"最近观测", healthy:"健康",
+    degraded:"降级", failed:"失败", unknown:"未知", pendingRestart:"待重启",
+    unresolved:"未决", completed:"已完成", open:"打开", restart:"重启",
+    maintenanceAct:"进入维护", viewLogs:"查看日志", details:"详情", fence:"隔离序号",
+    holder:"持有者", lease:"尝试租约", probe:"探针", attempts:"尝试", observations:"观测",
     source:"来源", result:"结果", at:"时间", audit:"审计", requestedBy:"请求人",
     approved:"批准于", effectClass:"作用类别", step:"步骤", intent:"目标意图",
     setting:"设置项", baseline:"基线", override:"覆盖", effective:"生效值",
     drift:"漂移", diff:"差异", apply:"应用", cores:"核数", memory:"内存", rack:"机架",
-    roles:"角色", heartbeat:"最近心跳", allClusters:"所有集群", allHosts:"所有主机",
+    roles:"角色数", heartbeat:"最近心跳", allHosts:"所有主机", allClusters:"所有集群",
     disconnected:"已断开 · 显示值可能不是最新的", unknownNote:"新鲜度窗口内没有任何观测",
     forbidden:"不可用", forbiddenBody:"该对象不在你的授权范围内。",
     empty:"这里没有内容", emptyBody:"该集群的当前范围没有匹配记录。",
-    issues:"个问题", visible:"可见", evidenceEn:"证据保持英文",
-    unenabled:"未启用的边界", actors:"受信特权主体", pairings:"未验证配对",
-    restricted:"受限能力", boundary:"边界", scope:"范围", pairing:"配对",
-    notImplemented:"图表属于指标管道；这里只是原型占位。",
-    login:"l.zhou", allRec:"全部最近", since:"起"
+    evidenceEn:"证据保持英文", failedInstances:"失败实例", unenabled:"未启用的边界", actors:"受信特权主体",
+    pairings:"未验证配对", restricted:"受限能力", boundary:"边界",
+    scope:"范围", pairing:"配对", name:"姓名", grants:"授权", lastSeen:"最近登录",
+    identity:"身份", verbs:"动作", noCharts:"图表属于指标管道；这里只是原型占位。",
+    auditTab:"审计", declTab:"声明", settingsTab:"设置", usersTab:"用户与角色",
+    events:"事件", logs:"日志", eventsTab:"事件", logsTab:"日志"
   }
 };
 const qs = new URLSearchParams(location.search);
 let lang = qs.get('lang') || 'en';
 let theme = qs.get('theme') || 'system';
 let demo = qs.get('demo') || 'default';
-let route = qs.get('route') || 'home';
+let route = qs.get('route') || 'cluster';
 let tab = qs.get('tab') || null;
 let sel = qs.get('sel') || null;
+let expanded = new Set();
 const t = k => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
-const p = v => (v && typeof v === 'object') ? (v[lang] || v.en) : v;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
+const CLUSTERS = [{id:'prod-lake-01', label:'prod-lake-01', desc:{en:'Batch lakehouse, 6 hosts, EL9', zh:'批处理湖仓，6 台主机，EL9'}},
+                  {id:'dev-lake-02', label:'dev-lake-02', desc:{en:'Development, 2 hosts, EL9', zh:'开发环境，2 台主机，EL9'}}];
 const CLUSTER = 'prod-lake-01';
+const FAMILIES = [
+  {key:'hadoop', label:{en:'Apache Hadoop', zh:'Apache Hadoop'}, services:['hdfs','yarn']},
+  {key:'coordination', label:{en:'Coordination', zh:'协调'}, services:['zookeeper']},
+  {key:'catalog', label:{en:'Metadata', zh:'元数据'}, services:['hive']},
+  {key:'query', label:{en:'Query', zh:'查询'}, services:['trino']},
+  {key:'orchestration', label:{en:'Orchestration', zh:'调度'}, services:['airflow']}
+];
 const SERVICES = [
   {id:'hdfs', label:'HDFS', roles:[
     {id:'namenode', label:'NameNode', ids:['nn1','nn2']},
@@ -246,13 +262,13 @@ const SERVICES = [
     {id:'resourcemanager', label:'ResourceManager', ids:['rm1','rm2']},
     {id:'nodemanager', label:'NodeManager', ids:['nm1','nm2']}
   ]},
+  {id:'zookeeper', label:'ZooKeeper', roles:[{id:'server', label:'Server', ids:['zk1','zk2','zk3']}]},
   {id:'hive', label:'Hive Metastore', roles:[{id:'metastore', label:'Metastore', ids:['hms1','hms2']}]},
   {id:'trino', label:'Trino', roles:[{id:'coordinator', label:'Coordinator', ids:['trino-1']}]},
   {id:'airflow', label:'Airflow', roles:[
     {id:'scheduler', label:'Scheduler', ids:['af-sch1','af-sch2']},
     {id:'api', label:'API server', ids:['af-api']}
-  ]},
-  {id:'zookeeper', label:'ZooKeeper', roles:[{id:'server', label:'Server', ids:['zk1','zk2','zk3']}]}
+  ]}
 ];
 const HEALTH = {nn1:'ok',nn2:'ok',jn1:'ok',jn2:'ok',jn3:'ok',dn1:'ok',dn2:'ok',dn3:'unk',dn4:'ok',dn5:'ok',dn6:'ok',rm1:'ok',rm2:'warn',nm1:'ok',nm2:'ok',hms1:'ok',hms2:'unk','trino-1':'bad','af-sch1':'ok','af-sch2':'ok','af-api':'ok',zk1:'ok',zk2:'ok',zk3:'ok'};
 const HOSTS = {nn1:'odh-01',nn2:'odh-02',jn1:'odh-01',jn2:'odh-02',jn3:'odh-03',dn1:'odh-01',dn2:'odh-02',dn3:'odh-04',dn4:'odh-04',dn5:'odh-05',dn6:'odh-05',rm1:'odh-01',rm2:'odh-02',nm1:'odh-04',nm2:'odh-05',hms1:'odh-02',hms2:'odh-03','trino-1':'odh-06','af-sch1':'odh-02','af-sch2':'odh-03','af-api':'odh-02',zk1:'odh-01',zk2:'odh-02',zk3:'odh-03'};
@@ -273,7 +289,6 @@ const OP = {
     ]}
   ]
 };
-
 const COMMANDS = [
   {id:'op-4f2a', label:{en:'Restart DataNode dn3, dn4', zh:'重启 DataNode dn3、dn4'}, state:'unresolved', sev:'bad', started:'09:12:07Z', dur:'4m 34s', user:'l.zhou', service:'HDFS'},
   {id:'op-4e11', label:{en:'Rolling restart Hive Metastore', zh:'滚动重启 Hive Metastore'}, state:'completed', sev:'ok', started:'08:40:02Z', dur:'1m 12s', user:'l.zhou', service:'Hive Metastore'},
@@ -284,8 +299,7 @@ const QUEUE = [
   {sev:'warn', kind:'configuration', id:'drift', title:{en:'Drift on dn4 · hdfs-site.xml', zh:'dn4 漂移 · hdfs-site.xml'}, meta:{en:'dfs.replication 3 → 2', zh:'dfs.replication 3 → 2'}},
   {sev:'warn', kind:'access', id:'priv', title:{en:'Privilege gap on hms2', zh:'hms2 权限缺口'}, meta:{en:'missing systemctl restart odh-hive-metastore-hms2.service', zh:'缺少 systemctl restart odh-hive-metastore-hms2.service'}},
   {sev:'bad', kind:'alerts', id:'alert-trino', title:{en:'trino-1 probe failed', zh:'trino-1 探针失败'}, meta:{en:'3m ago · no successful observation', zh:'3 分钟前 · 无成功观测'}},
-  {sev:'warn', kind:'access', id:'cert', title:{en:'Certificate expiring in 6 days', zh:'证书将在 6 天后到期'}, meta:{en:'trino-1 · serverAuth · renews at 2/3 lifetime', zh:'trino-1 · serverAuth · 三分之二生命周期时续签'}},
-  {sev:'ok', kind:'declarations', id:'decl', title:{en:'Unverified pairing published', zh:'已发布未验证配对'}, meta:{en:'Iceberg 1.12 × Spark 4.1.4', zh:'Iceberg 1.12 × Spark 4.1.4'}}
+  {sev:'warn', kind:'access', id:'cert', title:{en:'Certificate expiring in 6 days', zh:'证书将在 6 天后到期'}, meta:{en:'trino-1 · serverAuth · renews at 2/3 lifetime', zh:'trino-1 · serverAuth · 三分之二生命周期时续签'}}
 ];
 
 const healthOf = id => demo === 'unknown' ? (HEALTH[id] === 'bad' ? 'bad' : 'unk') : HEALTH[id];
@@ -293,13 +307,8 @@ const stateWord = h => t(h === 'ok' ? 'healthy' : h === 'warn' ? 'degraded' : h 
 const dotMark = h => `<span class="dot ${h}" aria-hidden="true"></span>`;
 const stateCell = h => `<span class="state">${dotMark(h)}${esc(stateWord(h))}</span>`;
 const pill = (h, label) => `<span class="pill ${h}">${dotMark(h)}${label ? ' ' + esc(label) : ''}</span>`;
-const visibleServices = () => demo === 'forbidden' ? SERVICES.filter(s => s.id !== 'trino') : SERVICES;
 const instancesOf = svc => svc.roles.flatMap(r => r.ids.map(id => ({svc, role:r, id, host:HOSTS[id], health:healthOf(id)})));
-const allInstances = () => visibleServices().flatMap(instancesOf);
-const findInstance = id => {
-  for (const s of SERVICES) for (const r of s.roles) if (r.ids.includes(id)) return {svc:s, role:r, id, host:HOSTS[id], health:healthOf(id)};
-  return null;
-};
+const allInstances = () => SERVICES.flatMap(instancesOf);
 const serviceHealth = svc => {
   const list = instancesOf(svc);
   if (list.some(i => i.health === 'bad')) return 'bad';
@@ -307,48 +316,37 @@ const serviceHealth = svc => {
   return 'ok';
 };
 const serviceIssues = svc => instancesOf(svc).filter(i => i.health !== 'ok').length;
+const svcById = id => SERVICES.find(s => s.id === id);
+const findInstance = id => {
+  for (const s of SERVICES) for (const r of s.roles) if (r.ids.includes(id)) return {svc:s, role:r, id, host:HOSTS[id], health:healthOf(id)};
+  return null;
+};
 
-function stripBar(){
-  return `<div class="strip">
+function topbar(){
+  const modules = [
+    ['cluster', t('clusterMgmt')], ['operations', t('operations')], ['diagnostics', t('diagnostics')],
+    ['governance', t('governance')], ['admin', t('admin')]
+  ];
+  return `<header class="topbar">
     <span class="brand">OpenDataHub</span>
-    <span class="badge">${t('commands')} · 1</span>
-    <div class="right">
-      <span>${t('login')}</span>
-    </div>
-  </div>`;
+    <div class="modules">${modules.map(([k, l]) => `<button class="module" type="button" data-route="${k}" aria-current="${route === k}">${l}</button>`).join('')}</div>
+    <input class="search" type="search" placeholder="${t('search')}  ⌘K" aria-label="${t('search')}">
+    <span class="who">l.zhou</span>
+  </header>`;
 }
 
-let svcOpen = qs.get('svc') !== 'closed';
-
 function rail(){
-  const svc = sel && sel.startsWith('svc:') ? sel.slice(4) : (sel && sel.startsWith('inst:') ? (findInstance(sel.slice(5)) || {}).svc?.id : null);
-  const items = visibleServices().map(s => {
-    const h = serviceHealth(s);
-    return `<button type="button" class="item" data-sel="svc:${s.id}" aria-current="${svc === s.id}">${dotMark(h)}<span>${esc(s.label)}</span>${serviceIssues(s) ? `<span class="n">${serviceIssues(s)}</span>` : ''}</button>`;
-  }).join('');
-  return `<nav class="rail" aria-label="${t('services')}">
-    <input class="search" type="search" placeholder="${t('search')}  ⌘K" aria-label="${t('search')}">
-    <div class="clusterhead"><select class="cluster" aria-label="${t('cluster')}"><option>${CLUSTER}</option><option>dev-lake-02</option></select></div>
-    <details ${svcOpen ? 'open' : ''}>
-      <summary data-toggle="svc"><span class="tri">▶</span>${t('services')}<span class="n" style="margin-left:auto">${visibleServices().length}</span></summary>
-      <div class="svclist">${items}</div>
-    </details>
-    <button type="button" class="item" data-route="home" aria-current="${route === 'home'}">${t('home')}</button>
-    <button type="button" class="item" data-route="hosts" aria-current="${route === 'hosts'}">${t('hosts')}</button>
-    <button type="button" class="item" data-route="commands" aria-current="${route === 'commands'}">${t('commands')}</button>
-    <button type="button" class="item" data-route="diagnostics" aria-current="${route === 'diagnostics'}">${t('diagnostics')}</button>
-    <div class="grp">${t('governance')}</div>
-    <button type="button" class="item" data-route="audits" aria-current="${route === 'audits'}">${t('audits')}</button>
-    <button type="button" class="item" data-route="declarations" aria-current="${route === 'declarations'}">${t('declarations')}</button>
-    <div class="grp">${t('admin')}</div>
-    <button type="button" class="item" data-route="admin" aria-current="${route === 'admin'}">${t('settings')}</button>
-    <button type="button" class="item" data-route="users" aria-current="${route === 'users'}">${t('users')}</button>
+  const items = CLUSTERS.map(c => `<button class="item" type="button" data-cluster="${c.id}" aria-current="${route === 'cluster' && !sel}">${dotMark(c.id === CLUSTER ? 'ok' : 'unk')}<span>${esc(c.label)}</span></button>`).join('');
+  return `<nav class="rail" aria-label="${t('clusters')}">
+    <div class="grp">${t('clusters')}</div>
+    ${items}
+    <button class="add" type="button" data-act="confirm">+ ${t('addCluster')}</button>
   </nav>`;
 }
 
-function pageHead(title, actions){
+function pageHead(title, desc, actions){
   return `<div class="pagehead">
-    <h1>${title}</h1>
+    <div><h1>${title}</h1>${desc ? `<div class="desc">${desc}</div>` : ''}</div>
     ${actions ? `<div class="actions">${actions}</div>` : ''}
   </div>`;
 }
@@ -361,77 +359,140 @@ function tiles(list){
 function section(title, body, more){
   return `<section><div class="sec-head"><h2>${esc(title)}</h2>${more || ''}</div><div class="panel">${body}</div></section>`;
 }
-function emptyPanel(){
-  return `<div class="empty"><div>${esc(t('empty'))}</div><div class="note">${esc(t('emptyBody'))}</div></div>`;
+
+const VERSIONS = {hdfs:'3.5.0', yarn:'3.5.0', zookeeper:'3.10', hive:'4.2.1', trino:'484', airflow:'3.4.0'};
+
+function serviceRow(svc){
+  const h = serviceHealth(svc);
+  const issues = serviceIssues(svc);
+  const open = expanded.has(svc.id);
+  const subs = open ? `<div class="subrows">${instancesOf(svc).map(i => `<button class="subrow" type="button" data-sel="inst:${i.id}" title="${esc(stateWord(i.health))}">${dotMark(i.health)}${esc(i.id)}<span class="dim">${esc(i.host)}</span></button>`).join('')}</div>` : '';
+  return `<div class="svc" role="link" tabindex="0" data-sel="svc:${svc.id}">
+      <button class="caret" type="button" data-expand="${svc.id}" aria-label="${open ? 'collapse' : 'expand'}">${open ? '▾' : '▸'}</button>
+      ${dotMark(h)}
+      <span class="name">${esc(svc.label)} <span class="mono dim" style="font-size:11px">${VERSIONS[svc.id]}</span></span>
+      ${issues ? `<span class="n">${issues}</span>` : ''}
+    </div>${subs}`;
 }
-function forbiddenPanel(){
-  return `<div class="empty"><div>${esc(t('forbidden'))}</div><div class="note">${esc(t('forbiddenBody'))}</div></div>`;
+function serviceGroups(){
+  return FAMILIES.map(f => {
+    const svcs = f.services.map(svcById);
+    const issues = svcs.reduce((n, s) => n + serviceIssues(s), 0);
+    return `<div class="svcgroup">
+      <div class="svcgroup-head">${esc(f.label[lang] || f.label.en)}<span class="ver">${svcs.length}</span>${issues ? `<span class="pill warn" style="margin-left:8px">${issues}</span>` : ''}</div>
+      ${svcs.map(serviceRow).join('')}
+    </div>`;
+  }).join('');
 }
 
-function home(){
+function servicesTable(){
+  const rows = FAMILIES.map(f => {
+    const svcs = f.services.map(svcById);
+    return `<tbody>
+      <tr class="grprow"><td colspan="5">${esc(f.label[lang] || f.label.en)}</td></tr>
+      ${svcs.map(svc => `<tr>
+        <td><button class="linkish" type="button" data-sel="svc:${svc.id}">${esc(svc.label)}</button> <span class="mono dim" style="font-size:11px">${VERSIONS[svc.id]}</span></td>
+        <td>${stateCell(serviceHealth(svc))}</td>
+        <td class="num">${instancesOf(svc).length}</td>
+        <td class="num">${serviceIssues(svc) || '—'}</td>
+        <td class="mono dim">${LAST_OBS[svc.roles[0].ids[0]] || 'agent@' + HOSTS[svc.roles[0].ids[0]] + ' · 09:16:02Z · active'}</td>
+      </tr>`).join('')}
+    </tbody>`;
+  }).join('');
+  return `<div class="panel"><table><thead><tr><th>${t('service')}</th><th>${t('health')}</th><th class="num">${t('instances')}</th><th class="num">${t('healthIssues')}</th><th>${t('lastObs')}</th></tr></thead>${rows}</table></div>`;
+}
+
+function clusterPage(){
+  const current = tab === 'services' ? 'services' : tab === 'hosts' ? 'hosts' : tab === 'access' ? 'access' : 'overview';
   const list = allInstances();
   const bad = list.filter(i => i.health === 'bad').length;
   const warn = list.filter(i => i.health === 'warn' || i.health === 'unk').length;
-  const svcRows = visibleServices().map(s => {
-    const h = serviceHealth(s);
-    const issues = serviceIssues(s);
-    return `<tr>
-      <td><button class="linkish" type="button" data-sel="svc:${s.id}">${esc(s.label)}</button></td>
-      <td>${stateCell(h)}</td>
-      <td class="num">${instancesOf(s).length}</td>
-      <td class="num">${issues || '—'}</td>
-      <td class="num">${s.id === 'hdfs' ? 1 : '—'}</td>
-      <td class="mono dim">09:16:02Z</td>
-    </tr>`;
-  }).join('');
-  const cmdRows = COMMANDS.map(c => `<tr>
-    <td><button class="linkish" type="button" data-command="${c.id}">${esc(p(c.label))}</button></td>
-    <td>${pill(c.sev, t(c.state))}</td>
-    <td>${esc(c.service)}</td>
-    <td class="mono">${c.started}</td>
-    <td class="mono">${c.dur}</td>
-    <td class="mono">${c.user}</td>
-  </tr>`).join('');
-  const alertRows = QUEUE.filter(q => q.sev !== 'ok').map(q => `<tr>
-    <td>${dotMark(q.sev)}</td>
-    <td><button class="linkish" type="button" data-sel="q:${q.id}">${esc(p(q.title))}</button></td>
-    <td class="dim">${esc(p(q.meta))}</td>
-  </tr>`).join('');
+  const tabs = [
+    {key:'overview', label:t('overview')},
+    {key:'services', label:t('services')},
+    {key:'hosts', label:t('hosts')},
+    {key:'access', label:t('access')}
+  ];
+  let body = '';
+  if (current === 'overview') {
+    body = `<div class="overview">
+      <div>
+        <div class="sec-head"><h2>${t('services')}</h2><span class="dim mono" style="font-size:11px">${list.length} ${t('instancesUnit')}</span></div>
+        ${serviceGroups()}
+      </div>
+      <div>
+        ${tiles([
+          {k:t('healthIssues'), v: `${bad + warn}`},
+          {k:t('failedInstances'), v: `${bad}`},
+          {k:t('configIssues'), v: `1`},
+          {k:t('recentCommands'), v: `${COMMANDS.length}`}
+        ])}
+        ${section(t('recentAlerts'), `<table><tbody>${QUEUE.filter(q => q.sev !== 'ok').map(q => `<tr>
+          <td style="width:14px">${dotMark(q.sev)}</td>
+          <td><button class="linkish" type="button" data-sel="q:${q.id}">${esc(q.title[lang] || q.title.en)}</button><div class="note">${esc(q.meta[lang] || q.meta.en)}</div></td>
+        </tr>`).join('')}</tbody></table>`)}
+        ${section(t('charts'), `<div class="empty" style="border:0">${esc(t('noCharts'))}</div>`)}
+      </div>
+    </div>
+    ${section(t('hosts'), hostTable(true), `<button class="linkish more" type="button" data-tab="hosts">${t('allHosts')} ›</button>`)}`;
+  }
+  if (current === 'services') body = servicesTable();
+  if (current === 'hosts') body = hostTable(false);
+  if (current === 'access') body = accessTable();
   return `<div class="page">
-    ${pageHead(`${esc(CLUSTER)}`, `<button class="btn" type="button">${t('details')}</button>`)}
-    ${tiles([
-      {k:t('healthIssues'), v: `${bad + warn}`},
-      {k:t('configIssues'), v: `1`},
-      {k:t('recentCommands'), v: `${COMMANDS.length}`},
-      {k:t('recentAlerts'), v: `1`}
-    ])}
-    ${section(t('services'), `<table><thead><tr><th>${t('service')}</th><th>${t('status')}</th><th class="num">${t('instances')}</th><th class="num">${t('healthIssues')}</th><th>${t('configIssues')}</th><th>${t('lastObs')}</th></tr></thead><tbody>${svcRows}</tbody></table>`)}
-    ${section(t('recentCommands'), `<table><thead><tr><th>${t('command')}</th><th>${t('status')}</th><th>${t('service')}</th><th>${t('started')}</th><th>${t('duration')}</th><th>${t('user')}</th></tr></thead><tbody>${cmdRows}</tbody></table>`)}
-    ${section(t('recentAlerts'), `<table><thead><tr><th></th><th>${t('healthIssues')}</th><th>${t('details')}</th></tr></thead><tbody>${alertRows}</tbody></table>`)}
+    ${pageHead(esc(CLUSTER), esc((CLUSTERS[0].desc[lang] || CLUSTERS[0].desc.en)),
+      `<button class="btn primary" type="button" data-act="confirm">${t('deployService')}</button>
+       <button class="btn" type="button" data-act="confirm">${t('startAll')}</button>
+       <button class="btn" type="button" data-act="confirm">${t('stopAll')}</button>`)}
+    ${tabbar(tabs, current)}
+    ${body}
   </div>`;
 }
 
+function hostTable(limit){
+  const byHost = {};
+  for (const s of SERVICES) for (const i of instancesOf(s)) (byHost[i.host] = byHost[i.host] || []).push(i);
+  const hosts = Object.keys(byHost).sort();
+  const shown = limit ? hosts.slice(0, 4) : hosts;
+  const rows = shown.map(h => {
+    const l = byHost[h];
+    const hh = l.some(i => i.health === 'bad') ? 'bad' : l.some(i => i.health !== 'ok') ? 'warn' : 'ok';
+    return `<tr>
+      <td class="mono">${h}</td><td>${stateCell(hh)}</td><td class="num">${l.length}</td>
+      <td class="mono dim">${l.map(i => i.role.id).slice(0, 3).join(', ')}</td>
+      <td class="num">16</td><td class="num">64 GiB</td><td class="mono dim">/rack-01</td><td class="mono dim">09:16:02Z</td>
+    </tr>`;
+  }).join('');
+  return `<div class="panel"><table><thead><tr><th>${t('host')}</th><th>${t('health')}</th><th class="num">${t('roles')}</th><th>${t('role')}</th><th class="num">${t('cores')}</th><th class="num">${t('memory')}</th><th>${t('rack')}</th><th>${t('heartbeat')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function accessTable(){
+  const rows = [
+    ['l.zhou', 'operator', 'services/restart, config/read'],
+    ['s.chen', 'configurator', 'config/write, config/apply'],
+    ['a.wang', 'cluster administrator', 'all verbs in this cluster'],
+    ['auditor', 'auditor', 'audit/read']
+  ].map(r => `<tr><td class="mono">${r[0]}</td><td>${esc(r[1])}</td><td class="mono dim">${esc(r[2])}</td></tr>`).join('');
+  return `<div class="panel"><table><thead><tr><th>${t('identity')}</th><th>${t('scope')}</th><th>${t('verbs')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
 function servicePage(sid){
-  const svc = visibleServices().find(s => s.id === sid);
-  if (!svc) return `<div class="page">${pageHead(esc(t('forbidden')))}${forbiddenPanel()}</div>`;
-  const current = tab === 'instances' ? 'instances' : tab === 'configuration' ? 'configuration' : tab === 'commands' ? 'commands' : 'status';
+  const svc = svcById(sid);
+  if (!svc) return `<div class="page">${pageHead(t('forbidden'), '')}${forbiddenPanel()}</div>`;
+  const current = tab === 'instances' ? 'instances' : tab === 'configuration' ? 'configuration' : tab === 'commands' ? 'commands' : tab === 'charts' ? 'charts' : 'status';
   const tabs = [
-    {key:'status', label:t('status')},
-    {key:'instances', label:t('instances')},
-    {key:'configuration', label:t('configuration')},
-    {key:'commands', label:t('commands')},
-    {key:'charts', label:t('charts')}
+    {key:'status', label:t('status')}, {key:'instances', label:t('instances')},
+    {key:'configuration', label:t('configuration')}, {key:'commands', label:t('commands')}, {key:'charts', label:t('charts')}
   ];
   let body = '';
   if (current === 'status') {
     const roles = svc.roles.map(r => {
-      const list = r.ids.map(id => ({id, health:healthOf(id)}));
-      const bad = list.filter(x => x.health === 'bad' || x.health === 'unk').length;
+      const l = r.ids.map(id => ({id, health:healthOf(id)}));
+      const bad = l.filter(x => x.health !== 'ok').length;
       return `<tr>
         <td><button class="linkish" type="button" data-sel="inst:${r.ids[0]}">${esc(r.label)}</button></td>
         <td>${pill(bad ? 'warn' : 'ok', bad ? t('degraded') : t('healthy'))}</td>
-        <td class="num">${list.length}</td>
-        <td class="num">${bad || '—'}</td>
+        <td class="num">${l.length}</td><td class="num">${bad || '—'}</td>
         <td class="mono dim">${LAST_OBS[r.ids[0]] || 'agent@' + HOSTS[r.ids[0]] + ' · 09:16:02Z · active'}</td>
       </tr>`;
     }).join('');
@@ -441,25 +502,17 @@ function servicePage(sid){
       {k:t('configIssues'), v: `1`},
       {k:t('commands'), v: `${COMMANDS.filter(c => c.service === svc.label).length}`}
     ])}
-    <section><div class="sec-head"><h2>${t('status')}</h2></div><div class="panel"><table>
-      <thead><tr><th>${t('role')}</th><th>${t('health')}</th><th class="num">${t('instances')}</th><th class="num">${t('healthIssues')}</th><th>${t('lastObs')}</th></tr></thead>
-      <tbody>${roles}</tbody></table></div></section>
-    ${section(t('healthIssues'), `<table><thead><tr><th></th><th>${t('roleInstance')}</th><th>${t('details')}</th></tr></thead><tbody>
-      ${instancesOf(svc).filter(i => i.health !== 'ok').map(i => `<tr><td>${dotMark(i.health)}</td><td class="mono">${esc(i.id)}</td><td class="dim">${esc(LAST_OBS[i.id] || '—')}</td></tr>`).join('') || `<tr><td colspan="3">${esc(t('empty'))}</td></tr>`}
-    </tbody></table>`)}`;
+    ${section(t('status'), `<table><thead><tr><th>${t('role')}</th><th>${t('health')}</th><th class="num">${t('instances')}</th><th class="num">${t('healthIssues')}</th><th>${t('lastObs')}</th></tr></thead><tbody>${roles}</tbody></table>`)}
+    ${section(t('healthIssues'), `<table><tbody>${instancesOf(svc).filter(i => i.health !== 'ok').map(i => `<tr><td style="width:14px">${dotMark(i.health)}</td><td class="mono">${esc(i.id)}</td><td class="dim">${esc(LAST_OBS[i.id] || '—')}</td></tr>`).join('') || `<tr><td colspan="3">${esc(t('empty'))}</td></tr>`}</tbody></table>`)}`;
   }
   if (current === 'instances') {
     const rows = instancesOf(svc).map(i => `<tr>
       <td><button class="linkish mono" type="button" data-sel="inst:${i.id}">${esc(i.id)}</button></td>
-      <td>${esc(i.role.label)}</td>
-      <td class="mono">${esc(i.host)}</td>
-      <td>${stateCell(i.health)}</td>
-      <td class="dim">—</td>
+      <td>${esc(i.role.label)}</td><td class="mono">${esc(i.host)}</td>
+      <td>${stateCell(i.health)}</td><td class="dim">—</td>
       <td class="mono dim">${esc(LAST_OBS[i.id] || 'agent@' + i.host + ' · 09:16:02Z · active')}</td>
     </tr>`).join('');
-    body = `<div class="panel"><table>
-      <thead><tr><th>${t('roleInstance')}</th><th>${t('role')}</th><th>${t('host')}</th><th>${t('health')}</th><th>${t('maintenance')}</th><th>${t('lastObs')}</th></tr></thead>
-      <tbody>${rows}</tbody></table></div>`;
+    body = `<div class="panel"><table><thead><tr><th>${t('roleInstance')}</th><th>${t('role')}</th><th>${t('host')}</th><th>${t('health')}</th><th>${t('maintenance')}</th><th>${t('lastObs')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   if (current === 'configuration') {
     body = `${section(t('configuration'), `<table>
@@ -478,112 +531,78 @@ function servicePage(sid){
   }
   if (current === 'commands') {
     const rows = COMMANDS.filter(c => c.service === svc.label).map(c => `<tr>
-      <td><button class="linkish" type="button" data-command="${c.id}">${esc(p(c.label))}</button></td>
-      <td>${pill(c.sev, t(c.state))}</td>
-      <td class="mono">${c.started}</td><td class="mono">${c.dur}</td><td class="mono">${c.user}</td>
+      <td><button class="linkish" type="button" data-sel="q:${c.id}">${esc(c.label[lang] || c.label.en)}</button></td>
+      <td>${pill(c.sev, t(c.state))}</td><td class="mono">${c.started}</td><td class="mono">${c.dur}</td><td class="mono">${c.user}</td>
     </tr>`).join('');
     body = `<div class="panel"><table><thead><tr><th>${t('command')}</th><th>${t('status')}</th><th>${t('started')}</th><th>${t('duration')}</th><th>${t('user')}</th></tr></thead><tbody>${rows || `<tr><td colspan="5">${esc(t('empty'))}</td></tr>`}</tbody></table></div>`;
   }
-  if (current === 'charts') {
-    body = `<div class="empty">${esc(t('notImplemented'))}</div>`;
-  }
+  if (current === 'charts') body = `<div class="empty">${esc(t('noCharts'))}</div>`;
   return `<div class="page">
-    ${pageHead(`${esc(svc.label)} ${pill(serviceHealth(svc), stateWord(serviceHealth(svc)))}`,
+    ${pageHead(`${esc(svc.label)} ${pill(serviceHealth(svc), stateWord(serviceHealth(svc)))}`, '',
       `<button class="btn" type="button" data-act="confirm">${t('restart')}</button><button class="btn" type="button">${t('maintenanceAct')}</button>`)}
+    <div class="crumbs"><button class="linkish mono" type="button" data-route="cluster">${esc(CLUSTER)}</button> / ${esc(svc.label)}</div>
     ${tabbar(tabs, current)}
     ${body}
   </div>`;
 }
 
-function hostsPage(){
-  const byHost = {};
-  for (const s of visibleServices()) for (const i of instancesOf(s)) (byHost[i.host] = byHost[i.host] || []).push(i);
-  const rows = Object.keys(byHost).sort().map(h => {
-    const list = byHost[h];
-    const hh = list.some(i => i.health === 'bad') ? 'bad' : list.some(i => i.health !== 'ok') ? 'warn' : 'ok';
-    return `<tr>
-      <td class="mono"><button class="linkish mono" type="button" data-host="${h}">${h}</button></td>
-      <td>${stateCell(hh)}</td>
-      <td class="num">${list.length}</td>
-      <td class="mono dim">${list.map(i => i.role.id).slice(0, 3).join(', ')}</td>
-      <td class="num">16</td><td class="num">64 GiB</td><td class="mono dim">/rack-01</td>
-      <td class="mono dim">09:16:02Z</td>
-    </tr>`;
-  }).join('');
+function instancePage(id){
+  const inst = findInstance(id);
+  if (!inst) return `<div class="page">${pageHead(t('forbidden'), '')}${forbiddenPanel()}</div>`;
+  const h = inst.health;
   return `<div class="page">
-    ${pageHead(esc(t('allHosts')), `<button class="btn" type="button">${t('details')}</button>`)}
-    ${tiles([
-      {k:t('hosts'), v: `${Object.keys(byHost).length}`},
-      {k:t('healthIssues'), v: `${allInstances().filter(i => i.health !== 'ok').length}`},
-      {k:t('cores'), v: `96`},
-      {k:t('memory'), v: `384 <small>GiB</small>`}
-    ])}
-    ${section(t('allHosts'), `<table><thead><tr><th>${t('host')}</th><th>${t('health')}</th><th class="num">${t('roles')}</th><th>${t('role')}</th><th class="num">${t('cores')}</th><th class="num">${t('memory')}</th><th>${t('rack')}</th><th>${t('heartbeat')}</th></tr></thead><tbody>${rows}</tbody></table>`)}
+    ${pageHead(`${esc(id)} ${pill(h, stateWord(h))}`, '',
+      `<button class="btn primary" type="button" data-act="confirm">${t('restart')}</button><button class="btn" type="button">${t('maintenanceAct')}</button><button class="btn" type="button">${t('viewLogs')}</button>`)}
+    <div class="crumbs"><button class="linkish mono" type="button" data-route="cluster">${esc(CLUSTER)}</button> / <button class="linkish" type="button" data-sel="svc:${inst.svc.id}">${esc(inst.svc.label)}</button> / <span class="mono">${esc(id)}</span></div>
+    ${h === 'unk' ? `<div class="banner" role="status">${dotMark('unk')}${esc(t('unknownNote'))}</div>` : ''}
+    <div class="card"><dl class="kv">
+      <dt>${t('host')}</dt><dd>${esc(inst.host)}</dd>
+      <dt>${t('role')}</dt><dd>${esc(inst.role.label)}</dd>
+      <dt>${t('probe')}</dt><dd>${esc(PROBES[id] || 'systemctl is-active')}</dd>
+      <dt>${t('lastObs')}</dt><dd>${esc(LAST_OBS[id] || 'agent@' + inst.host + ' · 09:16:02Z · active')}</dd>
+    </dl></div>
+    ${section(t('observations'), `<table><thead><tr><th>${t('source')}</th><th>${t('probe')}</th><th>${t('result')}</th><th>${t('at')}</th></tr></thead>
+      <tbody><tr><td class="mono">agent@${esc(inst.host)}</td><td class="mono">${esc(PROBES[id] || 'systemctl is-active')}</td><td class="mono">active</td><td class="mono">09:16:02Z</td></tr></tbody></table>`)}
   </div>`;
-}
-
-function commandsPage(){
-  const rows = COMMANDS.map(c => `<tr>
-    <td><button class="linkish" type="button" data-command="${c.id}">${esc(p(c.label))}</button></td>
-    <td>${pill(c.sev, t(c.state))}</td>
-    <td>${esc(c.service)}</td>
-    <td class="mono">${c.started}</td><td class="mono">${c.dur}</td><td class="mono">${c.user}</td>
-    <td class="mono dim">${c.id}</td>
-  </tr>`).join('');
-  return `<div class="page">
-    ${pageHead(t('commands'))}
-    ${chips()}
-    ${section(t('recentCommands'), `<table><thead><tr><th>${t('command')}</th><th>${t('status')}</th><th>${t('service')}</th><th>${t('started')}</th><th>${t('duration')}</th><th>${t('user')}</th><th>ID</th></tr></thead><tbody>${rows}</tbody></table>`)}
-  </div>`;
-}
-
-function chips(){
-  return `<div class="chips">${QUEUE.filter(q => q.sev !== 'ok').map(q => `<button class="chip ${q.sev}" type="button" data-sel="q:${q.id}">${dotMark(q.sev)}${esc(p(q.title))}</button>`).join('')}</div>`;
 }
 
 function operationPage(){
-  const o = OP;
-  if (sel && sel !== 'q:op-4f2a') {
-    const c = COMMANDS.find(x => 'q:' + x.id === sel) || COMMANDS[1];
+  const c = sel && sel !== 'q:op-4f2a' ? COMMANDS.find(x => 'q:' + x.id === sel) : null;
+  if (c) {
     return `<div class="page">
-      <div class="crumbs dim mono" style="margin-bottom:6px">${esc(CLUSTER)} / ${esc(c.service)} / ${t('commands')} / ${c.id}</div>
-      ${pageHead(`<span class="mono">${c.id}</span> ${pill(c.sev, t(c.state))}`)}
+      ${pageHead(`<span class="mono">${c.id}</span> ${pill(c.sev, t(c.state))}`, '')}
+      <div class="crumbs"><button class="linkish" type="button" data-route="operations">${t('commands')}</button> / <span class="mono">${c.id}</span></div>
       <div class="card"><dl class="kv">
-        <dt>${t('service')}</dt><dd>${esc(c.service)}</dd>
-        <dt>${t('started')}</dt><dd>${c.started}</dd>
-        <dt>${t('duration')}</dt><dd>${c.dur}</dd>
-        <dt>${t('user')}</dt><dd>${c.user}</dd>
+        <dt>${t('service')}</dt><dd>${esc(c.service)}</dd><dt>${t('started')}</dt><dd>${c.started}</dd>
+        <dt>${t('duration')}</dt><dd>${c.dur}</dd><dt>${t('user')}</dt><dd>${c.user}</dd>
       </dl></div>
       ${section(t('observations'), `<table><thead><tr><th>${t('source')}</th><th>${t('probe')}</th><th>${t('result')}</th><th>${t('at')}</th></tr></thead>
         <tbody><tr><td class="mono">agent@odh-03</td><td class="mono">systemctl is-active</td><td class="mono">active</td><td class="mono">09:15:58Z</td></tr></tbody></table>`)}
     </div>`;
   }
+  const o = OP;
   return `<div class="page">
-    <div class="crumbs dim mono" style="margin-bottom:6px">${esc(CLUSTER)} / ${esc(o.service)} / ${t('commands')} / ${o.id}</div>
-    ${pageHead(`<span class="mono">${o.id}</span> ${pill('bad', t('unresolved'))}`)}
-    <div class="card">
-      <dl class="kv">
-        <dt>${t('requestedBy')}</dt><dd>${o.actor}</dd>
-        <dt>${t('approved')}</dt><dd>${o.approved}</dd>
-        <dt>${t('effectClass')}</dt><dd>${o.effect}</dd>
-        <dt>${t('roleInstance')}</dt><dd>${o.target}</dd>
-      </dl>
-    </div>
+    ${pageHead(`<span class="mono">${o.id}</span> ${pill('bad', t('unresolved'))}`, '')}
+    <div class="crumbs"><button class="linkish" type="button" data-route="operations">${t('commands')}</button> / <span class="mono">${o.id}</span></div>
+    <div class="card"><dl class="kv">
+      <dt>${t('requestedBy')}</dt><dd>${o.actor}</dd>
+      <dt>${t('approved')}</dt><dd>${o.approved}</dd>
+      <dt>${t('effectClass')}</dt><dd>${o.effect}</dd>
+      <dt>${t('roleInstance')}</dt><dd>${o.target}</dd>
+    </dl></div>
     <div class="layers">
       ${o.steps.map(step => `<div class="card">
         <div class="layer-head"><span class="kind">${t('step')}</span><h2>${esc(step.name)}</h2></div>
         ${step.intents.map(i => `<div class="layer" style="margin-top:7px">
-          <div class="layer-head"><span class="kind">${t('intent')}</span><strong class="mono">${esc(i.target)}</strong>${pill(i.state === 'completed' ? 'ok' : 'bad', p(i.state))}</div>
+          <div class="layer-head"><span class="kind">${t('intent')}</span><strong class="mono">${esc(i.target)}</strong>${pill(i.state === 'completed' ? 'ok' : 'bad', t(i.state))}</div>
           <dl class="kv">
-            <dt>${t('fence')}</dt><dd>${i.fence}</dd>
-            <dt>${t('holder')}</dt><dd>${esc(i.holder)}</dd>
-            <dt>${t('lease')}</dt><dd>${esc(i.lease)}</dd>
-            <dt>${t('probe')}</dt><dd>${esc(i.probe)}</dd>
+            <dt>${t('fence')}</dt><dd>${i.fence}</dd><dt>${t('holder')}</dt><dd>${esc(i.holder)}</dd>
+            <dt>${t('lease')}</dt><dd>${esc(i.lease)}</dd><dt>${t('probe')}</dt><dd>${esc(i.probe)}</dd>
           </dl>
           <table style="margin-top:7px"><thead><tr><th>${t('attempts')}</th><th>${t('fence')}</th><th>${t('state')}</th><th>${t('at')}</th></tr></thead>
-          <tbody>${i.attempts.map(a => `<tr><td class="mono" data-l="${t('attempts')}">${a.n}</td><td class="num" data-l="${t('fence')}">${a.fence}</td><td class="mono" data-l="${t('state')}">${a.state}</td><td class="mono" data-l="${t('at')}">${a.at}</td></tr>`).join('')}</tbody></table>
+          <tbody>${i.attempts.map(a => `<tr><td class="mono">${a.n}</td><td class="num">${a.fence}</td><td class="mono">${a.state}</td><td class="mono">${a.at}</td></tr>`).join('')}</tbody></table>
           <table style="margin-top:5px"><thead><tr><th>${t('observations')}</th><th>${t('probe')}</th><th>${t('result')}</th><th>${t('at')}</th></tr></thead>
-          <tbody>${i.obs.map(x => `<tr><td class="mono" data-l="${t('source')}">${esc(x.src)}</td><td class="mono" data-l="${t('probe')}">${esc(x.probe)}</td><td class="mono" data-l="${t('result')}">${esc(x.val)} · satisfies=${x.sat}</td><td class="mono" data-l="${t('at')}">${x.at}</td></tr>`).join('')}</tbody></table>
+          <tbody>${i.obs.map(x => `<tr><td class="mono">${esc(x.src)}</td><td class="mono">${esc(x.probe)}</td><td class="mono">${esc(x.val)} · satisfies=${x.sat}</td><td class="mono">${x.at}</td></tr>`).join('')}</tbody></table>
         </div>`).join('')}
       </div>`).join('')}
     </div>
@@ -593,40 +612,26 @@ actor=agent@odh-04 action=result.deliver object=op-4f2a/attempt-1 fence=3 result
   </div>`;
 }
 
-function instancePage(id){
-  const inst = findInstance(id);
-  if (!inst || (demo === 'forbidden' && inst.svc.id === 'trino')) {
-    return `<div class="page">${pageHead(t('forbidden'))}${forbiddenPanel()}</div>`;
-  }
-  const h = inst.health;
+function operationsPage(){
+  const rows = COMMANDS.map(c => `<tr>
+    <td><button class="linkish" type="button" data-sel="q:${c.id}">${esc(c.label[lang] || c.label.en)}</button></td>
+    <td>${pill(c.sev, t(c.state))}</td><td>${esc(c.service)}</td>
+    <td class="mono">${c.started}</td><td class="mono">${c.dur}</td><td class="mono">${c.user}</td><td class="mono dim">${c.id}</td>
+  </tr>`).join('');
   return `<div class="page">
-    <div class="crumbs dim mono" style="margin-bottom:6px">${esc(CLUSTER)} / ${esc(inst.svc.label)} / ${t('instances')} / ${esc(id)}</div>
-    ${pageHead(`${esc(id)} ${pill(h, stateWord(h))}`,
-      `<button class="btn primary" type="button" data-act="confirm">${t('restart')}</button><button class="btn" type="button">${t('maintenanceAct')}</button><button class="btn" type="button">${t('viewLogs')}</button>`)}
-    ${h === 'unk' ? `<div class="banner" role="status">${dotMark('unk')}${esc(t('unknownNote'))}</div>` : ''}
-    <div class="card">
-      <dl class="kv">
-        <dt>${t('host')}</dt><dd>${esc(inst.host)}</dd>
-        <dt>${t('role')}</dt><dd>${esc(inst.role.label)}</dd>
-        <dt>${t('probe')}</dt><dd>${esc(PROBES[id] || 'systemctl is-active')}</dd>
-        <dt>${t('lastObs')}</dt><dd>${esc(LAST_OBS[id] || 'agent@' + inst.host + ' · 09:16:02Z · active')}</dd>
-        <dt>${lang === 'zh' ? '账号' : 'Account'}</dt><dd>odh-hdfs</dd>
-        <dt>${lang === 'zh' ? '路径' : 'Paths'}</dt><dd>/var/lib/odh/roles/${esc(inst.role.id)}-${esc(id)}</dd>
-      </dl>
-    </div>
-    ${section(t('observations'), `<table><thead><tr><th>${t('source')}</th><th>${t('probe')}</th><th>${t('result')}</th><th>${t('at')}</th></tr></thead>
-      <tbody><tr><td class="mono" data-l="${t('source')}">agent@${esc(inst.host)}</td><td class="mono" data-l="${t('probe')}">${esc(PROBES[id] || 'systemctl is-active')}</td><td class="mono" data-l="${t('result')}">active</td><td class="mono" data-l="${t('at')}">09:16:02Z</td></tr></tbody></table>`)}
+    ${pageHead(t('operations'), '')}
+    ${section(t('recentCommands'), `<table><thead><tr><th>${t('command')}</th><th>${t('status')}</th><th>${t('service')}</th><th>${t('started')}</th><th>${t('duration')}</th><th>${t('user')}</th><th>ID</th></tr></thead><tbody>${rows}</tbody></table>`)}
   </div>`;
 }
 
 function diagnosticsPage(){
-  const current = tab === 'logs' ? 'logs' : tab === 'events' ? 'events' : 'events';
+  const current = tab === 'logs' ? 'logs' : 'events';
   const body = current === 'logs'
     ? `<div class="panel" style="padding:10px"><div style="display:flex;gap:8px;flex-wrap:wrap">
-        <select class="cluster"><option>${t('service')}: HDFS</option></select>
-        <select class="cluster"><option>dn3</option></select>
-        <select class="cluster"><option>WARN</option></select>
-        <input class="cluster" style="flex:1;min-width:220px" placeholder="${lang === 'zh' ? '文本或正则' : 'text or regex'}">
+        <select class="btn"><option>${t('service')}: HDFS</option></select>
+        <select class="btn"><option>dn3</option></select>
+        <select class="btn"><option>WARN</option></select>
+        <input style="flex:1;min-width:220px;border:1px solid var(--line);background:var(--panel2);padding:4px 8px;font:inherit" placeholder="${lang === 'zh' ? '文本或正则' : 'text or regex'}">
         <button class="btn" type="button">${t('search')}</button>
       </div></div>
       <div class="panel" style="margin-top:10px"><table><thead><tr><th>${t('at')}</th><th>${t('host')}</th><th>${t('role')}</th><th>${t('state')}</th><th>${t('result')}</th></tr></thead>
@@ -634,23 +639,21 @@ function diagnosticsPage(){
         <tr><td class="mono">09:14:02Z</td><td class="mono">odh-04</td><td class="mono">dn3</td><td class="mono">WARN</td><td class="mono">journal tail not advancing</td></tr>
         <tr><td class="mono">09:13:58Z</td><td class="mono">odh-04</td><td class="mono">dn3</td><td class="mono">INFO</td><td class="mono">received SIGTERM from unit stop</td></tr>
       </tbody></table></div>`
-    : `<div class="panel"><table><thead><tr><th>${t('at')}</th><th>${t('service')}</th><th>${t('state')}</th><th>${t('details')}</th></tr></thead>
-      <tbody>
-        <tr><td class="mono">09:16:20Z</td><td>Trino</td><td>${pill('bad', t('failed'))}</td><td class="dim">probe: connection refused</td></tr>
-        <tr><td class="mono">09:15:11Z</td><td>YARN</td><td>${pill('warn', t('degraded'))}</td><td class="dim">rm2 standby, 14 minutes</td></tr>
+    : `<div class="panel"><table><tbody>
+        <tr><td style="width:14px">${dotMark('bad')}</td><td class="mono">09:16:20Z</td><td>Trino</td><td>${pill('bad', t('failed'))}</td><td class="dim">probe: connection refused</td></tr>
+        <tr><td>${dotMark('warn')}</td><td class="mono">09:15:11Z</td><td>YARN</td><td>${pill('warn', t('degraded'))}</td><td class="dim">rm2 standby, 14 minutes</td></tr>
       </tbody></table></div>`;
   return `<div class="page">
-    ${pageHead(t('diagnostics'))}
-    ${tabbar([{key:'events', label:t('events')}, {key:'logs', label:t('logs')}], current)}
+    ${pageHead(t('diagnostics'), '')}
+    ${tabbar([{key:'events', label:t('eventsTab')}, {key:'logs', label:t('logsTab')}], current)}
     ${body}
   </div>`;
 }
 
-function auditsPage(){
-  return `<div class="page">
-    ${pageHead(t('audits'))}
-    <div class="panel" style="padding:10px"><div style="display:flex;gap:8px">
-      <input class="cluster" style="flex:1" placeholder="actor, action, object">
+function governancePage(){
+  const current = tab === 'declarations' ? 'declarations' : 'audits';
+  const audits = `<div class="panel" style="padding:10px"><div style="display:flex;gap:8px">
+      <input style="flex:1;border:1px solid var(--line);background:var(--panel2);padding:4px 8px;font:inherit" placeholder="actor, action, object">
       <button class="btn" type="button">${t('search')}</button>
     </div></div>
     ${section(t('audit'), `<table><thead><tr><th>${t('at')}</th><th>${t('user')}</th><th>${t('command')}</th><th>${t('result')}</th></tr></thead>
@@ -658,79 +661,67 @@ function auditsPage(){
         <tr><td class="mono">2026-12-04T09:12:07Z</td><td class="mono">l.zhou</td><td class="mono">operation.approve op-4f2a</td><td class="mono">approved</td></tr>
         <tr><td class="mono">2026-12-04T09:12:44Z</td><td class="mono">controller-1</td><td class="mono">intent.claim op-4f2a/dn3 fence=4</td><td class="mono">claimed</td></tr>
         <tr><td class="mono">2026-12-04T09:15:02Z</td><td class="mono">agent@odh-04</td><td class="mono">result.deliver op-4f2a/attempt-1 fence=3</td><td class="mono">superseded</td></tr>
-      </tbody></table>`, `<span class="more dim">${esc(t('evidenceEn'))}</span>`)}
-  </div>`;
-}
-
-function usersPage(){
-  const rows = [
-    ['l.zhou', 'operator', 'HDFS, YARN', '2026-12-04 08:02:11Z'],
-    ['s.chen', 'configurator', 'HDFS', '2026-12-04 07:41:52Z'],
-    ['a.wang', 'cluster administrator', 'all services', '2026-12-03 18:20:04Z'],
-    ['auditor', 'auditor', 'read-only, audit', '2026-12-02 09:11:30Z']
-  ].map(r => `<tr><td class="mono">${r[0]}</td><td>${esc(r[1])}</td><td class="dim">${esc(r[2])}</td><td class="mono dim">${r[3]}</td></tr>`).join('');
+      </tbody></table>`, `<span class="more dim">${esc(t('evidenceEn'))}</span>`)}`;
+  const decl = declarationsBody();
   return `<div class="page">
-    ${pageHead(t('users'))}
-    ${section(t('users'), `<table><thead><tr><th>${t('name')}</th><th>${t('grants')}</th><th>${t('scope')}</th><th>${t('lastSeen')}</th></tr></thead><tbody>${rows}</tbody></table>`)}
+    ${pageHead(t('governance'), '')}
+    ${tabbar([{key:'audits', label:t('auditTab')}, {key:'declarations', label:t('declTab')}], current)}
+    ${current === 'audits' ? audits : decl}
   </div>`;
 }
 
-function adminPage(){
-  return `<div class="page">
-    ${pageHead(t('admin'))}
-    ${tabbar([{key:'settings', label:t('settings')}, {key:'users', label:t('users')}], 'settings')}
-    <div class="panel"><table><thead><tr><th>${t('setting')}</th><th>${t('effective')}</th></tr></thead>
-      <tbody>
-        <tr><td class="mono">management.database.engine</td><td class="mono">postgresql 16</td></tr>
-        <tr><td class="mono">management.database.ha</td><td class="mono">patroni · 3 etcd · 2 haproxy</td></tr>
-        <tr><td class="mono">agent.compatibility.window</td><td class="mono">4h (F-03)</td></tr>
-        <tr><td class="mono">ui.language.default</td><td class="mono">en</td></tr>
-      </tbody></table></div>
-  </div>`;
-}
-
-function declarationsPage(){
+function declarationsBody(){
   const row = (a, b) => `<tr><td>${esc(a)}</td><td>${b}</td></tr>`;
-  return `<div class="page">
-    ${pageHead(t('declarations'))}
-    ${section(t('unenabled'), `<table><thead><tr><th>${t('boundary')}</th><th>${t('state')}</th></tr></thead><tbody>
+  return `${section(t('unenabled'), `<table><tbody>
       ${row('Ranger row filtering on Trino', pill('warn', 'unverified pairing'))}
       ${row('Data-plane TDE', pill('unk', 'R3'))}
       ${row('Active Directory trust', pill('unk', 'foreclosed · ADR-0001'))}
     </tbody></table>`)}
-    ${section(t('actors'), `<table><thead><tr><th>${t('user')}</th><th>${t('scope')}</th></tr></thead><tbody>
-      ${row('root@odh-01', 'host root')}
-      ${row('postgres', 'management database')}
-      ${row('hdfs superuser', 'storage authority')}
+    ${section(t('actors'), `<table><tbody>
+      ${row('root@odh-01', 'host root')}${row('postgres', 'management database')}${row('hdfs superuser', 'storage authority')}
     </tbody></table>`)}
-    ${section(t('pairings'), `<table><thead><tr><th>${t('pairing')}</th><th>${t('state')}</th></tr></thead><tbody>
+    ${section(t('pairings'), `<table><tbody>
       ${row('Iceberg 1.12 × Spark 4.1.4', pill('warn', 'declared'))}
       ${row('Ranger 2.9.0 Trino plugin × Trino 484', pill('warn', 'declared'))}
     </tbody></table>`)}
-    ${section(t('restricted'), `<table><thead><tr><th>${t('scope')}</th><th>${t('state')}</th></tr></thead><tbody>
-      ${row('Hive SQL administration', pill('unk', 'R4'))}
-      ${row('Trino row filtering', pill('warn', 'path only'))}
-    </tbody></table>`)}
+    ${section(t('restricted'), `<table><tbody>
+      ${row('Hive SQL administration', pill('unk', 'R4'))}${row('Trino row filtering', pill('warn', 'path only'))}
+    </tbody></table>`)}`;
+}
+
+function adminPage(){
+  const current = tab === 'users' ? 'users' : 'settings';
+  const users = `<div class="panel"><table><thead><tr><th>${t('name')}</th><th>${t('grants')}</th><th>${t('scope')}</th><th>${t('lastSeen')}</th></tr></thead><tbody>
+    <tr><td class="mono">l.zhou</td><td>operator</td><td class="dim">HDFS, YARN</td><td class="mono dim">2026-12-04 08:02:11Z</td></tr>
+    <tr><td class="mono">s.chen</td><td>configurator</td><td class="dim">HDFS</td><td class="mono dim">2026-12-04 07:41:52Z</td></tr>
+    <tr><td class="mono">a.wang</td><td>cluster administrator</td><td class="dim">all services</td><td class="mono dim">2026-12-03 18:20:04Z</td></tr>
+    <tr><td class="mono">auditor</td><td>auditor</td><td class="dim">read-only, audit</td><td class="mono dim">2026-12-02 09:11:30Z</td></tr>
+  </tbody></table></div>`;
+  const settings = `<div class="panel"><table><thead><tr><th>${t('setting')}</th><th>${t('effective')}</th></tr></thead><tbody>
+    <tr><td class="mono">management.database.engine</td><td class="mono">postgresql 16</td></tr>
+    <tr><td class="mono">management.database.ha</td><td class="mono">patroni · 3 etcd · 2 haproxy</td></tr>
+    <tr><td class="mono">agent.compatibility.window</td><td class="mono">4h (F-03)</td></tr>
+    <tr><td class="mono">ui.language.default</td><td class="mono">en</td></tr>
+  </tbody></table></div>`;
+  return `<div class="page">
+    ${pageHead(t('admin'), '')}
+    ${tabbar([{key:'settings', label:t('settingsTab')}, {key:'users', label:t('usersTab')}], current)}
+    ${current === 'users' ? users : settings}
   </div>`;
 }
 
+function emptyPanel(){ return `<div class="empty"><div>${esc(t('empty'))}</div><div class="note">${esc(t('emptyBody'))}</div></div>`; }
+function forbiddenPanel(){ return `<div class="empty"><div>${esc(t('forbidden'))}</div><div class="note">${esc(t('forbiddenBody'))}</div></div>`; }
+
 function body(){
-  if (sel && sel.startsWith('q:')) {
-    if (sel === 'q:op-4f2a') return operationPage();
-    if (sel === 'q:drift') { tab = 'configuration'; return servicePage('hdfs'); }
-    if (sel === 'q:decl') return declarationsPage();
-    return operationPage();
-  }
+  if (sel && sel.startsWith('q:')) return operationPage();
   if (sel && sel.startsWith('svc:')) return servicePage(sel.slice(4));
   if (sel && sel.startsWith('inst:')) return instancePage(sel.slice(5));
-  if (route === 'hosts') return hostsPage();
-  if (route === 'commands') return commandsPage();
+  if (route === 'operations') return operationsPage();
   if (route === 'diagnostics') return diagnosticsPage();
-  if (route === 'audits') return auditsPage();
-  if (route === 'users') return usersPage();
+  if (route === 'governance') return governancePage();
   if (route === 'admin') return adminPage();
-  if (route === 'declarations') return declarationsPage();
-  return home();
+  return clusterPage();
 }
 
 function banner(){
@@ -741,7 +732,7 @@ function banner(){
 
 function render(){
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-  document.getElementById('app').innerHTML = `<div class="app">${stripBar()}${rail()}<main id="main">${banner()}${body()}</main></div>`;
+  document.getElementById('app').innerHTML = `<div class="app">${topbar()}<div class="body">${rail()}<main id="main">${banner()}${body()}</main></div></div>`;
   document.getElementById('langbtn').textContent = lang === 'zh' ? 'EN' : '中文';
   document.getElementById('themebtn').textContent = theme === 'system' ? '◐' : theme === 'dark' ? '●' : '○';
   document.getElementById('demobtn').textContent = `state: ${demo}`;
@@ -751,40 +742,36 @@ function render(){
 function syncUrl(){
   const q = new URLSearchParams();
   q.set('variant', 'CM');
-  if (route !== 'home') q.set('route', route);
+  if (route !== 'cluster') q.set('route', route);
   if (tab) q.set('tab', tab);
   if (sel) q.set('sel', sel);
   if (lang !== 'en') q.set('lang', lang);
   if (demo !== 'default') q.set('demo', demo);
   if (theme !== 'system') q.set('theme', theme);
-  if (!svcOpen) q.set('svc', 'closed');
   history.replaceState(null, '', '?' + q.toString());
 }
 
-function applyTheme(){
-  document.documentElement.style.colorScheme = theme === 'system' ? '' : theme;
-}
+function applyTheme(){ document.documentElement.style.colorScheme = theme === 'system' ? '' : theme; }
 
 document.addEventListener('click', e => {
+  const exp = e.target.closest('[data-expand]');
+  if (exp) { e.stopPropagation(); const id = exp.getAttribute('data-expand'); expanded.has(id) ? expanded.delete(id) : expanded.add(id); render(); return; }
   const selEl = e.target.closest('[data-sel]');
   if (selEl) { sel = selEl.getAttribute('data-sel'); tab = null; render(); return; }
+  const clo = e.target.closest('[data-cluster]');
+  if (clo) { sel = null; route = 'cluster'; tab = null; render(); return; }
   const routeEl = e.target.closest('[data-route]');
   if (routeEl) { route = routeEl.getAttribute('data-route'); sel = null; tab = null; render(); return; }
   const tabEl = e.target.closest('[data-tab]');
   if (tabEl) { tab = tabEl.getAttribute('data-tab'); sel = null; render(); return; }
-  const cmdEl = e.target.closest('[data-command]');
-  if (cmdEl) { sel = 'q:' + cmdEl.getAttribute('data-command'); render(); return; }
-  const toggleEl = e.target.closest('[data-toggle]');
-  if (toggleEl) { e.preventDefault(); svcOpen = !svcOpen; render(); return; }
   const act = e.target.closest('[data-act]');
   if (!act) return;
   const a = act.getAttribute('data-act');
   if (a === 'lang') { lang = lang === 'zh' ? 'en' : 'zh'; render(); }
   if (a === 'theme') { theme = theme === 'system' ? 'dark' : theme === 'dark' ? 'light' : 'system'; applyTheme(); render(); }
   if (a === 'demo') {
-    const order = ['default', 'unknown', 'forbidden', 'disconnected'];
+    const order = ['default', 'unknown', 'disconnected'];
     demo = order[(order.indexOf(demo) + 1) % order.length];
-    if (demo === 'forbidden' && sel && sel.includes('trino')) sel = null;
     render();
   }
   if (a === 'confirm') document.getElementById('confirm').showModal();
