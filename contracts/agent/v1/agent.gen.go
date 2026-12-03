@@ -1116,6 +1116,7 @@ type ResultRequest struct {
 	Probe             string                 `protobuf:"bytes,6,opt,name=probe,proto3" json:"probe,omitempty"`
 	ObservedState     string                 `protobuf:"bytes,7,opt,name=observed_state,json=observedState,proto3" json:"observed_state,omitempty"`
 	MissingPrivileges []string               `protobuf:"bytes,8,rep,name=missing_privileges,json=missingPrivileges,proto3" json:"missing_privileges,omitempty"`
+	EvictedThroughSeq uint64                 `protobuf:"varint,9,opt,name=evicted_through_seq,json=evictedThroughSeq,proto3" json:"evicted_through_seq,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -1204,6 +1205,13 @@ func (x *ResultRequest) GetMissingPrivileges() []string {
 		return x.MissingPrivileges
 	}
 	return nil
+}
+
+func (x *ResultRequest) GetEvictedThroughSeq() uint64 {
+	if x != nil {
+		return x.EvictedThroughSeq
+	}
+	return 0
 }
 
 type ResultResponse struct {
@@ -1346,7 +1354,7 @@ const file_agent_proto_rawDesc = "" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12D\n" +
 	"\x10lease_expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12)\n" +
-	"\x10cancel_requested\x18\x04 \x01(\bR\x0fcancelRequested\"\x88\x02\n" +
+	"\x10cancel_requested\x18\x04 \x01(\bR\x0fcancelRequested\"\xb8\x02\n" +
 	"\rResultRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x1d\n" +
 	"\n" +
@@ -1356,7 +1364,8 @@ const file_agent_proto_rawDesc = "" +
 	"\frefusal_kind\x18\x05 \x01(\tR\vrefusalKind\x12\x14\n" +
 	"\x05probe\x18\x06 \x01(\tR\x05probe\x12%\n" +
 	"\x0eobserved_state\x18\a \x01(\tR\robservedState\x12-\n" +
-	"\x12missing_privileges\x18\b \x03(\tR\x11missingPrivileges\"D\n" +
+	"\x12missing_privileges\x18\b \x03(\tR\x11missingPrivileges\x12.\n" +
+	"\x13evicted_through_seq\x18\t \x01(\x04R\x11evictedThroughSeq\"D\n" +
 	"\x0eResultResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason*\xf2\x01\n" +
