@@ -270,7 +270,7 @@ func (s *Service) Evaluate(ctx context.Context, use Use) (Verdict, error) {
 		verdict.Reason = ReasonPairUnsupported
 		return verdict, nil
 	}
-	if transition.State == StateClosed {
+	if transition.State != StateOpen {
 		verdict.Reason = ReasonCompatibilityExpired
 		return verdict, nil
 	}
