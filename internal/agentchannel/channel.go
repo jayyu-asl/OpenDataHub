@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
+	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
@@ -39,6 +40,7 @@ var (
 	ErrInvalidCSR = errors.New("agentchannel: the certificate request is not usable")
 	ErrNoDatabase = errors.New("agentchannel: the management database is not open")
 	ErrNoEpoch    = errors.New("agentchannel: the controller epoch authority is not available")
+	ErrNoAttempts = errors.New("agentchannel: the attempt manager is not available")
 )
 
 type EpochAuthority interface {
@@ -50,6 +52,7 @@ type Options struct {
 	DB       *store.DB
 	Identity keystore.Identity
 	Epoch    EpochAuthority
+	Attempts *attempt.Manager
 	Version  string
 	Now      func() time.Time
 }
@@ -61,6 +64,7 @@ type Server struct {
 	engine   store.Engine
 	identity keystore.Identity
 	epoch    EpochAuthority
+	attempts *attempt.Manager
 	version  string
 	now      func() time.Time
 }
@@ -72,6 +76,9 @@ func New(opts Options) (*Server, error) {
 	if opts.Epoch == nil {
 		return nil, ErrNoEpoch
 	}
+	if opts.Attempts == nil {
+		return nil, ErrNoAttempts
+	}
 	now := opts.Now
 	if now == nil {
 		now = func() time.Time { return time.Now().UTC() }
@@ -81,6 +88,7 @@ func New(opts Options) (*Server, error) {
 		engine:   opts.DB.Engine(),
 		identity: opts.Identity,
 		epoch:    opts.Epoch,
+		attempts: opts.Attempts,
 		version:  opts.Version,
 		now:      now,
 	}, nil

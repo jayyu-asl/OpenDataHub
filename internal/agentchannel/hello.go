@@ -13,6 +13,7 @@ import (
 type agentRecord struct {
 	hostID   string
 	cluster  string
+	hostname string
 	agentID  string
 	hostedBy sql.NullString
 	state    string
@@ -21,18 +22,22 @@ type agentRecord struct {
 }
 
 type handshake struct {
-	action    string
-	agentID   string
-	version   string
-	epochSeen int64
+	action        string
+	agentID       string
+	version       string
+	epochSeen     int64
+	expectVersion bool
+	checkEpoch    bool
 }
 
 func (s *Server) Hello(ctx context.Context, request *agentv1.HelloRequest) (*agentv1.HelloResponse, error) {
 	handshake := handshake{
-		action:    actionHello,
-		agentID:   request.GetAgentId(),
-		version:   request.GetAgentVersion(),
-		epochSeen: request.GetEpochSeen(),
+		action:        actionHello,
+		agentID:       request.GetAgentId(),
+		version:       request.GetAgentVersion(),
+		epochSeen:     request.GetEpochSeen(),
+		expectVersion: true,
+		checkEpoch:    true,
 	}
 	record, reason, err := s.validateAgent(ctx, handshake)
 	if err != nil {
@@ -54,10 +59,12 @@ func (s *Server) Hello(ctx context.Context, request *agentv1.HelloRequest) (*age
 
 func (s *Server) Heartbeat(ctx context.Context, request *agentv1.HeartbeatRequest) (*agentv1.HeartbeatResponse, error) {
 	handshake := handshake{
-		action:    actionHeartbeat,
-		agentID:   request.GetAgentId(),
-		version:   request.GetAgentVersion(),
-		epochSeen: request.GetEpochSeen(),
+		action:        actionHeartbeat,
+		agentID:       request.GetAgentId(),
+		version:       request.GetAgentVersion(),
+		epochSeen:     request.GetEpochSeen(),
+		expectVersion: true,
+		checkEpoch:    true,
 	}
 	record, reason, err := s.validateAgent(ctx, handshake)
 	if err != nil {
@@ -90,13 +97,15 @@ func (s *Server) validateAgent(ctx context.Context, handshake handshake) (agentR
 		s.recordRefusal(ctx, handshake, record, ReasonAgentMismatch)
 		return record, ReasonAgentMismatch, nil
 	}
-	if s.version != "" && handshake.version != s.version {
+	if handshake.expectVersion && s.version != "" && handshake.version != s.version {
 		s.recordRefusal(ctx, handshake, record, ReasonVersionMismatch)
 		return record, ReasonVersionMismatch, nil
 	}
-	if reason := s.epochRefusal(handshake.epochSeen, record.lastSeen.Valid); reason != "" {
-		s.recordRefusal(ctx, handshake, record, reason)
-		return record, reason, nil
+	if handshake.checkEpoch {
+		if reason := s.epochRefusal(handshake.epochSeen, record.lastSeen.Valid); reason != "" {
+			s.recordRefusal(ctx, handshake, record, reason)
+			return record, reason, nil
+		}
 	}
 	return record, "", nil
 }
@@ -119,13 +128,14 @@ func (s *Server) epochRefusal(seen int64, seenBefore bool) string {
 }
 
 func readAgent(ctx context.Context, db *store.DB, engine store.Engine, serial string) (agentRecord, bool, error) {
-	query := store.Bind(engine, `SELECT c.host_id, h.cluster_name, c.agent_id, h.agent_id, h.state, c.revoked_at, h.last_seen_at
+	query := store.Bind(engine, `SELECT c.host_id, h.cluster_name, h.dns_name, c.agent_id, h.agent_id, h.state, c.revoked_at, h.last_seen_at
 FROM agent_certificate c JOIN host h ON h.host_id = c.host_id
 WHERE c.serial = ?`)
 	var record agentRecord
 	err := db.SQL().QueryRowContext(ctx, query, serial).Scan(
 		&record.hostID,
 		&record.cluster,
+		&record.hostname,
 		&record.agentID,
 		&record.hostedBy,
 		&record.state,
