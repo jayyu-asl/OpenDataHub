@@ -1,39 +1,54 @@
 # Manager UI — throwaway prototype
 
-**Question:** given the decisions fixed in [spec ⑧](https://github.com/jayyu-asl/OpenDataHub/issues/84), what should the operator surface actually look like?
+**Question:** should the operator surface be laid out like Cloudera Manager, in the neutral visual language already chosen, rather than as a tree-first console?
 
-Three structurally different variants of the same screen, switchable with `?variant=A|B|C` or the floating bar at the bottom. Nothing here is production code; it exists to be judged, then thrown away.
+**Answer so far:** yes. This is the CM layout: a left rail listing services with health, a top strip with cluster and running commands, a page header with actions, and a tab strip per object — Status, Instances, Configuration, Commands, Charts. Dense tables throughout, with Cloudera Manager's standard sections — Health Issues, Recent Commands, Recent Alerts, All Hosts.
 
-| Variant | Structure |
-| --- | --- |
-| **A · Console** | Persistent object tree, attention queue as the body, detail replaces the body |
-| **B · Queue and pane** | No persistent tree; the queue is the page, a right-hand pane opens on selection, objects live behind a command bar |
-| **C · Workbench** | Persistent tree, tab strip, compact attention chips above a dense instance table |
+The first three variants (tree console / queue-and-pane / workbench) are gone from `HEAD`; they remain in the branch history (`git log --oneline prototype/manager-ui`).
 
 ## Open it
 
 ```sh
-open docs/prototypes/manager-ui/index.html
+cd docs/prototypes/manager-ui && python3 -m http.server
 ```
 
-No build, no server, no dependencies. The URL carries the state, so a variant is shareable.
+No build, no dependencies. Every state is in the URL.
 
-## What the floating bar does
+## Pages
 
-- `◀` / `▶` or the arrow keys cycle variants (not while a field has focus).
-- `中文` / `EN` switches language. Chrome follows the catalogue; audit and evidence lines stay English on purpose.
-- `◐` cycles system → dark → light. The product decision is system-only; the toggle exists so both can be judged here.
-- `state:` cycles the four renderings the interface must keep distinct: default, `unknown`, `forbidden`, `disconnected`.
+| Route | What it shows |
+| --- | --- |
+| `?` (home) | Cluster header, four counters, Services, Recent Commands, Recent Alerts |
+| `?sel=svc:hdfs` | Service header with actions and tabs |
+| `?sel=svc:hdfs&tab=instances` | Role instance table |
+| `?sel=svc:hdfs&tab=configuration` | Settings, baseline/override/effective, diff, drift |
+| `?sel=q:op-4f2a` | Command detail: step → Target Intent → Attempt → Observation, with fencing value, holder, lease, probe |
+| `?route=hosts` | All hosts |
+| `?route=commands` | All recent commands |
+| `?route=diagnostics` | Events and log search |
+| `?route=audits` | Management audit, English by decision |
+| `?route=declarations` | The four permanent declaration tables |
 
-## Deliberate limitations
+Floating bar: `中文` / `EN`, `◐` system → dark → light, `state:` default → `unknown` → `forbidden` → `disconnected`.
 
-- Static data in memory; no backend, no persistence.
-- One route, desktop only; the admitted target is an operator workstation.
-- Variants share atoms (dot, pill, table) but not a layout, which is the point.
-- No tests, no error handling, no accessibility audit — those belong to the spec, not to the prototype.
+## What is deliberately CM
 
-## Known gaps
+- Left rail lists services with health dots and an issue count; there is no object tree.
+- Node identity is reached by drill-down: rail → service → tab → instance.
+- Page header carries the object's health and its actions; the tab strip is per object type.
+- Tables carry the content; there is no card grid except the four counters.
 
-- Variant B's object drawer is not built; the tree is out of sight, which is exactly what needs judging.
-- Charts and log search are absent; their data owners are specs ⑦ and ④.
-- The configuration page shows one diff and one drift row, not the full editing flow.
+## What is deliberately not CM
+
+- Health is a dot **and a word**, never colour alone.
+- `unknown` is a first-class state with its own banner, and a stale probe never renders as healthy.
+- Command detail exposes the Target Intent, Fencing Value, Attempt Lease and Observation. Cloudera Manager's command page does not, and that difference is the product.
+- No charts, no dashboard builder: the placeholder says whose data it is.
+- Audit and evidence stay English under a Chinese interface.
+
+## Limitations
+
+- Static data in memory; no backend.
+- Desktop only; the admitted target is an operator workstation.
+- Charts, log search results and the Add Hosts wizard are placeholders.
+- No tests, no error handling beyond what makes it runnable.
