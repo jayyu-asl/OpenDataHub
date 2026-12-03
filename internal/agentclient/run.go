@@ -247,8 +247,9 @@ func claim(ctx context.Context, client agentv1.AgentChannelClient, state *State)
 	claimCtx, cancel := context.WithTimeout(ctx, rpcTimeout)
 	defer cancel()
 	response, err := client.Claim(claimCtx, &agentv1.ClaimRequest{
-		AgentId:   state.AgentID,
-		EpochSeen: state.ControllerEpoch,
+		AgentId:      state.AgentID,
+		AgentVersion: version.Current().Version,
+		EpochSeen:    state.ControllerEpoch,
 	})
 	if err != nil {
 		return nil, err

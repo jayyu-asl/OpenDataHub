@@ -273,6 +273,17 @@ CREATE INDEX IF NOT EXISTS target_intent_last_attempt ON target_intent (last_att
     CONSTRAINT agent_watermark_sequence_present CHECK (evicted_through_seq >= 0)
 );
 `},
+		{Version: "1000", Name: "upgrade_transition", SQL: `CREATE TABLE IF NOT EXISTS upgrade_transition (
+    transition_id   varchar(64) NOT NULL PRIMARY KEY,
+    started_at      timestamptz NOT NULL DEFAULT now(),
+    agent_version   varchar(64) NOT NULL,
+    manager_version varchar(64) NOT NULL,
+    state           varchar(32) NOT NULL CHECK (state IN ('open', 'expired', 'closed')),
+    closed_at       timestamptz
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS upgrade_transition_single_open ON upgrade_transition (state) WHERE state = 'open';
+`},
 	},
 	EngineMySQL: {
 		{Version: "0001", Name: "core_records", SQL: `CREATE TABLE IF NOT EXISTS operation (
@@ -577,6 +588,18 @@ DEALLOCATE PREPARE odh_target_intent_retry_count_stmt;
     evicted_through_seq bigint      NOT NULL DEFAULT 0,
     updated_at          datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     CONSTRAINT agent_watermark_sequence_present CHECK (evicted_through_seq >= 0)
+) ENGINE = InnoDB;
+`},
+		{Version: "1000", Name: "upgrade_transition", SQL: `CREATE TABLE IF NOT EXISTS upgrade_transition (
+    transition_id   varchar(64) NOT NULL PRIMARY KEY,
+    started_at      datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    agent_version   varchar(64) NOT NULL,
+    manager_version varchar(64) NOT NULL,
+    state           varchar(32) NOT NULL,
+    closed_at       datetime(6),
+    open_marker     tinyint GENERATED ALWAYS AS (CASE WHEN state = 'open' THEN 1 ELSE NULL END) STORED,
+    CONSTRAINT upgrade_transition_state CHECK (state IN ('open', 'expired', 'closed')),
+    CONSTRAINT upgrade_transition_single_open UNIQUE (open_marker)
 ) ENGINE = InnoDB;
 `},
 	},
