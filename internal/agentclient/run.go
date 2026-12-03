@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -17,7 +16,7 @@ import (
 
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentconfig"
-	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentstore"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/pki"
 	"github.com/jayyu-asl/OpenDataHub/internal/version"
@@ -45,6 +44,7 @@ var permanentResultReasons = []string{
 	"epoch_stale",
 	"epoch_unknown",
 	"epoch_not_held",
+	"evidence_evicted",
 }
 
 type Refusal struct {
@@ -56,12 +56,18 @@ func (r Refusal) Error() string {
 }
 
 func Run(ctx context.Context, cfg agentconfig.Config, out io.Writer) error {
+	store, err := agentstore.Open(agentstore.Options{StateDir: cfg.StateDir, BufferEntries: cfg.BufferSize()})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = store.Close() }()
+
 	backoff := initialBackoff
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
-		connected, err := attempt(ctx, cfg, out)
+		connected, err := attempt(ctx, cfg, out, store)
 		if connected {
 			backoff = initialBackoff
 		}
@@ -89,7 +95,7 @@ func Run(ctx context.Context, cfg agentconfig.Config, out io.Writer) error {
 	}
 }
 
-func attempt(ctx context.Context, cfg agentconfig.Config, out io.Writer) (bool, error) {
+func attempt(ctx context.Context, cfg agentconfig.Config, out io.Writer, store *agentstore.Store) (bool, error) {
 	state, err := LoadState(cfg.StateDir)
 	if err != nil {
 		return false, err
@@ -106,10 +112,10 @@ func attempt(ctx context.Context, cfg agentconfig.Config, out io.Writer) (bool, 
 	if err != nil {
 		return false, err
 	}
-	return session(ctx, cfg, &state, certificate.Leaf, tlsConfig, Executor{}, out)
+	return session(ctx, cfg, &state, certificate.Leaf, tlsConfig, store, Executor{}, out)
 }
 
-func session(ctx context.Context, cfg agentconfig.Config, state *State, leaf *x509.Certificate, tlsConfig *tls.Config, executor Executor, out io.Writer) (bool, error) {
+func session(ctx context.Context, cfg agentconfig.Config, state *State, leaf *x509.Certificate, tlsConfig *tls.Config, store *agentstore.Store, executor Executor, out io.Writer) (bool, error) {
 	connection, err := dial(cfg.Manager.Address, tlsConfig)
 	if err != nil {
 		return false, err
@@ -139,6 +145,10 @@ func session(ctx context.Context, cfg agentconfig.Config, state *State, leaf *x5
 		}
 	}
 	fmt.Fprintf(out, "agent: connected to %s at epoch %d\n", cfg.Manager.Address, hello.GetEpoch())
+
+	if err := redeliverPending(ctx, client, store, state.AgentID, out); err != nil {
+		return true, err
+	}
 
 	nextRenewal := pki.RenewalDueAt(leaf.NotBefore, leaf.NotAfter)
 	renewalBackoff := initialBackoff
@@ -201,7 +211,7 @@ func session(ctx context.Context, cfg agentconfig.Config, state *State, leaf *x5
 			busy.Store(true)
 			agentID := state.AgentID
 			go func(work *agentv1.ClaimResponse) {
-				delivered <- deliver(ctx, client, agentID, executor, work, out)
+				delivered <- deliverClaim(ctx, client, agentID, store, executor, work, out)
 			}(claimed)
 		}
 	}
@@ -246,44 +256,6 @@ func claim(ctx context.Context, client agentv1.AgentChannelClient, state *State)
 	return response, nil
 }
 
-func deliver(ctx context.Context, client agentv1.AgentChannelClient, agentID string, executor Executor, claimed *agentv1.ClaimResponse, out io.Writer) error {
-	attemptID := claimed.GetAttemptId()
-	fence := claimed.GetFence()
-
-	ackCtx, cancelAck := context.WithTimeout(ctx, rpcTimeout)
-	ack, err := client.Ack(ackCtx, &agentv1.AckRequest{AgentId: agentID, AttemptId: attemptID, Fence: fence})
-	cancelAck()
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil
-		}
-		return err
-	}
-	if !ack.GetAccepted() {
-		fmt.Fprintf(out, "agent: attempt %s at fence %d is not held: %s\n", attemptID, fence, ack.GetReason())
-		return nil
-	}
-
-	renewCtx, stopRenewal := context.WithCancel(ctx)
-	var lost atomic.Bool
-	var renewal sync.WaitGroup
-	renewal.Add(1)
-	go func() {
-		defer renewal.Done()
-		renewLease(renewCtx, client, agentID, attemptID, fence, claimed.GetLeaseExpiresAt().AsTime(), &lost, out)
-	}()
-
-	worked := executor.Execute(ctx, claimed.GetEffect(), claimed.GetProbe())
-
-	stopRenewal()
-	renewal.Wait()
-	if lost.Load() {
-		fmt.Fprintf(out, "agent: the lease on attempt %s at fence %d is gone; the result is not sent\n", attemptID, fence)
-		return nil
-	}
-	return report(ctx, client, agentID, attemptID, fence, worked, out)
-}
-
 func renewLease(ctx context.Context, client agentv1.AgentChannelClient, agentID, attemptID string, fence int64, expires time.Time, lost *atomic.Bool, out io.Writer) {
 	interval := renewalInterval(expires)
 	ticker := time.NewTicker(interval)
@@ -311,53 +283,6 @@ func renewLease(ctx context.Context, client agentv1.AgentChannelClient, agentID,
 			}
 		}
 	}
-}
-
-func report(ctx context.Context, client agentv1.AgentChannelClient, agentID, attemptID string, fence int64, worked Worked, out io.Writer) error {
-	request := &agentv1.ResultRequest{
-		AgentId:           agentID,
-		AttemptId:         attemptID,
-		Fence:             fence,
-		Probe:             worked.Probe,
-		ObservedState:     worked.ObservedState,
-		MissingPrivileges: worked.MissingPrivileges,
-	}
-	if worked.RefusalKind != "" {
-		request.Outcome = effect.OutcomeFailed
-		request.RefusalKind = worked.RefusalKind
-	} else {
-		request.Outcome = effect.OutcomeObserved
-	}
-
-	backoff := initialBackoff
-	for delivery := 1; delivery <= deliveryAttempts; delivery++ {
-		callCtx, cancel := context.WithTimeout(ctx, rpcTimeout)
-		response, err := client.Result(callCtx, request)
-		cancel()
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			if !transient(err) {
-				return err
-			}
-		} else if response.GetAccepted() {
-			fmt.Fprintf(out, "agent: attempt %s at fence %d recorded as %s\n", attemptID, fence, response.GetReason())
-			return nil
-		} else if permanent(response.GetReason()) {
-			fmt.Fprintf(out, "agent: attempt %s at fence %d was refused: %s\n", attemptID, fence, response.GetReason())
-			return nil
-		}
-		if !wait(ctx, backoff) {
-			return nil
-		}
-		backoff *= 2
-		if backoff > maximumBackoff {
-			backoff = maximumBackoff
-		}
-	}
-	fmt.Fprintf(out, "agent: attempt %s at fence %d was not accepted after %d deliveries\n", attemptID, fence, deliveryAttempts)
-	return nil
 }
 
 func renewalInterval(expires time.Time) time.Duration {

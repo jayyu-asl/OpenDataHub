@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	DefaultHeartbeat = 10 * time.Second
-	DefaultClaim     = time.Second
+	DefaultHeartbeat     = 10 * time.Second
+	DefaultClaim         = time.Second
+	DefaultBufferEntries = 1024
 )
 
 type Manager struct {
@@ -21,13 +22,14 @@ type Manager struct {
 }
 
 type Config struct {
-	Manager    Manager        `yaml:"manager"`
-	CAPath     string         `yaml:"ca_path"`
-	StateDir   string         `yaml:"state_dir"`
-	Hostname   string         `yaml:"hostname"`
-	SSHHostKey string         `yaml:"ssh_host_key"`
-	Heartbeat  *time.Duration `yaml:"heartbeat"`
-	Claim      *time.Duration `yaml:"claim"`
+	Manager       Manager        `yaml:"manager"`
+	CAPath        string         `yaml:"ca_path"`
+	StateDir      string         `yaml:"state_dir"`
+	Hostname      string         `yaml:"hostname"`
+	SSHHostKey    string         `yaml:"ssh_host_key"`
+	Heartbeat     *time.Duration `yaml:"heartbeat"`
+	Claim         *time.Duration `yaml:"claim"`
+	BufferEntries *int           `yaml:"buffer_entries"`
 }
 
 func Load(path string) (Config, error) {
@@ -59,6 +61,10 @@ func (c *Config) applyDefaults() {
 		claim := DefaultClaim
 		c.Claim = &claim
 	}
+	if c.BufferEntries == nil {
+		entries := DefaultBufferEntries
+		c.BufferEntries = &entries
+	}
 }
 
 func (c Config) validate() error {
@@ -86,6 +92,9 @@ func (c Config) validate() error {
 	if c.Claim == nil || *c.Claim <= 0 {
 		return fmt.Errorf("agent config: invalid value for claim")
 	}
+	if c.BufferEntries == nil || *c.BufferEntries <= 0 {
+		return fmt.Errorf("agent config: invalid value for buffer_entries")
+	}
 	return nil
 }
 
@@ -101,6 +110,13 @@ func (c Config) ClaimInterval() time.Duration {
 		return DefaultClaim
 	}
 	return *c.Claim
+}
+
+func (c Config) BufferSize() int {
+	if c.BufferEntries == nil {
+		return DefaultBufferEntries
+	}
+	return *c.BufferEntries
 }
 
 func (c Config) ServerName() string {
