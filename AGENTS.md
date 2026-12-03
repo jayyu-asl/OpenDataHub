@@ -32,5 +32,5 @@ Single-context: one `GLOSSARY.md` at the repo root plus `docs/adr/`. See `docs/a
 
 ## Web UI design
 
-This project's Baseline target is Baseline 2024. See `.agents/skills/modern-web-guidance/`.
+This project's Baseline target is Baseline 2024. See `~/.agents/skills/modern-web-guidance/SKILL.md`.
 Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.
