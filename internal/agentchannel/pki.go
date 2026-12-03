@@ -13,22 +13,23 @@ import (
 	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
+	"github.com/jayyu-asl/OpenDataHub/internal/pki"
 )
 
-const (
-	AgentLeafLifetime  = 30 * 24 * time.Hour
-	ServerLeafLifetime = 30 * 24 * time.Hour
-
-	clockSkew = time.Minute
-)
+const clockSkew = time.Minute
 
 type issuedLeaf struct {
 	Certificate *x509.Certificate
 	PrivateKey  *ecdsa.PrivateKey
+	Issuer      keystore.Generation
 	Serial      string
 }
 
 func signServerLeaf(identity keystore.Identity, now time.Time) (issuedLeaf, error) {
+	generation, err := identity.ActiveGeneration()
+	if err != nil {
+		return issuedLeaf{}, err
+	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return issuedLeaf{}, fmt.Errorf("agentchannel: cannot generate the server key: %w", err)
@@ -42,53 +43,61 @@ func signServerLeaf(identity keystore.Identity, now time.Time) (issuedLeaf, erro
 		Subject:            pkix.Name{CommonName: identity.DNSName},
 		DNSNames:           []string{identity.DNSName},
 		NotBefore:          now.UTC().Add(-clockSkew),
-		NotAfter:           now.UTC().Add(ServerLeafLifetime),
+		NotAfter:           now.UTC().Add(pki.LeafLifetime),
 		KeyUsage:           x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:        []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		SignatureAlgorithm: x509.ECDSAWithSHA256,
 	}
-	certificate, err := issue(identity, template, &key.PublicKey)
+	certificate, err := issue(generation, template, &key.PublicKey)
 	if err != nil {
 		return issuedLeaf{}, err
 	}
-	return issuedLeaf{Certificate: certificate, PrivateKey: key, Serial: certificate.SerialNumber.String()}, nil
+	return issuedLeaf{Certificate: certificate, PrivateKey: key, Issuer: generation, Serial: certificate.SerialNumber.String()}, nil
 }
 
-func signAgentCertificate(identity keystore.Identity, now time.Time, agentID string, publicKey *ecdsa.PublicKey) (*x509.Certificate, error) {
+func signAgentCertificate(identity keystore.Identity, now time.Time, agentID string, publicKey *ecdsa.PublicKey) (issuedLeaf, error) {
 	if publicKey == nil || publicKey.Curve != elliptic.P256() {
-		return nil, fmt.Errorf("%w: the request carries no ECDSA P-256 public key", ErrInvalidCSR)
+		return issuedLeaf{}, fmt.Errorf("%w: the request carries no ECDSA P-256 public key", ErrInvalidCSR)
+	}
+	generation, err := identity.ActiveGeneration()
+	if err != nil {
+		return issuedLeaf{}, err
 	}
 	identifier, err := url.Parse("odh://agent/" + agentID)
 	if err != nil {
-		return nil, fmt.Errorf("agentchannel: cannot build the agent identity URI: %w", err)
+		return issuedLeaf{}, fmt.Errorf("agentchannel: cannot build the agent identity URI: %w", err)
 	}
 	serial, err := randomSerial()
 	if err != nil {
-		return nil, err
+		return issuedLeaf{}, err
 	}
 	template := &x509.Certificate{
 		SerialNumber:       serial,
 		Subject:            pkix.Name{CommonName: "agent:" + agentID},
 		NotBefore:          now.UTC().Add(-clockSkew),
-		NotAfter:           now.UTC().Add(AgentLeafLifetime),
+		NotAfter:           now.UTC().Add(pki.LeafLifetime),
 		KeyUsage:           x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:        []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 		URIs:               []*url.URL{identifier},
 		SignatureAlgorithm: x509.ECDSAWithSHA256,
 	}
-	return issue(identity, template, publicKey)
+	certificate, err := issue(generation, template, publicKey)
+	if err != nil {
+		return issuedLeaf{}, err
+	}
+	return issuedLeaf{Certificate: certificate, Issuer: generation, Serial: certificate.SerialNumber.String()}, nil
 }
 
-func issue(identity keystore.Identity, template *x509.Certificate, publicKey *ecdsa.PublicKey) (*x509.Certificate, error) {
-	intermediate, err := identity.Certificate()
+func issue(generation keystore.Generation, template *x509.Certificate, publicKey *ecdsa.PublicKey) (*x509.Certificate, error) {
+	issuer, err := generation.Certificate()
 	if err != nil {
 		return nil, err
 	}
-	issuerKey, err := identity.PrivateKey()
+	issuerKey, err := generation.PrivateKey()
 	if err != nil {
 		return nil, err
 	}
-	der, err := x509.CreateCertificate(rand.Reader, template, intermediate, publicKey, issuerKey)
+	der, err := x509.CreateCertificate(rand.Reader, template, issuer, publicKey, issuerKey)
 	if err != nil {
 		return nil, fmt.Errorf("agentchannel: cannot sign the leaf: %w", err)
 	}

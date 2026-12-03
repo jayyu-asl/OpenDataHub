@@ -44,29 +44,47 @@ func (e staticEpoch) Holds() bool { return e.holds }
 func (e staticEpoch) Value() int64 { return e.value }
 
 type channelFixture struct {
-	address   string
-	rootPEM   []byte
-	identity  keystore.Identity
-	epoch     staticEpoch
-	service   *inventory.Service
-	db        *store.DB
-	transport *grpc.Server
+	address      string
+	rootPEM      []byte
+	identity     keystore.Identity
+	root         keystoretest.Material
+	intermediate keystoretest.Material
+	epoch        staticEpoch
+	service      *inventory.Service
+	db           *store.DB
+	transport    *grpc.Server
+}
+
+func channelIdentity(t *testing.T, now time.Time) (keystore.Identity, keystoretest.Material, keystoretest.Material) {
+	t.Helper()
+
+	root := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
+	intermediate := keystoretest.Intermediate(t, root, testDNSName, now.Add(-time.Hour), now.AddDate(2, 0, 0))
+	return keystoretest.Identity(t, intermediate, root, testDNSName), root, intermediate
 }
 
 func newChannelFixture(t *testing.T, db *store.DB) *channelFixture {
 	t.Helper()
 
 	now := time.Now().UTC()
-	root := keystoretest.Root(t, now.Add(-time.Hour), now.AddDate(10, 0, 0))
-	intermediate := keystoretest.Intermediate(t, root, testDNSName, now.Add(-time.Hour), now.AddDate(2, 0, 0))
-	identity := keystoretest.Identity(t, intermediate, root, testDNSName)
+	identity, root, intermediate := channelIdentity(t, now)
+	return newChannelFixtureWith(t, db, identity, root, intermediate)
+}
+
+func newChannelFixtureWith(t *testing.T, db *store.DB, identity keystore.Identity, root, intermediate keystoretest.Material) *channelFixture {
+	t.Helper()
+	return newChannelFixtureWithVersion(t, db, identity, root, intermediate, testVersion)
+}
+
+func newChannelFixtureWithVersion(t *testing.T, db *store.DB, identity keystore.Identity, root, intermediate keystoretest.Material, channelVersion string) *channelFixture {
+	t.Helper()
 
 	epoch := staticEpoch{value: testEpoch, holds: true}
 	channel, err := agentchannel.New(agentchannel.Options{
 		DB:       db,
 		Identity: identity,
 		Epoch:    epoch,
-		Version:  testVersion,
+		Version:  channelVersion,
 	})
 	if err != nil {
 		t.Fatalf("build the agent channel: %v", err)
@@ -91,13 +109,15 @@ func newChannelFixture(t *testing.T, db *store.DB) *channelFixture {
 		t.Fatalf("build the inventory service: %v", err)
 	}
 	return &channelFixture{
-		address:   listener.Addr().String(),
-		rootPEM:   []byte(identity.RootPEM),
-		identity:  identity,
-		epoch:     epoch,
-		service:   service,
-		db:        db,
-		transport: transport,
+		address:      listener.Addr().String(),
+		rootPEM:      []byte(identity.RootPEM),
+		identity:     identity,
+		root:         root,
+		intermediate: intermediate,
+		epoch:        epoch,
+		service:      service,
+		db:           db,
+		transport:    transport,
 	}
 }
 

@@ -13,7 +13,20 @@ import (
 
 const enrollTimeout = 30 * time.Second
 
+type Credential struct {
+	KeyPEM         []byte
+	CertificatePEM []byte
+}
+
 func Enroll(ctx context.Context, cfg agentconfig.Config, token string) (State, error) {
+	return enroll(ctx, cfg, token, nil)
+}
+
+func EnrollWithCredential(ctx context.Context, cfg agentconfig.Config, token string, credential Credential) (State, error) {
+	return enroll(ctx, cfg, token, &credential)
+}
+
+func enroll(ctx context.Context, cfg agentconfig.Config, token string, credential *Credential) (State, error) {
 	hostname, err := hostnameOf(cfg)
 	if err != nil {
 		return State{}, err
@@ -22,10 +35,28 @@ func Enroll(ctx context.Context, cfg agentconfig.Config, token string) (State, e
 	if err != nil {
 		return State{}, err
 	}
-	keyPEM, requestPEM, err := GenerateKeyAndRequest(hostname)
-	if err != nil {
-		return State{}, err
+
+	request := &agentv1.EnrollRequest{
+		Token:                 token,
+		Hostname:              hostname,
+		SshHostKeyFingerprint: fingerprint,
 	}
+	var keyPEM []byte
+	if credential == nil {
+		generatedKey, requestPEM, err := GenerateKeyAndRequest(hostname)
+		if err != nil {
+			return State{}, err
+		}
+		keyPEM = generatedKey
+		request.CsrPem = string(requestPEM)
+	} else {
+		keyPEM = credential.KeyPEM
+		request.CertificatePem = string(credential.CertificatePEM)
+		if _, err := keystore.ParsePrivateKeyPEM(keyPEM); err != nil {
+			return State{}, fmt.Errorf("agent: the presented private key is not an ECDSA P-256 key")
+		}
+	}
+
 	rootPEM, err := os.ReadFile(cfg.CAPath)
 	if err != nil {
 		return State{}, fmt.Errorf("agent: cannot read the trust anchor at %s", cfg.CAPath)
@@ -42,12 +73,7 @@ func Enroll(ctx context.Context, cfg agentconfig.Config, token string) (State, e
 
 	callCtx, cancel := context.WithTimeout(ctx, enrollTimeout)
 	defer cancel()
-	response, err := agentv1.NewAgentChannelClient(connection).Enroll(callCtx, &agentv1.EnrollRequest{
-		Token:                 token,
-		Hostname:              hostname,
-		SshHostKeyFingerprint: fingerprint,
-		CsrPem:                string(requestPEM),
-	})
+	response, err := agentv1.NewAgentChannelClient(connection).Enroll(callCtx, request)
 	if err != nil {
 		return State{}, fmt.Errorf("agent: cannot reach the Manager: %w", err)
 	}

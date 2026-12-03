@@ -8,6 +8,7 @@ service AgentChannel {
   rpc Enroll(EnrollRequest) returns (EnrollResponse);
   rpc Hello(HelloRequest) returns (HelloResponse);
   rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  rpc Renew(RenewRequest) returns (RenewResponse);
 }
 
 message EnrollRequest {
@@ -15,6 +16,7 @@ message EnrollRequest {
   string hostname = 2;
   string ssh_host_key_fingerprint = 3;
   string csr_pem = 4;
+  string certificate_pem = 5;
 }
 
 message EnrollResponse {
@@ -49,4 +51,18 @@ message HeartbeatResponse {
   bool accepted = 1;
   int64 epoch = 2;
   string reason = 3;
+}
+
+message RenewRequest {
+  string agent_id = 1;
+  string csr_pem = 2;
+}
+
+message RenewResponse {
+  bool accepted = 1;
+  int64 epoch = 2;
+  string reason = 3;
+  string certificate_pem = 4;
+  repeated string chain_pem = 5;
+  int64 not_after = 6;
 }
