@@ -34,11 +34,20 @@ func (m *Manager) Result(ctx context.Context, input ResultInput) (Decision, erro
 
 	var decision Decision
 	err := m.db.WithTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		watermark, err := m.recordWatermark(ctx, tx, agentID, input.EvictedThroughSeq)
+		if err != nil {
+			return err
+		}
+
 		intentID, attemptState, found, err := m.readAttempt(ctx, tx, attemptID, input.Fence)
 		if err != nil {
 			return err
 		}
 		if !found {
+			if watermark > 0 {
+				decision = Decision{Reason: ReasonEvidenceEvicted}
+				return nil
+			}
 			decision = Decision{Reason: ReasonUnknownAttempt}
 			return nil
 		}
@@ -94,6 +103,24 @@ func (m *Manager) Result(ctx context.Context, input ResultInput) (Decision, erro
 		return Decision{}, err
 	}
 	return decision, nil
+}
+
+func (m *Manager) recordWatermark(ctx context.Context, tx *sql.Tx, agentID string, watermark uint64) (uint64, error) {
+	var stored int64
+	err := tx.QueryRowContext(ctx, m.readWatermark, agentID).Scan(&stored)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		stored = 0
+	case err != nil:
+		return 0, fmt.Errorf("attempt: cannot read the agent buffer watermark: %w", err)
+	}
+	if int64(watermark) <= stored {
+		return uint64(stored), nil
+	}
+	if _, err := tx.ExecContext(ctx, m.writeWatermark, agentID, int64(watermark)); err != nil {
+		return 0, fmt.Errorf("attempt: cannot record the agent buffer watermark: %w", err)
+	}
+	return watermark, nil
 }
 
 func (m *Manager) record(ctx context.Context, tx *sql.Tx, intent intentRow, attemptID string, input ResultInput) (Decision, error) {
