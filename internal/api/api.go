@@ -31,6 +31,11 @@ type Principal struct {
 	Grants    []Grant `json:"grants"`
 }
 
+type QueryParam struct {
+	Name     string
+	Required bool
+}
+
 type Operation struct {
 	ID          string
 	Method      string
@@ -43,6 +48,7 @@ type Operation struct {
 	Mutating    bool
 	ScopeParam  string
 	ScopeIn     string
+	Query       []QueryParam
 	Request     any
 	Response    any
 	Success     int
