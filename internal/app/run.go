@@ -15,6 +15,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/agentchannel"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
+	"github.com/jayyu-asl/OpenDataHub/internal/compat"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
@@ -129,6 +130,10 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return Refusal{Reason: "operation: " + err.Error()}
 	}
+	compatibility, err := compat.New(compat.Options{DB: database, Epoch: authority, Attempts: attempts, Version: version.Current().Version})
+	if err != nil {
+		return Refusal{Reason: "compat: " + err.Error()}
+	}
 	go attempts.RunSweeper(ctx, 0)
 
 	go authority.Heartbeat(ctx)
@@ -149,6 +154,7 @@ func Run(ctx context.Context, opts Options) error {
 		Identity: *identity,
 		Epoch:    authority,
 		Attempts: attempts,
+		Compat:   compatibility,
 		Version:  version.Current().Version,
 	})
 	if err != nil {
@@ -174,7 +180,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations}
+	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Compat: compatibility}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
