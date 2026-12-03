@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentstore"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 )
 
@@ -54,6 +55,16 @@ func interruptibleRunner(executed chan struct{}, stopped chan struct{}) commandR
 	}
 }
 
+func testStore(t *testing.T) *agentstore.Store {
+	t.Helper()
+	store, err := agentstore.Open(agentstore.Options{StateDir: t.TempDir(), BufferEntries: 16})
+	if err != nil {
+		t.Fatalf("open the agent store: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	return store
+}
+
 func claimedAttempt(cancelRequested bool) *agentv1.ClaimResponse {
 	return &agentv1.ClaimResponse{
 		HasWork:         true,
@@ -74,7 +85,7 @@ func TestTheAgentStopsTheRunningEffectWhenTheManagerReportsTheCancel(t *testing.
 	client := &cancellingChannel{}
 
 	out := &strings.Builder{}
-	if err := deliver(context.Background(), client, "agent-1", executor, claimedAttempt(false), out); err != nil {
+	if err := deliverClaim(context.Background(), client, "agent-1", testStore(t), executor, claimedAttempt(false), out); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
 
@@ -114,7 +125,7 @@ func TestAClaimThatAlreadyCarriesTheCancelProbesWithoutEffecting(t *testing.T) {
 	client := &cancellingChannel{}
 
 	out := &strings.Builder{}
-	if err := deliver(context.Background(), client, "agent-1", executor, claimedAttempt(true), out); err != nil {
+	if err := deliverClaim(context.Background(), client, "agent-1", testStore(t), executor, claimedAttempt(true), out); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
 

@@ -266,6 +266,13 @@ CREATE INDEX IF NOT EXISTS target_intent_last_attempt ON target_intent (last_att
 `},
 		{Version: "0900", Name: "cancellation_and_retry", SQL: `ALTER TABLE target_intent ADD COLUMN IF NOT EXISTS retry_count integer NOT NULL DEFAULT 0;
 `},
+		{Version: "0925", Name: "agent_watermark", SQL: `CREATE TABLE IF NOT EXISTS agent_watermark (
+    agent_id            varchar(64) NOT NULL PRIMARY KEY,
+    evicted_through_seq bigint      NOT NULL DEFAULT 0,
+    updated_at          timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT agent_watermark_sequence_present CHECK (evicted_through_seq >= 0)
+);
+`},
 	},
 	EngineMySQL: {
 		{Version: "0001", Name: "core_records", SQL: `CREATE TABLE IF NOT EXISTS operation (
@@ -564,6 +571,13 @@ DEALLOCATE PREPARE odh_target_intent_last_attempt_index_stmt;
 PREPARE odh_target_intent_retry_count_stmt FROM @odh_target_intent_retry_count;
 EXECUTE odh_target_intent_retry_count_stmt;
 DEALLOCATE PREPARE odh_target_intent_retry_count_stmt;
+`},
+		{Version: "0925", Name: "agent_watermark", SQL: `CREATE TABLE IF NOT EXISTS agent_watermark (
+    agent_id            varchar(64) NOT NULL PRIMARY KEY,
+    evicted_through_seq bigint      NOT NULL DEFAULT 0,
+    updated_at          datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT agent_watermark_sequence_present CHECK (evicted_through_seq >= 0)
+) ENGINE = InnoDB;
 `},
 	},
 }
