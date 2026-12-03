@@ -27,6 +27,7 @@ type EnrollRequest struct {
 	Hostname              string                 `protobuf:"bytes,2,opt,name=hostname,proto3" json:"hostname,omitempty"`
 	SshHostKeyFingerprint string                 `protobuf:"bytes,3,opt,name=ssh_host_key_fingerprint,json=sshHostKeyFingerprint,proto3" json:"ssh_host_key_fingerprint,omitempty"`
 	CsrPem                string                 `protobuf:"bytes,4,opt,name=csr_pem,json=csrPem,proto3" json:"csr_pem,omitempty"`
+	CertificatePem        string                 `protobuf:"bytes,5,opt,name=certificate_pem,json=certificatePem,proto3" json:"certificate_pem,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -85,6 +86,13 @@ func (x *EnrollRequest) GetSshHostKeyFingerprint() string {
 func (x *EnrollRequest) GetCsrPem() string {
 	if x != nil {
 		return x.CsrPem
+	}
+	return ""
+}
+
+func (x *EnrollRequest) GetCertificatePem() string {
+	if x != nil {
+		return x.CertificatePem
 	}
 	return ""
 }
@@ -421,16 +429,153 @@ func (x *HeartbeatResponse) GetReason() string {
 	return ""
 }
 
+type RenewRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	CsrPem        string                 `protobuf:"bytes,2,opt,name=csr_pem,json=csrPem,proto3" json:"csr_pem,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RenewRequest) Reset() {
+	*x = RenewRequest{}
+	mi := &file_agent_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RenewRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RenewRequest) ProtoMessage() {}
+
+func (x *RenewRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RenewRequest.ProtoReflect.Descriptor instead.
+func (*RenewRequest) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *RenewRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *RenewRequest) GetCsrPem() string {
+	if x != nil {
+		return x.CsrPem
+	}
+	return ""
+}
+
+type RenewResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Accepted       bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	Epoch          int64                  `protobuf:"varint,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	Reason         string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	CertificatePem string                 `protobuf:"bytes,4,opt,name=certificate_pem,json=certificatePem,proto3" json:"certificate_pem,omitempty"`
+	ChainPem       []string               `protobuf:"bytes,5,rep,name=chain_pem,json=chainPem,proto3" json:"chain_pem,omitempty"`
+	NotAfter       int64                  `protobuf:"varint,6,opt,name=not_after,json=notAfter,proto3" json:"not_after,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RenewResponse) Reset() {
+	*x = RenewResponse{}
+	mi := &file_agent_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RenewResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RenewResponse) ProtoMessage() {}
+
+func (x *RenewResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RenewResponse.ProtoReflect.Descriptor instead.
+func (*RenewResponse) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *RenewResponse) GetAccepted() bool {
+	if x != nil {
+		return x.Accepted
+	}
+	return false
+}
+
+func (x *RenewResponse) GetEpoch() int64 {
+	if x != nil {
+		return x.Epoch
+	}
+	return 0
+}
+
+func (x *RenewResponse) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *RenewResponse) GetCertificatePem() string {
+	if x != nil {
+		return x.CertificatePem
+	}
+	return ""
+}
+
+func (x *RenewResponse) GetChainPem() []string {
+	if x != nil {
+		return x.ChainPem
+	}
+	return nil
+}
+
+func (x *RenewResponse) GetNotAfter() int64 {
+	if x != nil {
+		return x.NotAfter
+	}
+	return 0
+}
+
 var File_agent_proto protoreflect.FileDescriptor
 
 const file_agent_proto_rawDesc = "" +
 	"\n" +
-	"\vagent.proto\x12\fodh.agent.v1\"\x93\x01\n" +
+	"\vagent.proto\x12\fodh.agent.v1\"\xbc\x01\n" +
 	"\rEnrollRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x127\n" +
 	"\x18ssh_host_key_fingerprint\x18\x03 \x01(\tR\x15sshHostKeyFingerprint\x12\x17\n" +
-	"\acsr_pem\x18\x04 \x01(\tR\x06csrPem\"\xbb\x01\n" +
+	"\acsr_pem\x18\x04 \x01(\tR\x06csrPem\x12'\n" +
+	"\x0fcertificate_pem\x18\x05 \x01(\tR\x0ecertificatePem\"\xbb\x01\n" +
 	"\x0eEnrollResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x03R\x05epoch\x12\x16\n" +
@@ -456,11 +601,22 @@ const file_agent_proto_rawDesc = "" +
 	"\x11HeartbeatResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x03R\x05epoch\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason2\xe3\x01\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"B\n" +
+	"\fRenewRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x17\n" +
+	"\acsr_pem\x18\x02 \x01(\tR\x06csrPem\"\xbc\x01\n" +
+	"\rRenewResponse\x12\x1a\n" +
+	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\x14\n" +
+	"\x05epoch\x18\x02 \x01(\x03R\x05epoch\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12'\n" +
+	"\x0fcertificate_pem\x18\x04 \x01(\tR\x0ecertificatePem\x12\x1b\n" +
+	"\tchain_pem\x18\x05 \x03(\tR\bchainPem\x12\x1b\n" +
+	"\tnot_after\x18\x06 \x01(\x03R\bnotAfter2\xa5\x02\n" +
 	"\fAgentChannel\x12C\n" +
 	"\x06Enroll\x12\x1b.odh.agent.v1.EnrollRequest\x1a\x1c.odh.agent.v1.EnrollResponse\x12@\n" +
 	"\x05Hello\x12\x1a.odh.agent.v1.HelloRequest\x1a\x1b.odh.agent.v1.HelloResponse\x12L\n" +
-	"\tHeartbeat\x12\x1e.odh.agent.v1.HeartbeatRequest\x1a\x1f.odh.agent.v1.HeartbeatResponseB=Z;github.com/jayyu-asl/OpenDataHub/contracts/agent/v1;agentv1b\x06proto3"
+	"\tHeartbeat\x12\x1e.odh.agent.v1.HeartbeatRequest\x1a\x1f.odh.agent.v1.HeartbeatResponse\x12@\n" +
+	"\x05Renew\x12\x1a.odh.agent.v1.RenewRequest\x1a\x1b.odh.agent.v1.RenewResponseB=Z;github.com/jayyu-asl/OpenDataHub/contracts/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_agent_proto_rawDescOnce sync.Once
@@ -474,7 +630,7 @@ func file_agent_proto_rawDescGZIP() []byte {
 	return file_agent_proto_rawDescData
 }
 
-var file_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_agent_proto_goTypes = []any{
 	(*EnrollRequest)(nil),     // 0: odh.agent.v1.EnrollRequest
 	(*EnrollResponse)(nil),    // 1: odh.agent.v1.EnrollResponse
@@ -482,16 +638,20 @@ var file_agent_proto_goTypes = []any{
 	(*HelloResponse)(nil),     // 3: odh.agent.v1.HelloResponse
 	(*HeartbeatRequest)(nil),  // 4: odh.agent.v1.HeartbeatRequest
 	(*HeartbeatResponse)(nil), // 5: odh.agent.v1.HeartbeatResponse
+	(*RenewRequest)(nil),      // 6: odh.agent.v1.RenewRequest
+	(*RenewResponse)(nil),     // 7: odh.agent.v1.RenewResponse
 }
 var file_agent_proto_depIdxs = []int32{
 	0, // 0: odh.agent.v1.AgentChannel.Enroll:input_type -> odh.agent.v1.EnrollRequest
 	2, // 1: odh.agent.v1.AgentChannel.Hello:input_type -> odh.agent.v1.HelloRequest
 	4, // 2: odh.agent.v1.AgentChannel.Heartbeat:input_type -> odh.agent.v1.HeartbeatRequest
-	1, // 3: odh.agent.v1.AgentChannel.Enroll:output_type -> odh.agent.v1.EnrollResponse
-	3, // 4: odh.agent.v1.AgentChannel.Hello:output_type -> odh.agent.v1.HelloResponse
-	5, // 5: odh.agent.v1.AgentChannel.Heartbeat:output_type -> odh.agent.v1.HeartbeatResponse
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
+	6, // 3: odh.agent.v1.AgentChannel.Renew:input_type -> odh.agent.v1.RenewRequest
+	1, // 4: odh.agent.v1.AgentChannel.Enroll:output_type -> odh.agent.v1.EnrollResponse
+	3, // 5: odh.agent.v1.AgentChannel.Hello:output_type -> odh.agent.v1.HelloResponse
+	5, // 6: odh.agent.v1.AgentChannel.Heartbeat:output_type -> odh.agent.v1.HeartbeatResponse
+	7, // 7: odh.agent.v1.AgentChannel.Renew:output_type -> odh.agent.v1.RenewResponse
+	4, // [4:8] is the sub-list for method output_type
+	0, // [0:4] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -508,7 +668,7 @@ func file_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agent_proto_rawDesc), len(file_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

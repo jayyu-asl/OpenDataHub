@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
@@ -11,13 +12,19 @@ import (
 )
 
 type agentRecord struct {
-	hostID   string
-	cluster  string
-	agentID  string
-	hostedBy sql.NullString
-	state    string
-	revoked  sql.NullTime
-	lastSeen sql.NullTime
+	hostID      string
+	cluster     string
+	agentID     string
+	hostedBy    sql.NullString
+	state       string
+	certRevoked sql.NullTime
+	hostRevoked sql.NullTime
+	lastSeen    sql.NullTime
+	notAfter    time.Time
+}
+
+func (r agentRecord) revoked() bool {
+	return r.certRevoked.Valid || r.hostRevoked.Valid || r.state == stateRevoked
 }
 
 type handshake struct {
@@ -74,15 +81,8 @@ func (s *Server) Heartbeat(ctx context.Context, request *agentv1.HeartbeatReques
 }
 
 func (s *Server) validateAgent(ctx context.Context, handshake handshake) (agentRecord, string, error) {
-	certificate := certificateFrom(ctx)
-	if certificate == nil {
-		return agentRecord{}, "", nil
-	}
-	record, found, err := readAgent(ctx, s.db, s.engine, certificate.SerialNumber.String())
-	if err != nil {
-		return agentRecord{}, "", err
-	}
-	if !found || record.revoked.Valid {
+	record, found := agentRecordFrom(ctx)
+	if !found {
 		s.recordRefusal(ctx, handshake, record, ReasonCertificateUnknown)
 		return record, ReasonCertificateUnknown, nil
 	}
@@ -119,7 +119,7 @@ func (s *Server) epochRefusal(seen int64, seenBefore bool) string {
 }
 
 func readAgent(ctx context.Context, db *store.DB, engine store.Engine, serial string) (agentRecord, bool, error) {
-	query := store.Bind(engine, `SELECT c.host_id, h.cluster_name, c.agent_id, h.agent_id, h.state, c.revoked_at, h.last_seen_at
+	query := store.Bind(engine, `SELECT c.host_id, h.cluster_name, c.agent_id, h.agent_id, h.state, c.revoked_at, h.revoked_at, h.last_seen_at, c.not_after
 FROM agent_certificate c JOIN host h ON h.host_id = c.host_id
 WHERE c.serial = ?`)
 	var record agentRecord
@@ -129,8 +129,10 @@ WHERE c.serial = ?`)
 		&record.agentID,
 		&record.hostedBy,
 		&record.state,
-		&record.revoked,
+		&record.certRevoked,
+		&record.hostRevoked,
 		&record.lastSeen,
+		&record.notAfter,
 	)
 	switch {
 	case err == sql.ErrNoRows:
@@ -138,6 +140,7 @@ WHERE c.serial = ?`)
 	case err != nil:
 		return agentRecord{}, false, fmt.Errorf("agentchannel: cannot read the agent certificate: %w", err)
 	}
+	record.notAfter = record.notAfter.UTC()
 	return record, true, nil
 }
 

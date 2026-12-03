@@ -32,7 +32,21 @@ const (
 	unknownScope  = "inventory"
 	unknownObject = "unknown"
 	agentActor    = "agent"
+
+	stateRevoked       = "revoked"
+	customerGeneration = 0
 )
+
+var ErrAdmittedCertificate = errors.New("agentchannel: the presented certificate is not admitted")
+
+func hasClientAuth(certificate *x509.Certificate) bool {
+	for _, usage := range certificate.ExtKeyUsage {
+		if usage == x509.ExtKeyUsageClientAuth || usage == x509.ExtKeyUsageAny {
+			return true
+		}
+	}
+	return false
+}
 
 type enrollDenial struct {
 	reason  string
@@ -54,11 +68,24 @@ func (s *Server) Enroll(ctx context.Context, request *agentv1.EnrollRequest) (*a
 		return refusedEnroll(s.epochValue(), denial.reason), nil
 	}
 
-	csr, err := parseRequest(request.GetCsrPem())
-	if err != nil {
-		denial := enrollDenial{reason: ReasonInvalidCSR}
-		s.recordEnrollDenial(ctx, denial)
-		return refusedEnroll(s.epochValue(), denial.reason), nil
+	var csr *x509.CertificateRequest
+	var presented *x509.Certificate
+	var presentedIssuer string
+	var err error
+	if trimmed(request.GetCsrPem()) != "" {
+		csr, err = parseRequest(request.GetCsrPem())
+		if err != nil {
+			denial := enrollDenial{reason: ReasonInvalidCSR}
+			s.recordEnrollDenial(ctx, denial)
+			return refusedEnroll(s.epochValue(), denial.reason), nil
+		}
+	} else {
+		presented, presentedIssuer, err = s.admittedCertificate(request.GetCertificatePem())
+		if err != nil {
+			denial := enrollDenial{reason: ReasonCertificateInvalid}
+			s.recordEnrollDenial(ctx, denial)
+			return refusedEnroll(s.epochValue(), denial.reason), nil
+		}
 	}
 
 	agentID, err := randomAgentID()
@@ -111,17 +138,35 @@ func (s *Server) Enroll(ctx context.Context, request *agentv1.EnrollRequest) (*a
 			return denial
 		}
 
-		publicKey, ok := csr.PublicKey.(*ecdsa.PublicKey)
-		if !ok || publicKey.Curve != elliptic.P256() {
-			denial.reason = ReasonInvalidCSR
-			return denial
-		}
-		certificate, err := signAgentCertificate(s.identity, s.now(), agentID, publicKey)
-		if err != nil {
-			return err
-		}
-		if err := insertCertificate(ctx, tx, s.engine, record.hostID, agentID, certificate); err != nil {
-			return err
+		var serial, certificatePEM, issuer string
+		var chainPEM []string
+		generation := customerGeneration
+		if csr != nil {
+			publicKey, ok := csr.PublicKey.(*ecdsa.PublicKey)
+			if !ok || publicKey.Curve != elliptic.P256() {
+				denial.reason = ReasonInvalidCSR
+				return denial
+			}
+			leaf, err := signAgentCertificate(s.identity, s.now(), agentID, publicKey)
+			if err != nil {
+				return err
+			}
+			if err := insertCertificate(ctx, tx, s.engine, record.hostID, agentID, leaf.Certificate, leaf.Issuer.Generation); err != nil {
+				return err
+			}
+			serial = leaf.Serial
+			certificatePEM = string(encodeCertificatePEM(leaf.Certificate))
+			issuer = "platform"
+			chainPEM = s.chainPEM()
+			generation = leaf.Issuer.Generation
+		} else {
+			if err := insertCertificate(ctx, tx, s.engine, record.hostID, agentID, presented, customerGeneration); err != nil {
+				return err
+			}
+			serial = presented.SerialNumber.String()
+			certificatePEM = string(encodeCertificatePEM(presented))
+			issuer = "customer"
+			chainPEM = []string{presentedIssuer}
 		}
 		if err := markHostEnrolled(ctx, tx, s.engine, record.hostID, agentID); err != nil {
 			return err
@@ -138,7 +183,9 @@ func (s *Server) Enroll(ctx context.Context, request *agentv1.EnrollRequest) (*a
 			Detail: map[string]any{
 				"agent_id":    agentID,
 				"hostname":    hostname,
-				"serial":      certificate.SerialNumber.String(),
+				"serial":      serial,
+				"generation":  generation,
+				"issuer":      issuer,
 				"role":        "client",
 				"fingerprint": fingerprint,
 			},
@@ -150,8 +197,8 @@ func (s *Server) Enroll(ctx context.Context, request *agentv1.EnrollRequest) (*a
 			Accepted:       true,
 			Epoch:          s.epochValue(),
 			AgentId:        agentID,
-			CertificatePem: string(encodeCertificatePEM(certificate)),
-			ChainPem:       s.chainPEM(),
+			CertificatePem: certificatePEM,
+			ChainPem:       chainPEM,
 		}
 		return nil
 	})
@@ -237,12 +284,39 @@ func consumeToken(ctx context.Context, tx *sql.Tx, engine store.Engine, token st
 	return result.RowsAffected()
 }
 
-func insertCertificate(ctx context.Context, tx *sql.Tx, engine store.Engine, hostID, agentID string, certificate *x509.Certificate) error {
-	query := store.Bind(engine, "INSERT INTO agent_certificate (serial, host_id, agent_id, role, not_before, not_after) VALUES (?, ?, ?, 'client', ?, ?)")
-	if _, err := tx.ExecContext(ctx, query, certificate.SerialNumber.String(), hostID, agentID, certificate.NotBefore.UTC(), certificate.NotAfter.UTC()); err != nil {
+func insertCertificate(ctx context.Context, tx *sql.Tx, engine store.Engine, hostID, agentID string, certificate *x509.Certificate, generation int) error {
+	query := store.Bind(engine, "INSERT INTO agent_certificate (serial, host_id, agent_id, role, generation, not_before, not_after) VALUES (?, ?, ?, 'client', ?, ?, ?)")
+	if _, err := tx.ExecContext(ctx, query, certificate.SerialNumber.String(), hostID, agentID, generation, certificate.NotBefore.UTC(), certificate.NotAfter.UTC()); err != nil {
 		return fmt.Errorf("agentchannel: cannot record the agent certificate: %w", err)
 	}
 	return nil
+}
+
+func (s *Server) admittedCertificate(source string) (*x509.Certificate, string, error) {
+	if trimmed(source) == "" {
+		return nil, "", fmt.Errorf("%w: neither a certificate request nor a certificate was presented", ErrInvalidCSR)
+	}
+	certificate, err := keystore.ParseCertificatePEM([]byte(source))
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: %v", ErrAdmittedCertificate, err)
+	}
+	if certificate.IsCA || !hasClientAuth(certificate) {
+		return nil, "", fmt.Errorf("%w: the certificate is not a client certificate", ErrAdmittedCertificate)
+	}
+	now := s.now()
+	if now.Before(certificate.NotBefore) || now.After(certificate.NotAfter) {
+		return nil, "", fmt.Errorf("%w: the certificate is outside its validity period", ErrAdmittedCertificate)
+	}
+	chains, err := certificate.Verify(x509.VerifyOptions{
+		Roots:       s.anchors,
+		CurrentTime: now,
+		KeyUsages:   []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: %v", ErrAdmittedCertificate, err)
+	}
+	anchor := chains[0][len(chains[0])-1]
+	return certificate, string(encodeCertificatePEM(anchor)), nil
 }
 
 func markHostEnrolled(ctx context.Context, tx *sql.Tx, engine store.Engine, hostID, agentID string) error {
@@ -286,14 +360,7 @@ func randomAgentID() (string, error) {
 }
 
 func (s *Server) chainPEM() []string {
-	chain := make([]string, 0, 2)
-	if intermediate, err := s.identity.Certificate(); err == nil {
-		chain = append(chain, string(encodeCertificatePEM(intermediate)))
-	}
-	if root, err := s.identity.Root(); err == nil {
-		chain = append(chain, string(encodeCertificatePEM(root)))
-	}
-	return chain
+	return s.identity.ChainPEM()
 }
 
 func (s *Server) epochValue() int64 {

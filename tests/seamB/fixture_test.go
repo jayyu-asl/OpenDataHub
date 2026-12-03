@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
+	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore/keystoretest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
@@ -36,6 +37,7 @@ type fixture struct {
 	agentAddress string
 	managerURL   string
 	dsn          string
+	identity     keystore.Identity
 }
 
 func newFixture(t *testing.T, dsn string) *fixture {
@@ -90,6 +92,7 @@ func newFixture(t *testing.T, dsn string) *fixture {
 	}
 	return &fixture{
 		root:         root,
+		identity:     identity,
 		stateDir:     filepath.Join(root, "state"),
 		manifestPath: manifestPath,
 		keystorePath: keystorePath,
