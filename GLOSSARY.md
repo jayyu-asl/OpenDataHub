@@ -25,15 +25,15 @@ The organization that owns a Customer Deployment and its data, distinct from the
 _Avoid_: User (when referring to the customer organization)
 
 **Platform Identity**:
-The canonical identity of a person or workload within a Customer Organization, to which protocol-specific accounts and principals are explicitly mapped across a Customer Deployment. A shared identity does not imply identical permissions across environments or services.
+The canonical identity of a person or workload within a Customer Organization, to which protocol-specific accounts and principals are explicitly mapped across a Customer Deployment. A shared identity does not imply identical permissions across clusters or services.
 _Avoid_: Protocol Account (when referring to the cross-service identity)
 
 **Deployment Environment**:
-A subdivision of a Customer Deployment, such as development, test or production, with its own data-plane services and workload resource pools. It may share the customer's management plane but is not merely a label on shared data-plane services.
-_Avoid_: Environment Label (when implying an independent deployment boundary)
+An operating context, such as development, test or production, used to describe separate deployment or infrastructure needs. It is not a management object or permission scope.
+_Avoid_: Managed Cluster (when referring only to an operating context)
 
 **Managed Cluster**:
-A registered group of Managed Services belonging to one Deployment Environment and addressable for cluster-scoped management.
+A registered group of Managed Services addressed and authorized as a unit under one Customer Organization's Manager.
 _Avoid_: YARN Queue (as a synonym for a Managed Cluster)
 
 **Managed Service**:
@@ -97,12 +97,12 @@ A single-use, short-lived authorization record bound to one inventory host's DNS
 _Avoid_: Bootstrap Password, Join Secret
 
 **Managed Keystore**:
-The age-encrypted file on a controller or agent host holding that identity's private keys and trust material, readable only by its platform service account.
+The protected store for a controller or Agent identity's keys and trust material.
 _Avoid_: Vault, Credential Store (when implying an external service)
 
-**Recovery Package**:
-The customer-held, age-encrypted offline archive containing the deployment root CA key and the material needed to rebuild trust, keystore identity, management-database access and controller identity without the running deployment.
-_Avoid_: Backup (when implying a scheduled data backup), Escrow File
+**Recovery Materials**:
+The protected state, configuration and access materials needed to restore management without a running Manager. Materials can remain with different custodians and need not form one archive.
+_Avoid_: Historical Data Backup (when referring to management recovery)
 
 **Shared Analytics Layer**:
 The Data Hub's common persisted analytical datasets intended for reuse across supported engines, distinct from engine-specific serving copies.
@@ -132,24 +132,12 @@ _Avoid_: Unmanaged Prerequisite (when referring to a dependency the platform has
 A bounded class of source services, table characteristics, and workload behaviors eligible for a declared migration path under common compatibility conditions. It does not imply compatibility with every build in a vendor release family.
 _Avoid_: Supported CDP Version (when implying that a vendor version alone defines migration compatibility)
 
-**Base Profile**:
-A named deployment configuration that omits data-plane authentication, data-plane transport encryption and Kerberos while retaining the non-disableable management minimum and data-plane audit. It is a supported configuration in its own right, not a preliminary state of the Protected Profile.
-_Avoid_: BASE_CLUSTER (a vendor product-line type that does run Kerberos), unsecured cluster, demonstration mode
-
-**Protected Profile**:
-A named deployment configuration that requires authenticated and encrypted transport on each admitted data-plane link and policy-engine authorization over canonical Platform Identities for each admitted engine. It requires Kerberos on the profile's Kerberos links, limits other authentication mechanisms to explicitly declared links, and admits no per-component security subset.
-_Avoid_: Secure cluster, Kerberized cluster (when implying authentication alone)
-
-**Layered Authorization**:
-An authorization arrangement in which the policy engine and the native permission model must both allow an access, so that a missing, unreadable or stale policy set yields denial rather than a second grant of authority.
-_Avoid_: Defence in depth, double check
-
 **Policy Fallback**:
-The decision the native permission model supplies for a resource that no policy covers. Under Layered Authorization it can only restrict an access, never grant one.
+The native permission decision used on an admitted path when no applicable policy resolves the request. Fallback does not determine the behavior for an unknown identity or an unreadable policy store.
 _Avoid_: Default allow, permissive mode
 
 **Audit Boundary**:
-The declared set of events a deployment deliberately does not persist, stated with its reason and excluding every denial. Events outside the boundary are retained.
+The declared event coverage and retention boundary of a management or native data-plane audit path. It separates intended coverage from failure modes that can make evidence unavailable.
 _Avoid_: Log filter, sampling
 
 **Revocation Residual Window**:
