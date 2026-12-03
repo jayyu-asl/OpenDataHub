@@ -34,7 +34,7 @@ func RegisterAudit(r *Registry, deps AuditDeps) {
 				Fail(w, r, http.StatusInternalServerError, CodeInternal, nil)
 				return
 			}
-			writeJSON(w, r, http.StatusOK, result)
+			WriteJSON(w, r, http.StatusOK, result)
 		},
 	})
 }

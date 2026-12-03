@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -15,6 +16,11 @@ const (
 	DefaultBasePath         = "/"
 	DefaultHostContractPath = "/etc/odh/host-contract.json"
 	EnvDatabaseDSN          = "ODH_DATABASE_DSN"
+
+	DefaultSessionIdle     = 15 * time.Minute
+	DefaultSessionAbsolute = 12 * time.Hour
+	DefaultBootstrapTTL    = 60 * time.Minute
+	DefaultCookieSecure    = true
 )
 
 type Database struct {
@@ -25,12 +31,27 @@ type HostContract struct {
 	Path string `yaml:"path"`
 }
 
+type Auth struct {
+	SessionIdle     *time.Duration `yaml:"session_idle"`
+	SessionAbsolute *time.Duration `yaml:"session_absolute"`
+	CookieSecure    *bool          `yaml:"cookie_secure"`
+	BootstrapTTL    *time.Duration `yaml:"bootstrap_ttl"`
+}
+
+type AuthPolicy struct {
+	SessionIdle     time.Duration
+	SessionAbsolute time.Duration
+	BootstrapTTL    time.Duration
+	CookieSecure    bool
+}
+
 type Config struct {
 	Listen       string       `yaml:"listen"`
 	BasePath     string       `yaml:"base_path"`
 	StateDir     string       `yaml:"state_dir"`
 	Database     Database     `yaml:"database"`
 	HostContract HostContract `yaml:"host_contract"`
+	Auth         Auth         `yaml:"auth"`
 }
 
 type keys map[string]keys
@@ -41,6 +62,12 @@ var knownKeys = keys{
 	"state_dir":     {},
 	"database":      keys{"dsn": {}},
 	"host_contract": keys{"path": {}},
+	"auth": keys{
+		"session_idle":     {},
+		"session_absolute": {},
+		"cookie_secure":    {},
+		"bootstrap_ttl":    {},
+	},
 }
 
 func Load(path string) (Config, error) {
@@ -81,6 +108,22 @@ func (c *Config) applyDefaults() {
 	if c.HostContract.Path == "" {
 		c.HostContract.Path = DefaultHostContractPath
 	}
+	if c.Auth.SessionIdle == nil {
+		idle := DefaultSessionIdle
+		c.Auth.SessionIdle = &idle
+	}
+	if c.Auth.SessionAbsolute == nil {
+		absolute := DefaultSessionAbsolute
+		c.Auth.SessionAbsolute = &absolute
+	}
+	if c.Auth.BootstrapTTL == nil {
+		ttl := DefaultBootstrapTTL
+		c.Auth.BootstrapTTL = &ttl
+	}
+	if c.Auth.CookieSecure == nil {
+		secure := DefaultCookieSecure
+		c.Auth.CookieSecure = &secure
+	}
 }
 
 func (c *Config) applyEnvironment() {
@@ -118,7 +161,37 @@ func (c Config) validate() error {
 	if !filepath.IsAbs(c.HostContract.Path) {
 		return fmt.Errorf("config: invalid value for host_contract.path")
 	}
+
+	if *c.Auth.SessionIdle <= 0 {
+		return fmt.Errorf("config: invalid value for auth.session_idle")
+	}
+	if *c.Auth.SessionAbsolute <= 0 {
+		return fmt.Errorf("config: invalid value for auth.session_absolute")
+	}
+	if *c.Auth.SessionIdle >= *c.Auth.SessionAbsolute {
+		return fmt.Errorf("config: invalid value for auth.session_idle: it must be shorter than auth.session_absolute")
+	}
+	if *c.Auth.BootstrapTTL <= 0 {
+		return fmt.Errorf("config: invalid value for auth.bootstrap_ttl")
+	}
 	return nil
+}
+
+func (a Auth) Policy() AuthPolicy {
+	policy := AuthPolicy{}
+	if a.SessionIdle != nil {
+		policy.SessionIdle = *a.SessionIdle
+	}
+	if a.SessionAbsolute != nil {
+		policy.SessionAbsolute = *a.SessionAbsolute
+	}
+	if a.BootstrapTTL != nil {
+		policy.BootstrapTTL = *a.BootstrapTTL
+	}
+	if a.CookieSecure != nil {
+		policy.CookieSecure = *a.CookieSecure
+	}
+	return policy
 }
 
 func portOf(listen string) (int, error) {
