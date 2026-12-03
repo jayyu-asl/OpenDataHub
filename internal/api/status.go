@@ -35,7 +35,7 @@ func RegisterStatus(r *Registry, deps StatusDeps) {
 		Public:   true,
 		Response: HealthResponse{},
 		Handler: func(w http.ResponseWriter, r *http.Request) {
-			writeJSON(w, r, http.StatusOK, HealthResponse{Status: "ok"})
+			WriteJSON(w, r, http.StatusOK, HealthResponse{Status: "ok"})
 		},
 	})
 
@@ -57,7 +57,7 @@ func RegisterStatus(r *Registry, deps StatusDeps) {
 					return
 				}
 			}
-			writeJSON(w, r, http.StatusOK, ReadinessResponse{Status: "ok"})
+			WriteJSON(w, r, http.StatusOK, ReadinessResponse{Status: "ok"})
 		},
 	})
 
@@ -70,7 +70,7 @@ func RegisterStatus(r *Registry, deps StatusDeps) {
 		Public:   true,
 		Response: version.Info{},
 		Handler: func(w http.ResponseWriter, r *http.Request) {
-			writeJSON(w, r, http.StatusOK, deps.Version)
+			WriteJSON(w, r, http.StatusOK, deps.Version)
 		},
 	})
 }

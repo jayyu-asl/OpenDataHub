@@ -2,6 +2,8 @@ package api
 
 import (
 	"encoding/json"
+	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/invopop/jsonschema"
@@ -104,7 +106,11 @@ func describeOperation(reflector *jsonschema.Reflector, op Operation) specRoute 
 	if op.Response != nil {
 		ok.Content = jsonContent(schemaOf(reflector, op.Response))
 	}
-	route.Responses["200"] = ok
+	status := op.Success
+	if status == 0 {
+		status = http.StatusOK
+	}
+	route.Responses[strconv.Itoa(status)] = ok
 	route.Responses["default"] = specResponse{
 		Description: "error",
 		Content:     jsonContent(schemaOf(reflector, ErrorEnvelope{})),

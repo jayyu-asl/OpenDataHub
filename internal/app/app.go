@@ -6,12 +6,14 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
+	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/version"
 )
 
 type Dependencies struct {
 	Store *store.DB
+	Auth  *auth.Service
 }
 
 func Registry(deps Dependencies) *api.Registry {
@@ -21,11 +23,19 @@ func Registry(deps Dependencies) *api.Registry {
 		Ready:   deps.ready,
 	})
 	api.RegisterAudit(registry, api.AuditDeps{Verify: deps.verifyAudit})
+	auth.Register(registry, deps.Auth)
 	return registry
 }
 
 func Spec() ([]byte, error) {
 	return Registry(Dependencies{}).Spec()
+}
+
+func (d Dependencies) Authorizer() api.Authorizer {
+	if d.Auth == nil {
+		return nil
+	}
+	return d.Auth
 }
 
 func (d Dependencies) ready(ctx context.Context) error {
