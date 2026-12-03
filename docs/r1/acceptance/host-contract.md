@@ -27,17 +27,35 @@ role manifest (roles, instances, paths, packages, native actions)
 
 Both files ship in the handoff packet. Re-running the generator on the same manifest produces the same file, byte for byte, and a manifest change produces a reviewable diff.
 
+### Which host gets which instance
+
+The generator runs **per host** against the admitted role manifest. The host carrying `namenode-nn1` gets entries naming `nn1`; the host carrying `namenode-nn2` gets `nn2`. Nothing is granted host-wide "just in case", and a host never carries an entry for an instance it does not run.
+
+Placement is editable (`ODH-TOPO-003`), so a placement change is a manifest change: regenerate, review the diff, run `visudo -c`, then install. A file that no longer matches the manifest is a **detected drift**, not a silent widening. `PRIV-B` includes the drift check.
+
 ### Generation rules
 
-1. One entry per command and literal argument vector. Nothing is matched by pattern.
+1. One entry per command and argument vector. Wildcards are admitted only in the three positions listed below; every other position is a literal.
 2. The run-as identity is written into the entry: `(root)` for service and file effects, the specific role account for a native command that must use its own Kerberos identity.
-3. No wildcard, no `ALL` command token, no `sudo sh -c`, no `env`, no interpreter, no caller-supplied path, package, unit or identity.
-4. File effects are literal source-to-destination pairs with fixed mode and owner, so an entry can never read an arbitrary file or write an arbitrary path.
-5. Package entries are generated one package at a time from the signed closure. The list is long on purpose; its length is the price of auditability.
+3. No `ALL` command token, no `sudo sh -c`, no `env`, no interpreter, no `find -exec`, and no caller-supplied executable path, run-as identity, destination path, keytab or principal.
+4. File effects name a literal mode, owner and destination; the only admitted source wildcard is a digest-verified bundle subtree.
+5. Package entries use the signed offline repository, not a package name chosen at runtime.
 6. `check`-style probes need no entry: `findmnt`, `df`, `stat`, `systemctl show`, `journalctl` through group membership, REST reads and hashing are all unprivileged.
 7. The generated file is verified with `visudo -c` and diffed against the manifest before handoff.
 
-The effect class of each action stays declared in the operation definition schema, as decided earlier, but it is an audit and approval property. It is **not** the privilege mechanism: `sudoers` carries the privilege, and it names real commands.
+### Wildcard policy
+
+Three admitted positions. Everything else literal.
+
+| Id | Admitted pattern | Why the surrounding literals bound it |
+| --- | --- | --- |
+| W1 | `/usr/bin/systemctl <start\|stop\|restart> odh-<role-family>-*.service` | The verb, the path and the unit family are literal; the wildcard only covers the instance id, and a host carries one instance of that family in the admitted shapes |
+| W2 | `/usr/bin/install -m <mode> -o <owner> /opt/odh/bundles/<bundle-id>/etc/* /etc/odh/roles/<role-instance>/conf/` | Source is an immutable, digest-verified bundle subtree; the destination directory, mode and owner are literal, so the wildcard cannot read or write outside the bundle and one role's configuration |
+| W3 | `/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *` (A only) | The repository is the signed closed set; the residual risk is that a compromised A may install any package the closure contains, which the repository signing and closure review own |
+
+Forbidden wildcard positions: executable path, run-as identity, destination path, the `systemctl` verb, authority-moving arguments (`hdfs haadmin -transitionToActive *`, `yarn rmadmin -transitionToActive *`), keytab path, principal, and any `*` following `sh -c` or `env`.
+
+`sudoers` matches the whole command line with `fnmatch`, where `*` also spans `/`. That is exactly why a wildcard is admitted only where the literal text around it already fixes the path, the family or the repository, and why W1 keeps the verb and the unit prefix literal.
 
 ## List A — installation and declared change, granted to A
 
@@ -61,14 +79,16 @@ Every role on the host contributes its own directory, account, configuration, un
 
 ## List B — routine operation, granted to the non-root Agent
 
-Service state per admitted role instance, generated one entry per verb and unit:
+Service state per role family under W1, with the verb and unit prefix literal:
 
 ```
 Defaults:odh-agent !requiretty
-odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-namenode-nn1.service
-odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-namenode-nn1.service
-odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-namenode-nn1.service
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-namenode-*.service
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-namenode-*.service
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-namenode-*.service
 ```
+
+A host that carries several families repeats the three lines per family. A host that carries a single instance may be generated with the literal unit name instead, and the generator records which form it chose.
 
 Native administrative actions, one entry each, with the run-as identity that owns the Kerberos identity for that command:
 
@@ -91,7 +111,8 @@ B's list never contains `dnf`, `useradd`, `groupadd`, `install`, `tar`, `systemc
 
 - The package entries trust the approved offline repository and the signed closure, not the argv: a compromised A can install any package that the signed repo contains. Repo signing and closure review are the control.
 - A literal administrative command can still move authority if B is compromised; that is why approval, fencing and audit live in the operation record, and why `sudoers` is only the last line of defence.
-- A generated file that is not regenerated after a manifest change drifts from the roles actually deployed. Handoff includes the diff check and a drift test.
+- W1 grants every instance of a family on that host. The admitted shapes carry one instance per family per host; a shape that carries two would widen the entry, so the generator refuses that combination instead of silently covering both.
+- A generated file that is not regenerated after a manifest change drifts from the roles actually deployed. Handoff includes the diff check and a drift test in `PRIV-B`.
 
 ## Accounts and paths
 
