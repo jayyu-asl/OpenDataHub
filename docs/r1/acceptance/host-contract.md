@@ -120,6 +120,15 @@ B's list never contains `dnf`, `useradd`, `groupadd`, `install`, `tar`, `systemc
 - A literal administrative command can still move authority if B is compromised; that is why approval, fencing and audit live in the operation record, and `sudoers` is the last line of defence, not the first.
 - A shared list cannot express an exception for one host. A shape that needs one gets its own reviewed addition to the list, not a per-host file.
 
+### When a shape seems to need a per-host exception
+
+A shared list cannot express one host's exception, and that is deliberate. Before adding an entry or reaching for a per-host file, the order is:
+
+1. **Is the operating system already the bound?** Most "only this host" needs are inert elsewhere: the unit is absent, the local configuration is absent, or the role's Kerberos identity is absent, so the command fails before it can act. Examples: `hdfs haadmin -transitionToActive nn1`, `yarn rmadmin -refreshQueues`, `hdfs dfsadmin -refreshNodes`.
+2. **Is the intent actually a different principal?** Co-location is the common case: on a host that runs both a data role and the Manager, the shared List B necessarily covers both units. If the policy is "the Agent never restarts the Manager", split B into two principals — `odh-agent-data` and `odh-agent-mgmt` — installed on the same host set. Do not reintroduce a per-host file.
+3. **Is it customer operations rather than product privilege?** A vendor-mandated command that the customer allows on exactly one host belongs in a declared change window under A, or in the customer's own tooling, not in the shared list.
+4. **Injection is never a privilege question.** Disk detach, network partition, snapshot revert and filesystem fill run as the acceptance account on the acceptance estate; they never enter List A or List B.
+
 ## Accounts and paths
 
 Defaults for platform-packaged services. Native packages keep their own tested accounts and paths. The instance is scoped to its cluster and admitted service role, never inferred from a basename.
