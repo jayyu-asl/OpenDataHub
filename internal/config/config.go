@@ -6,10 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/ui"
 )
 
 const (
@@ -105,6 +106,9 @@ func (c *Config) applyDefaults() {
 	if c.BasePath == "" {
 		c.BasePath = DefaultBasePath
 	}
+	if base, err := ui.NormalizeBasePath(c.BasePath); err == nil {
+		c.BasePath = base
+	}
 	if c.HostContract.Path == "" {
 		c.HostContract.Path = DefaultHostContractPath
 	}
@@ -154,7 +158,7 @@ func (c Config) validate() error {
 		return fmt.Errorf("config: missing required field database.dsn")
 	}
 
-	if !strings.HasPrefix(c.BasePath, "/") {
+	if _, err := ui.NormalizeBasePath(c.BasePath); err != nil {
 		return fmt.Errorf("config: invalid value for base_path")
 	}
 
