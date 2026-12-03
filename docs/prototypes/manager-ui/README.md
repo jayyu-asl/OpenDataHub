@@ -25,7 +25,6 @@ No build, no dependencies. Every state is in the URL.
 | `?sel=q:op-4f2a` | Command detail: step → Target Intent → Attempt → Observation, with fencing value, holder, lease, probe |
 | `?route=hosts` | All hosts |
 | `?route=commands` | All recent commands |
-| `?route=charts` | *removed* — panels live inside a service page |
 | `?route=diagnostics` | Events and log search |
 | `?route=audits` | Management audit, English by decision |
 | `?route=declarations` | The four permanent declaration tables |
