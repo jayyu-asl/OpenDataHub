@@ -108,6 +108,8 @@ CREATE TABLE IF NOT EXISTS management_audit (
     row_hash         varchar(64) NOT NULL
 );
 `},
+		{Version: "0100", Name: "audit_chain", SQL: `CREATE UNIQUE INDEX IF NOT EXISTS management_audit_prev_hash ON management_audit (prev_hash);
+`},
 	},
 	EngineMySQL: {
 		{Version: "0001", Name: "core_records", SQL: `CREATE TABLE IF NOT EXISTS operation (
@@ -210,6 +212,24 @@ CREATE TABLE IF NOT EXISTS management_audit (
     prev_hash        varchar(64)  NULL,
     row_hash         varchar(64)  NOT NULL
 ) ENGINE = InnoDB;
+`},
+		{Version: "0100", Name: "audit_chain", SQL: `SET @odh_audit_chain_present := (
+    SELECT COUNT(*)
+    FROM information_schema.statistics
+    WHERE table_schema = DATABASE()
+      AND table_name = 'management_audit'
+      AND index_name = 'management_audit_prev_hash'
+);
+
+SET @odh_audit_chain_statement := IF(@odh_audit_chain_present = 0,
+    'CREATE UNIQUE INDEX management_audit_prev_hash ON management_audit (prev_hash)',
+    'SELECT 1');
+
+PREPARE odh_audit_chain FROM @odh_audit_chain_statement;
+
+EXECUTE odh_audit_chain;
+
+DEALLOCATE PREPARE odh_audit_chain;
 `},
 	},
 }
