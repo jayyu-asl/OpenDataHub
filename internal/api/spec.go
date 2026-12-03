@@ -95,6 +95,15 @@ func describeOperation(reflector *jsonschema.Reflector, op Operation) specRoute 
 		})
 	}
 
+	for _, query := range op.Query {
+		route.Parameters = append(route.Parameters, specParameter{
+			Name:     query.Name,
+			In:       "query",
+			Required: query.Required,
+			Schema:   &jsonschema.Schema{Type: "string"},
+		})
+	}
+
 	if op.Request != nil {
 		route.RequestBody = &specBody{
 			Required: true,
