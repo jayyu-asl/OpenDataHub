@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/agentchannel"
+	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
@@ -123,6 +124,12 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "operation: " + err.Error()}
 	}
 
+	attempts, err := attempt.New(attempt.Options{DB: database, Epoch: authority})
+	if err != nil {
+		return Refusal{Reason: "attempt: " + err.Error()}
+	}
+	go attempts.RunSweeper(ctx, 0)
+
 	go authority.Heartbeat(ctx)
 	defer release(authority)
 
@@ -140,6 +147,7 @@ func Run(ctx context.Context, opts Options) error {
 		DB:       database,
 		Identity: *identity,
 		Epoch:    authority,
+		Attempts: attempts,
 		Version:  version.Current().Version,
 	})
 	if err != nil {
