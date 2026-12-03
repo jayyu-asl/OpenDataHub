@@ -20,6 +20,7 @@ import (
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
+	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
@@ -47,7 +48,11 @@ func provision(t *testing.T, db *store.DB, f *fixture) provisioned {
 	if err != nil {
 		t.Fatalf("build the inventory service: %v", err)
 	}
-	operations, err := operation.New(operation.Options{DB: db, Epoch: staticEpoch{}})
+	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: staticEpoch{}})
+	if err != nil {
+		t.Fatalf("build the attempt engine: %v", err)
+	}
+	operations, err := operation.New(operation.Options{DB: db, Epoch: staticEpoch{}, Attempts: attempts})
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}
@@ -390,6 +395,111 @@ func TestAClaimWithoutAnAgentCertificateIsRefused(t *testing.T) {
 		_, err = agentv1.NewAgentChannelClient(connection).Claim(claimCtx, &agentv1.ClaimRequest{AgentId: "agent-unenrolled"})
 		if status.Code(err) != codes.Unauthenticated {
 			t.Fatalf("claim without a certificate = %v, want unauthenticated", err)
+		}
+	})
+}
+
+func TestTheAgentSeesTheCancelFlagAndReportsTheObservedStop(t *testing.T) {
+	controllerBinary := build(t, "controller")
+
+	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
+		f := newFixture(t, database.DSN)
+		manager := start(t, controllerBinary, []string{"--config", f.config(t)}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		waitForChannel(t, manager, f.agentAddress)
+
+		db := openDatabase(t, database.DSN)
+		ready := provision(t, db, f)
+		client := agentChannelClient(t, f, ready.agentDir)
+		state := agentState(t, ready.agentDir)
+
+		submitted := ready.submit(t, "seam-b-cancel", observedUnitTarget, "unit_active")
+		claimed := claimWork(t, client, state.AgentID, currentEpoch(t, db))
+		if !claimed.GetHasWork() {
+			t.Fatalf("claim = %+v, want work", claimed)
+		}
+		acknowledged, err := client.Ack(context.Background(), &agentv1.AckRequest{
+			AgentId:   state.AgentID,
+			AttemptId: claimed.GetAttemptId(),
+			Fence:     claimed.GetFence(),
+		})
+		if err != nil || !acknowledged.GetAccepted() {
+			t.Fatalf("ack = %+v (%v), want accepted", acknowledged, err)
+		}
+
+		cancelled, err := ready.operations.Cancel(context.Background(), operation.CancelInput{
+			Scope:         clusterName,
+			OperationID:   submitted.ID,
+			Actor:         "operator@example",
+			Effective:     "operator@example",
+			CorrelationID: "seam-b-cancel",
+		})
+		if err != nil {
+			t.Fatalf("cancel the operation: %v", err)
+		}
+		if cancelled.State != operation.StateCancelling {
+			t.Fatalf("operation state = %s, want cancelling", cancelled.State)
+		}
+		if intent := cancelled.Steps[0].Intents[0]; intent.State != operation.StateCancelling || intent.CancelRequestedAt == nil {
+			t.Fatalf("intent = %+v, want a recorded cancel request", intent)
+		}
+		if again := claimWork(t, client, state.AgentID, currentEpoch(t, db)); again.GetHasWork() {
+			t.Fatalf("a cancelling intent was claimed again: %+v, want a cancel never read as proof", again)
+		}
+
+		renewed, err := client.RenewLease(context.Background(), &agentv1.RenewLeaseRequest{
+			AgentId:   state.AgentID,
+			AttemptId: claimed.GetAttemptId(),
+			Fence:     claimed.GetFence(),
+		})
+		if err != nil {
+			t.Fatalf("renew the lease: %v", err)
+		}
+		if !renewed.GetAccepted() {
+			t.Fatalf("renewal = %+v, want accepted while the stop is outstanding", renewed)
+		}
+		if !renewed.GetCancelRequested() {
+			t.Fatal("the renewal did not carry the cancellation flag")
+		}
+		if renewed.GetLeaseExpiresAt() == nil {
+			t.Fatal("the renewal carried no lease expiry")
+		}
+
+		stopped, err := client.Result(context.Background(), &agentv1.ResultRequest{
+			AgentId:       state.AgentID,
+			AttemptId:     claimed.GetAttemptId(),
+			Fence:         claimed.GetFence(),
+			Outcome:       "observed",
+			Probe:         "unit_active",
+			ObservedState: "inactive",
+		})
+		if err != nil {
+			t.Fatalf("report the observation: %v", err)
+		}
+		if !stopped.GetAccepted() || stopped.GetReason() != "cancelled" {
+			t.Fatalf("result = %+v, want cancelled", stopped)
+		}
+
+		detail, err := ready.operations.Get(context.Background(), clusterName, submitted.ID)
+		if err != nil {
+			t.Fatalf("read the operation: %v", err)
+		}
+		if detail.State != operation.StateCancelled {
+			t.Fatalf("operation state = %s, want cancelled", detail.State)
+		}
+		intent := detail.Steps[0].Intents[0]
+		if intent.State != operation.StateCancelled || intent.DecidingObservationID == "" {
+			t.Fatalf("intent = %+v, want a cancelled intent with its deciding observation", intent)
+		}
+		if len(intent.Observations) != 1 || !intent.Observations[0].Terminal || intent.Observations[0].ObservedState != "inactive" {
+			t.Fatalf("observations = %+v, want the terminal stop observation", intent.Observations)
+		}
+		var terminal bool
+		query := db.Rebind("SELECT terminal FROM observation WHERE observation_id = ?")
+		if err := db.SQL().QueryRowContext(context.Background(), query, intent.DecidingObservationID).Scan(&terminal); err != nil {
+			t.Fatalf("read the deciding observation: %v", err)
+		}
+		if !terminal {
+			t.Fatal("the deciding observation is not terminal")
 		}
 	})
 }

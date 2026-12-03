@@ -476,3 +476,61 @@ func TestLoadRefusesABadEpochSectionByName(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadReadsTheRetrySection(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cfg, err := config.Load(writeConfig(t, validConfig))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if policy := cfg.Retry.Policy(); policy.MaxAutomatic != 2 {
+		t.Errorf("retry max_automatic = %d, want the default 2", policy.MaxAutomatic)
+	}
+
+	configured, err := config.Load(writeConfig(t, validConfig+"retry:\n  max_automatic: 4\n"))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if policy := configured.Retry.Policy(); policy.MaxAutomatic != 4 {
+		t.Errorf("retry max_automatic = %d, want 4", policy.MaxAutomatic)
+	}
+}
+
+func TestLoadRefusesABadRetrySectionByName(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "unknown key",
+			body: validConfig + "retry:\n  attempts: 2\n",
+			want: "config: unknown key retry.attempts",
+		},
+		{
+			name: "zero automatic retries",
+			body: validConfig + "retry:\n  max_automatic: 0\n",
+			want: "config: invalid value for retry.max_automatic",
+		},
+		{
+			name: "negative automatic retries",
+			body: validConfig + "retry:\n  max_automatic: -1\n",
+			want: "config: invalid value for retry.max_automatic",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := config.Load(writeConfig(t, tc.body))
+			if err == nil {
+				t.Fatal("load accepted an invalid retry section")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("reason = %q, want it to contain %q", err.Error(), tc.want)
+			}
+		})
+	}
+}

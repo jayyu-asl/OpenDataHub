@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
@@ -44,6 +45,10 @@ var (
 	ErrNotFound            = errors.New("operation: the operation is not found")
 	ErrIdempotencyMismatch = errors.New("operation: the idempotency key is recorded with a different request")
 	ErrUnattributable      = errors.New("operation: the submission carries no principal")
+	ErrOperationTerminal   = errors.New("operation: the operation already reached a terminal state")
+	ErrIntentNotOpen       = errors.New("operation: the target intent is not open for a decision")
+	ErrDecisionUnknown     = errors.New("operation: the decision is not one of retry, accept_failed, accept_cancelled")
+	ErrAttemptsMissing     = errors.New("operation: the attempt engine is not wired")
 )
 
 var operationStates = []string{
@@ -72,20 +77,23 @@ type EpochAuthority interface {
 }
 
 type Options struct {
-	DB    *store.DB
-	Epoch EpochAuthority
+	DB       *store.DB
+	Epoch    EpochAuthority
+	Attempts *attempt.Manager
 }
 
 type Service struct {
-	db     *store.DB
-	engine store.Engine
-	epoch  EpochAuthority
+	db       *store.DB
+	engine   store.Engine
+	epoch    EpochAuthority
+	attempts *attempt.Manager
 
-	insertOperation string
-	selectOperation string
-	selectSteps     string
-	selectIntents   string
-	selectAttempts  string
+	insertOperation   string
+	selectOperation   string
+	selectSteps       string
+	selectIntents     string
+	selectAttempts    string
+	selectObservation string
 }
 
 type Submission struct {
@@ -104,18 +112,32 @@ type Result struct {
 }
 
 type TargetIntent struct {
-	ID           string    `json:"intent_id"`
-	Ref          string    `json:"ref"`
-	Service      string    `json:"service"`
-	Host         string    `json:"host"`
-	DesiredState string    `json:"desired_state"`
-	Probe        string    `json:"probe"`
-	EffectClass  string    `json:"effect_class"`
-	State        string    `json:"state"`
-	Fence        int64     `json:"fence"`
-	AttemptCount int       `json:"attempt_count"`
-	RefusalKind  string    `json:"refusal_kind"`
-	Attempts     []Attempt `json:"attempts"`
+	ID                    string        `json:"intent_id"`
+	Ref                   string        `json:"ref"`
+	Service               string        `json:"service"`
+	Host                  string        `json:"host"`
+	DesiredState          string        `json:"desired_state"`
+	Probe                 string        `json:"probe"`
+	EffectClass           string        `json:"effect_class"`
+	State                 string        `json:"state"`
+	Fence                 int64         `json:"fence"`
+	AttemptCount          int           `json:"attempt_count"`
+	RetryCount            int           `json:"retry_count"`
+	RefusalKind           string        `json:"refusal_kind"`
+	CancelRequestedAt     *time.Time    `json:"cancel_requested_at" jsonschema:"nullable"`
+	DecidingObservationID string        `json:"deciding_observation_id"`
+	Attempts              []Attempt     `json:"attempts"`
+	Observations          []Observation `json:"observations"`
+}
+
+type Observation struct {
+	ID               string    `json:"observation_id"`
+	AttemptID        string    `json:"attempt_id"`
+	Probe            string    `json:"probe"`
+	ObservedState    string    `json:"observed_state"`
+	SatisfiesSuccess bool      `json:"satisfies_success"`
+	Terminal         bool      `json:"terminal"`
+	ObservedAt       time.Time `json:"observed_at"`
 }
 
 type Attempt struct {
@@ -132,6 +154,7 @@ type StepState struct {
 	ID        string         `json:"step_id"`
 	Ordinal   int            `json:"ordinal"`
 	Name      string         `json:"name"`
+	State     string         `json:"state"`
 	DependsOn []string       `json:"depends_on"`
 	Intents   []TargetIntent `json:"intents"`
 }
@@ -189,6 +212,24 @@ type HistoryFilter struct {
 	Limit   int
 }
 
+type CancelInput struct {
+	Scope         string
+	OperationID   string
+	Actor         string
+	Effective     string
+	CorrelationID string
+}
+
+type DecisionInput struct {
+	Scope         string
+	OperationID   string
+	IntentID      string
+	Decision      string
+	Actor         string
+	Effective     string
+	CorrelationID string
+}
+
 type preparedStep struct {
 	id        string
 	ordinal   int
@@ -228,7 +269,7 @@ func New(opts Options) (*Service, error) {
 	}
 
 	engine := opts.DB.Engine()
-	service := &Service{db: opts.DB, engine: engine, epoch: opts.Epoch}
+	service := &Service{db: opts.DB, engine: engine, epoch: opts.Epoch, attempts: opts.Attempts}
 
 	insert := "INSERT INTO operation (operation_id, idempotency_key, kind, scope, plan_digest, plan_snapshot, request_digest, state, requested_by, approved_by, approved_at, controller_epoch, created_at) " +
 		"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(6), ?, CURRENT_TIMESTAMP(6))"
@@ -237,9 +278,10 @@ func New(opts Options) (*Service, error) {
 	}
 	service.insertOperation = store.Bind(engine, insert)
 	service.selectOperation = store.Bind(engine, "SELECT operation_id, scope, kind, state, plan_digest, request_digest, plan_snapshot, requested_by, approved_by, approved_at, created_at, controller_epoch FROM operation WHERE operation_id = ? AND scope = ?")
-	service.selectSteps = store.Bind(engine, "SELECT step_id, ordinal, name, depends_on FROM operation_step WHERE operation_id = ? ORDER BY ordinal")
-	service.selectIntents = store.Bind(engine, "SELECT t.intent_id, t.step_id, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence, t.attempt_count FROM target_intent t JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY s.ordinal, t.target_ref")
+	service.selectSteps = store.Bind(engine, "SELECT step_id, ordinal, name, state, depends_on FROM operation_step WHERE operation_id = ? ORDER BY ordinal")
+	service.selectIntents = store.Bind(engine, "SELECT t.intent_id, t.step_id, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence, t.attempt_count, t.retry_count, t.cancel_requested_at, t.terminal_observation_id FROM target_intent t JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY s.ordinal, t.target_ref")
 	service.selectAttempts = store.Bind(engine, "SELECT a.attempt_id, a.intent_id, a.fence, a.state, a.refusal_kind, a.issued_at, a.acked_at, a.result_at FROM attempt a JOIN target_intent t ON t.intent_id = a.intent_id JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY a.fence")
+	service.selectObservation = store.Bind(engine, "SELECT o.observation_id, o.intent_id, o.attempt_id, o.probe, o.observed_state, o.satisfies_success, o.terminal, o.observed_at FROM observation o JOIN target_intent t ON t.intent_id = o.intent_id JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY o.observed_at, o.observation_id")
 	return service, nil
 }
 
@@ -310,6 +352,67 @@ func (s *Service) Get(ctx context.Context, scope string, operationID string) (Op
 	record.Steps = steps
 	record.Progress = DeriveProgress(steps)
 	return record, nil
+}
+
+func (s *Service) Cancel(ctx context.Context, input CancelInput) (Operation, error) {
+	if s.attempts == nil {
+		return Operation{}, ErrAttemptsMissing
+	}
+	err := s.attempts.Cancel(ctx, attempt.CancelInput{
+		Scope:         input.Scope,
+		OperationID:   input.OperationID,
+		Actor:         input.Actor,
+		Effective:     input.Effective,
+		CorrelationID: input.CorrelationID,
+	})
+	if err != nil {
+		return Operation{}, mapAttemptError(err)
+	}
+	return s.Get(ctx, input.Scope, input.OperationID)
+}
+
+func (s *Service) Decide(ctx context.Context, input DecisionInput) (Operation, error) {
+	if s.attempts == nil {
+		return Operation{}, ErrAttemptsMissing
+	}
+	if !decisionKnown(input.Decision) {
+		return Operation{}, ErrDecisionUnknown
+	}
+	_, err := s.attempts.Decide(ctx, attempt.OperatorDecisionInput{
+		Scope:         input.Scope,
+		OperationID:   input.OperationID,
+		IntentID:      input.IntentID,
+		Decision:      input.Decision,
+		Actor:         input.Actor,
+		Effective:     input.Effective,
+		CorrelationID: input.CorrelationID,
+	})
+	if err != nil {
+		return Operation{}, mapAttemptError(err)
+	}
+	return s.Get(ctx, input.Scope, input.OperationID)
+}
+
+func mapAttemptError(err error) error {
+	switch {
+	case errors.Is(err, attempt.ErrOperationNotFound), errors.Is(err, attempt.ErrIntentNotFound):
+		return ErrNotFound
+	case errors.Is(err, attempt.ErrOperationTerminal):
+		return ErrOperationTerminal
+	case errors.Is(err, attempt.ErrIntentNotOpen):
+		return ErrIntentNotOpen
+	case errors.Is(err, attempt.ErrDecisionUnknown):
+		return ErrDecisionUnknown
+	}
+	return err
+}
+
+func decisionKnown(decision string) bool {
+	switch decision {
+	case attempt.DecisionRetry, attempt.DecisionAcceptFailed, attempt.DecisionAcceptCancelled:
+		return true
+	}
+	return false
 }
 
 func (s *Service) History(ctx context.Context, filter HistoryFilter) ([]Summary, error) {
@@ -597,7 +700,7 @@ func (s *Service) readSteps(ctx context.Context, operationID string) ([]StepStat
 	for rows.Next() {
 		var step StepState
 		var dependsOn string
-		if err := rows.Scan(&step.ID, &step.Ordinal, &step.Name, &dependsOn); err != nil {
+		if err := rows.Scan(&step.ID, &step.Ordinal, &step.Name, &step.State, &dependsOn); err != nil {
 			return nil, fmt.Errorf("operation: cannot read an operation step: %w", err)
 		}
 		if err := json.Unmarshal([]byte(dependsOn), &step.DependsOn); err != nil {
@@ -623,15 +726,24 @@ func (s *Service) readSteps(ctx context.Context, operationID string) ([]StepStat
 	for intents.Next() {
 		var intent TargetIntent
 		var stepID string
+		var cancelRequestedAt sql.NullTime
+		var terminalObservationID sql.NullString
 		if err := intents.Scan(&intent.ID, &stepID, &intent.Ref, &intent.Service, &intent.Host,
-			&intent.DesiredState, &intent.Probe, &intent.EffectClass, &intent.State, &intent.Fence, &intent.AttemptCount); err != nil {
+			&intent.DesiredState, &intent.Probe, &intent.EffectClass, &intent.State, &intent.Fence, &intent.AttemptCount,
+			&intent.RetryCount, &cancelRequestedAt, &terminalObservationID); err != nil {
 			return nil, fmt.Errorf("operation: cannot read a target intent: %w", err)
 		}
+		if cancelRequestedAt.Valid {
+			moment := cancelRequestedAt.Time.UTC()
+			intent.CancelRequestedAt = &moment
+		}
+		intent.DecidingObservationID = terminalObservationID.String
 		index, found := byID[stepID]
 		if !found {
 			continue
 		}
 		intent.Attempts = []Attempt{}
+		intent.Observations = []Observation{}
 		steps[index].Intents = append(steps[index].Intents, intent)
 	}
 	if err := intents.Err(); err != nil {
@@ -639,6 +751,9 @@ func (s *Service) readSteps(ctx context.Context, operationID string) ([]StepStat
 	}
 
 	if err := s.readAttempts(ctx, operationID, steps); err != nil {
+		return nil, err
+	}
+	if err := s.readObservations(ctx, operationID, steps); err != nil {
 		return nil, err
 	}
 	return steps, nil
@@ -651,12 +766,7 @@ func (s *Service) readAttempts(ctx context.Context, operationID string, steps []
 	}
 	defer func() { _ = rows.Close() }()
 
-	positions := map[string][2]int{}
-	for stepIndex, step := range steps {
-		for intentIndex, intent := range step.Intents {
-			positions[intent.ID] = [2]int{stepIndex, intentIndex}
-		}
-	}
+	positions := positionsOf(steps)
 
 	for rows.Next() {
 		var record Attempt
@@ -688,6 +798,47 @@ func (s *Service) readAttempts(ctx context.Context, operationID string, steps []
 		return fmt.Errorf("operation: cannot read the operation attempts: %w", err)
 	}
 	return nil
+}
+
+func (s *Service) readObservations(ctx context.Context, operationID string, steps []StepState) error {
+	rows, err := s.db.SQL().QueryContext(ctx, s.selectObservation, operationID)
+	if err != nil {
+		return fmt.Errorf("operation: cannot read the operation observations: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	positions := positionsOf(steps)
+
+	for rows.Next() {
+		var record Observation
+		var intentID string
+		var attemptID sql.NullString
+		if err := rows.Scan(&record.ID, &intentID, &attemptID, &record.Probe, &record.ObservedState, &record.SatisfiesSuccess, &record.Terminal, &record.ObservedAt); err != nil {
+			return fmt.Errorf("operation: cannot read an operation observation: %w", err)
+		}
+		record.AttemptID = attemptID.String
+		record.ObservedAt = record.ObservedAt.UTC()
+		position, found := positions[intentID]
+		if !found {
+			continue
+		}
+		intent := &steps[position[0]].Intents[position[1]]
+		intent.Observations = append(intent.Observations, record)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("operation: cannot read the operation observations: %w", err)
+	}
+	return nil
+}
+
+func positionsOf(steps []StepState) map[string][2]int {
+	positions := map[string][2]int{}
+	for stepIndex, step := range steps {
+		for intentIndex, intent := range step.Intents {
+			positions[intent.ID] = [2]int{stepIndex, intentIndex}
+		}
+	}
+	return positions
 }
 
 func (s *Service) controllerEpoch() int64 {
