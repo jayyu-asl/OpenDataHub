@@ -1,0 +1,16 @@
+SET @odh_operation_request_digest = (SELECT IF(COUNT(*) = 0, CONCAT('ALTER TABLE operation ADD COLUMN request_digest varchar(64) NOT NULL DEFAULT ', CHAR(39), CHAR(39)), 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'operation' AND COLUMN_NAME = 'request_digest');
+PREPARE odh_operation_request_digest_stmt FROM @odh_operation_request_digest;
+EXECUTE odh_operation_request_digest_stmt;
+DEALLOCATE PREPARE odh_operation_request_digest_stmt;
+SET @odh_target_intent_service = (SELECT IF(COUNT(*) = 0, CONCAT('ALTER TABLE target_intent ADD COLUMN service varchar(255) NOT NULL DEFAULT ', CHAR(39), CHAR(39)), 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_intent' AND COLUMN_NAME = 'service');
+PREPARE odh_target_intent_service_stmt FROM @odh_target_intent_service;
+EXECUTE odh_target_intent_service_stmt;
+DEALLOCATE PREPARE odh_target_intent_service_stmt;
+SET @odh_target_intent_host = (SELECT IF(COUNT(*) = 0, CONCAT('ALTER TABLE target_intent ADD COLUMN host varchar(255) NOT NULL DEFAULT ', CHAR(39), CHAR(39)), 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_intent' AND COLUMN_NAME = 'host');
+PREPARE odh_target_intent_host_stmt FROM @odh_target_intent_host;
+EXECUTE odh_target_intent_host_stmt;
+DEALLOCATE PREPARE odh_target_intent_host_stmt;
+SET @odh_target_intent_service_host = (SELECT IF(COUNT(*) = 0, 'CREATE INDEX target_intent_service_host ON target_intent (service, host)', 'SELECT 1') FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_intent' AND INDEX_NAME = 'target_intent_service_host');
+PREPARE odh_target_intent_service_host_stmt FROM @odh_target_intent_service_host;
+EXECUTE odh_target_intent_service_host_stmt;
+DEALLOCATE PREPARE odh_target_intent_service_host_stmt;
