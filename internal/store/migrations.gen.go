@@ -264,6 +264,13 @@ ALTER TABLE target_intent ADD COLUMN IF NOT EXISTS last_attempt_id varchar(64);
 
 CREATE INDEX IF NOT EXISTS target_intent_last_attempt ON target_intent (last_attempt_id);
 `},
+		{Version: "0925", Name: "agent_watermark", SQL: `CREATE TABLE IF NOT EXISTS agent_watermark (
+    agent_id            varchar(64) NOT NULL PRIMARY KEY,
+    evicted_through_seq bigint      NOT NULL DEFAULT 0,
+    updated_at          timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT agent_watermark_sequence_present CHECK (evicted_through_seq >= 0)
+);
+`},
 	},
 	EngineMySQL: {
 		{Version: "0001", Name: "core_records", SQL: `CREATE TABLE IF NOT EXISTS operation (
@@ -557,6 +564,13 @@ SET @odh_target_intent_last_attempt_index = (SELECT IF(COUNT(*) = 0, 'CREATE IND
 PREPARE odh_target_intent_last_attempt_index_stmt FROM @odh_target_intent_last_attempt_index;
 EXECUTE odh_target_intent_last_attempt_index_stmt;
 DEALLOCATE PREPARE odh_target_intent_last_attempt_index_stmt;
+`},
+		{Version: "0925", Name: "agent_watermark", SQL: `CREATE TABLE IF NOT EXISTS agent_watermark (
+    agent_id            varchar(64) NOT NULL PRIMARY KEY,
+    evicted_through_seq bigint      NOT NULL DEFAULT 0,
+    updated_at          datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT agent_watermark_sequence_present CHECK (evicted_through_seq >= 0)
+) ENGINE = InnoDB;
 `},
 	},
 }
