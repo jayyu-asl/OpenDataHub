@@ -39,6 +39,7 @@ const (
 	ReasonAlreadyRecorded = "already_recorded"
 	ReasonStaleFence      = "stale_fence"
 	ReasonInvalidResult   = "invalid_result"
+	ReasonEvidenceEvicted = "evidence_evicted"
 
 	actionAttemptIssue     = "attempt_issue"
 	actionIntentCompleted  = "intent_completed"
@@ -83,6 +84,8 @@ type Manager struct {
 
 	selectClaimable string
 	claimIntent     string
+	readWatermark   string
+	writeWatermark  string
 }
 
 type ClaimInput struct {
@@ -123,6 +126,7 @@ type ResultInput struct {
 	Probe             string
 	ObservedState     string
 	MissingPrivileges []string
+	EvictedThroughSeq uint64
 	CorrelationID     string
 }
 
@@ -172,6 +176,14 @@ SET state = 'claimed', fence = fence + 1, holder = ?, heartbeat_at = CURRENT_TIM
 WHERE intent_id = ?
   AND state IN ('not_run', 'unresolved')
   AND (lease_expires_at IS NULL OR lease_expires_at < CURRENT_TIMESTAMP(6))`)
+	manager.readWatermark = store.Bind(manager.engine, "SELECT evicted_through_seq FROM agent_watermark WHERE agent_id = ?")
+	watermark := "INSERT INTO agent_watermark (agent_id, evicted_through_seq, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP(6))"
+	if manager.engine == store.EngineMySQL {
+		watermark += " ON DUPLICATE KEY UPDATE evicted_through_seq = VALUES(evicted_through_seq), updated_at = CURRENT_TIMESTAMP(6)"
+	} else {
+		watermark += " ON CONFLICT (agent_id) DO UPDATE SET evicted_through_seq = EXCLUDED.evicted_through_seq, updated_at = CURRENT_TIMESTAMP(6)"
+	}
+	manager.writeWatermark = store.Bind(manager.engine, watermark)
 	return manager, nil
 }
 
