@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package odh.agent.v1;
 
+import "google/protobuf/timestamp.proto";
+
 option go_package = "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1;agentv1";
 
 service AgentChannel {
@@ -9,6 +11,27 @@ service AgentChannel {
   rpc Hello(HelloRequest) returns (HelloResponse);
   rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
   rpc Renew(RenewRequest) returns (RenewResponse);
+  rpc Claim(ClaimRequest) returns (ClaimResponse);
+  rpc Ack(AckRequest) returns (AckResponse);
+  rpc RenewLease(RenewLeaseRequest) returns (RenewLeaseResponse);
+  rpc Result(ResultRequest) returns (ResultResponse);
+}
+
+enum EffectKind {
+  EFFECT_KIND_UNSPECIFIED = 0;
+  EFFECT_KIND_UNIT_START = 1;
+  EFFECT_KIND_UNIT_STOP = 2;
+  EFFECT_KIND_UNIT_RESTART = 3;
+  EFFECT_KIND_ACTUATOR_START = 4;
+  EFFECT_KIND_ACTUATOR_STOP = 5;
+  EFFECT_KIND_PROBE = 6;
+  EFFECT_KIND_PATRONI_CALL = 7;
+}
+
+message Effect {
+  EffectKind kind = 1;
+  string unit = 2;
+  string target = 3;
 }
 
 message EnrollRequest {
@@ -65,4 +88,61 @@ message RenewResponse {
   string certificate_pem = 4;
   repeated string chain_pem = 5;
   int64 not_after = 6;
+}
+
+message ClaimRequest {
+  string agent_id = 1;
+  int64 epoch_seen = 2;
+}
+
+message ClaimResponse {
+  bool has_work = 1;
+  string attempt_id = 2;
+  int64 fence = 3;
+  string intent_id = 4;
+  string target_ref = 5;
+  Effect effect = 6;
+  string probe = 7;
+  string effect_class = 8;
+  google.protobuf.Timestamp lease_expires_at = 9;
+  string reason = 10;
+}
+
+message AckRequest {
+  string agent_id = 1;
+  string attempt_id = 2;
+  int64 fence = 3;
+}
+
+message AckResponse {
+  bool accepted = 1;
+  string reason = 2;
+}
+
+message RenewLeaseRequest {
+  string agent_id = 1;
+  string attempt_id = 2;
+  int64 fence = 3;
+}
+
+message RenewLeaseResponse {
+  bool accepted = 1;
+  google.protobuf.Timestamp lease_expires_at = 2;
+  string reason = 3;
+}
+
+message ResultRequest {
+  string agent_id = 1;
+  string attempt_id = 2;
+  int64 fence = 3;
+  string outcome = 4;
+  string refusal_kind = 5;
+  string probe = 6;
+  string observed_state = 7;
+  repeated string missing_privileges = 8;
+}
+
+message ResultResponse {
+  bool accepted = 1;
+  string reason = 2;
 }

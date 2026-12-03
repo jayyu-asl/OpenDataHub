@@ -1485,6 +1485,65 @@ var documentJSON = []byte(`{
                                 },
                                 "attempt_count": {
                                   "type": "integer"
+                                },
+                                "refusal_kind": {
+                                  "type": "string"
+                                },
+                                "attempts": {
+                                  "items": {
+                                    "properties": {
+                                      "attempt_id": {
+                                        "type": "string"
+                                      },
+                                      "fence": {
+                                        "type": "integer"
+                                      },
+                                      "state": {
+                                        "type": "string"
+                                      },
+                                      "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "issued_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      "acked_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "result_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "attempt_id",
+                                      "fence",
+                                      "state",
+                                      "refusal_kind",
+                                      "issued_at",
+                                      "acked_at",
+                                      "result_at"
+                                    ]
+                                  },
+                                  "type": "array"
                                 }
                               },
                               "additionalProperties": false,
@@ -1499,7 +1558,9 @@ var documentJSON = []byte(`{
                                 "effect_class",
                                 "state",
                                 "fence",
-                                "attempt_count"
+                                "attempt_count",
+                                "refusal_kind",
+                                "attempts"
                               ]
                             },
                             "type": "array"
@@ -2048,6 +2109,65 @@ var documentJSON = []byte(`{
                                 },
                                 "attempt_count": {
                                   "type": "integer"
+                                },
+                                "refusal_kind": {
+                                  "type": "string"
+                                },
+                                "attempts": {
+                                  "items": {
+                                    "properties": {
+                                      "attempt_id": {
+                                        "type": "string"
+                                      },
+                                      "fence": {
+                                        "type": "integer"
+                                      },
+                                      "state": {
+                                        "type": "string"
+                                      },
+                                      "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "issued_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      "acked_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "result_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "attempt_id",
+                                      "fence",
+                                      "state",
+                                      "refusal_kind",
+                                      "issued_at",
+                                      "acked_at",
+                                      "result_at"
+                                    ]
+                                  },
+                                  "type": "array"
                                 }
                               },
                               "additionalProperties": false,
@@ -2062,7 +2182,9 @@ var documentJSON = []byte(`{
                                 "effect_class",
                                 "state",
                                 "fence",
-                                "attempt_count"
+                                "attempt_count",
+                                "refusal_kind",
+                                "attempts"
                               ]
                             },
                             "type": "array"
