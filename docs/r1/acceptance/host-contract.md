@@ -21,16 +21,16 @@ That works because the lists describe **what a principal may do to a role family
 
 - The host's own manifest decides which role instances exist there.
 - `systemd` scopes service actions to units that are actually installed, so a `systemctl restart odh-namenode-*.service` entry on a compute-only host has nothing to act on.
-- A native command needs the local configuration and the local Kerberos identity for that role. On a host that does not run the role, the command fails before it can act.
+- A role actuator unit exists only where the role exists, and it needs that role's keytab and local configuration. On a host that does not run the role, the unit is absent and the restart fails before it can act.
 - A deployment-time **coverage check** verifies that every role in the manifest is covered by an entry in the shared list. A role that the list cannot cover fails deployment instead of prompting a wider list.
 
 ### Instance vocabulary
 
-Control-plane identifiers are a fixed product vocabulary — `nn1`/`nn2`, `rm1`/`rm2`, `jn1`–`jn3`, `zk1`–`zk3`, `hms1`/`hms2`, `rng1`/`rng2`, `af-sch1`/`af-sch2` — so authority-moving commands can stay **literal** in the shared list even though placement is free. Families whose instance count varies with the shape — DataNode, NodeManager, Trino worker — use a family wildcard, because there is no bounded vocabulary to enumerate.
+Control-plane identifiers are a fixed product vocabulary — `nn1`/`nn2`, `rm1`/`rm2`, `jn1`–`jn3`, `zk1`–`zk3`, `hms1`/`hms2`, `rng1`/`rng2`, `af-sch1`/`af-sch2` — so every unit and actuator instance can stay **literal** in the shared list even though placement is free. Families whose instance count varies with the shape — DataNode, NodeManager, Trino worker — use a family wildcard, because there is no bounded vocabulary to enumerate.
 
 ## Why the lists are literal
 
-The reviewed artifact is the `sudoers` file itself, not a template and not a privileged wrapper. A customer security review has to read the actual native commands and be able to say what each one does. A single opaque helper would move that review inside a binary the customer cannot inspect, so there is no helper on either list.
+The reviewed artifact is the `sudoers` file itself, not a template and not a privileged wrapper, together with the actuator unit files it may start. A customer security review has to read the real command and be able to say what it does. A single opaque helper would move that review inside a binary the customer cannot inspect, so there is no helper on either list.
 
 ```text
 role manifest (families, instances, paths, packages, native actions)
@@ -43,8 +43,8 @@ Both files ship in the handoff packet, reviewable once and stable across hosts.
 ### Generation rules
 
 1. One entry per command and argument vector. Wildcards are admitted only in the positions below; every other position is literal.
-2. The run-as identity is written into the entry: `(root)` for service and file effects, the specific role account for a native command that must use its own Kerberos identity.
-3. No `ALL` command token, no `sudo sh -c`, no `env`, no interpreter, no `find -exec`, and no caller-supplied executable path, run-as identity, destination root, keytab or principal.
+2. Every entry in both lists runs as `(root)`, because every entry is either a host installation effect or `systemctl` unit control. A component's identity comes from its unit's `User=`, never from a sudoers run-as clause.
+3. No `ALL` command token, no `sudo sh -c`, no `env`, no interpreter, no `find -exec`, and no caller-supplied executable path, destination root, keytab or principal.
 4. File effects name a literal mode and owner; the only admitted source wildcard is a digest-verified bundle subtree, and the destination root is one of the admitted prefixes, never a caller-chosen path.
 5. Package entries use the signed offline repository, not a package name chosen at runtime.
 6. `check`-style probes need no entry: `findmnt`, `df`, `stat`, `systemctl show`, `journalctl` through group membership, REST reads and hashing are unprivileged.
@@ -60,24 +60,31 @@ Three admitted positions. Everything else literal.
 | W2 | `/usr/bin/install -m <mode> -o <owner> /opt/odh/bundles/<bundle-id>/<subtree>/* /etc/odh/roles/*/conf/` | Source is an immutable, digest-verified bundle subtree; the destination root, mode and owner are literal and only the role-instance leaf is wildcarded, so the wildcard cannot read outside the bundle or write outside the admitted root |
 | W3 | `/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *` (A only) | The repository is the signed closed set; the residual risk is that a compromised A may install any package the closure contains, which repository signing and closure review own |
 
-Forbidden wildcard positions: executable path, run-as identity, the destination root itself (`/etc/odh/`, `/var/lib/odh/`, `/var/log/odh/` and `/etc/systemd/system/` are always literal, and only the leaf below them may be wildcarded), the `systemctl` verb, authority-moving arguments (`hdfs haadmin -transitionToActive nn1` stays literal), keytab path, principal, and any `*` following `sh -c` or `env`.
+Forbidden wildcard positions: executable path, the destination root itself (`/etc/odh/`, `/var/lib/odh/`, `/var/log/odh/` and `/etc/systemd/system/` are always literal, and only the leaf below them may be wildcarded), the `systemctl` verb, any component binary (`hdfs`, `yarn`, `kinit`, `patronictl`) in a list, keytab path, principal, and any `*` following `sh -c` or `env`.
 
 `sudoers` matches the whole command line with `fnmatch`, where `*` also spans `/`. That is why a wildcard is admitted only where the literal text around it already fixes the path, the family or the repository.
 
 ## Which identity each effect needs
 
-Root is only ever for host state and unit control. A native administrative command runs as the service account that owns the Kerberos identity, never as root.
+The two lists belong to two principals: A installs and controls management roles, B controls data-plane and foundation roles. Neither ever becomes a component's identity. A role runs as its own account because its unit says so, not because the Agent is allowed to act as it.
 
-| Effect | Identity in the entry | Why |
+| Effect | Privilege surface | Why |
 | --- | --- | --- |
-| Start, stop or restart a data-plane or foundation role | `(root)` on List B | `systemd` unit control |
-| Start, stop or restart a management role — Manager, management database, single-active authority | `(root)` on List A | Authority is single-active; the Agent never moves it |
-| Package, account, directory, payload, configuration and unit installation | `(root)` on List A | Host installation |
-| Native administrative command — `hdfs haadmin`, `hdfs dfsadmin`, `yarn rmadmin` | `(odh-hdfs)` or `(odh-yarn)` on List B | Needs that service's superuser principal, keytab and local configuration. Root has none of them |
-| Patroni switchover or failover | no entry | The Agent calls the local Patroni REST interface with mutual TLS |
-| Mount, capacity, unit-state and log probes | no entry | Unprivileged |
+| Start, stop or restart a data-plane or foundation role | `systemctl` entry on List B | The unit already declares its own `User=`; the Agent only changes unit state |
+| Start, stop or restart a management role — Manager, management database, single-active authority | `systemctl` entry on List A | Authority is single-active; the Agent never moves it |
+| Package, account, directory, payload, configuration and unit installation | Literal entries on List A | Host installation |
+| Native administrative action — planned NameNode or ResourceManager transition, safe-mode change, namespace save | **No sudo entry at all.** A role actuator unit runs the literal command as the role's own account | The action needs that service's superuser principal, keytab and local configuration; root has none of them, and the Agent is not that account |
+| Patroni switchover or failover | No entry | The Agent calls the local Patroni REST interface with mutual TLS |
+| Mount, capacity, unit-state and log probes | No entry | Unprivileged |
 
-Why a service-account switch appears at all: the keytab is `0400` and owned by the service account, so `odh-agent` cannot use it directly. The alternative — giving the Agent its own administrative keytab — would widen who can act as a cluster superuser far beyond one reviewed `(odh-hdfs)` entry.
+### Role actuators
+
+An action that must run with a component's identity is packaged as an **actuator unit**, for example `odh-hdfs-actuator@nn1.service` with a literal `ExecStart=/opt/odh/bundles/hadoop-3.5.0/bin/hdfs haadmin -transitionToActive nn1` and `User=odh-hdfs`.
+
+- The unit file ships inside the signed bundle and is reviewed with it; the handoff packet lists one `ExecStart` line per actuator.
+- The Agent may only start or stop the unit. It passes no argument, selects no name and supplies no path, so the actuator's command cannot vary at runtime.
+- The same approval, fencing and audit rules apply as for any operation: the actuator is started as the effect of an approved record, and its exit status is evidence, not an outcome.
+- `kinit` needs no entry either: the actuator unit runs as the role account and uses that account's keytab and private credential cache.
 
 ## List A — installation and declared change
 
@@ -102,7 +109,7 @@ Account, directory, payload and unit entries are repeated once per family the pr
 
 ## List B — routine operation
 
-Shared by every host, granted to the non-root Agent:
+Shared by every host, granted to the non-root Agent. Unit state only:
 
 ```
 Defaults:odh-agent !requiretty
@@ -111,29 +118,21 @@ odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-datanode-*.service
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-datanode-*.service
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-namenode-nn1.service
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-namenode-nn2.service
-odh-agent ALL=(odh-hdfs) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/hdfs haadmin -transitionToActive nn1
-odh-agent ALL=(odh-hdfs) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/hdfs haadmin -transitionToStandby nn1
-odh-agent ALL=(odh-hdfs) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/hdfs haadmin -transitionToActive nn2
-odh-agent ALL=(odh-hdfs) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/hdfs haadmin -transitionToStandby nn2
-odh-agent ALL=(odh-hdfs) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/hdfs dfsadmin -safemode enter
-odh-agent ALL=(odh-hdfs) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/hdfs dfsadmin -safemode leave
-odh-agent ALL=(odh-hdfs) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/hdfs dfsadmin -saveNamespace
-odh-agent ALL=(odh-yarn) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/yarn rmadmin -transitionToActive rm1
-odh-agent ALL=(odh-yarn) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/yarn rmadmin -transitionToStandby rm1
-odh-agent ALL=(odh-yarn) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/yarn rmadmin -transitionToActive rm2
-odh-agent ALL=(odh-yarn) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/yarn rmadmin -transitionToStandby rm2
-odh-agent ALL=(odh-yarn) NOPASSWD: /opt/odh/bundles/hadoop-3.5.0/bin/yarn rmadmin -refreshQueues
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-hdfs-actuator@*.service
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-hdfs-actuator@*.service
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-yarn-actuator@*.service
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-yarn-actuator@*.service
 ```
 
-Where an action needs a Kerberos ticket, the corresponding `kinit` entry names the literal keytab and principal under the same role account. Managed PostgreSQL transitions do not appear at all: Patroni is driven through its local REST interface with mutual TLS as the Agent, which needs no privilege.
+There is no `hdfs`, `yarn`, `kinit`, `patronictl` or other component binary on this list. Those run inside their own units, as their own accounts.
 
-B's list never contains `dnf`, `useradd`, `groupadd`, `install`, `tar`, `systemctl enable`, `systemctl daemon-reload`, any write into `/etc/systemd/system`, `/etc/odh` or `/opt/odh/bundles`, or the unit of any management role — the Manager, its management database or anything else whose authority is single-active.
+B's list never contains `dnf`, `useradd`, `groupadd`, `install`, `tar`, `systemctl enable`, `systemctl daemon-reload`, any write into `/etc/systemd/system`, `/etc/odh` or `/opt/odh/bundles`, or the unit of a management role.
 
 ## Residual risk, stated
 
 - The shared list grants a family on every host. On a host that does not run the family the entry is inert — no unit, no configuration, no principal — so the practical blast radius is the units present on that host. The coverage check and the manifest remain the record of intent, and management roles are absent from B by construction rather than by placement.
 - The package entry trusts the approved offline repository and the signed closure, not the argv: a compromised A may install any package the signed repository contains.
-- A literal administrative command can still move authority if B is compromised; that is why approval, fencing and audit live in the operation record, and `sudoers` is the last line of defence, not the first.
+- Starting an actuator is, in effect, acting with the role's identity for one fixed command. That is the admitted boundary: the command is literal, shipped with the bundle, reviewed with it, and cannot be parameterised by the Agent. Approval, fencing and audit stay in the operation record.
 - A shared list cannot express an exception for one host. A shape that needs one gets its own reviewed addition to the list, not a per-host file.
 
 ### When a shape seems to need a per-host exception
