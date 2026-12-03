@@ -11,7 +11,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const DefaultHeartbeat = 10 * time.Second
+const (
+	DefaultHeartbeat = 10 * time.Second
+	DefaultClaim     = time.Second
+)
 
 type Manager struct {
 	Address string `yaml:"address"`
@@ -24,6 +27,7 @@ type Config struct {
 	Hostname   string         `yaml:"hostname"`
 	SSHHostKey string         `yaml:"ssh_host_key"`
 	Heartbeat  *time.Duration `yaml:"heartbeat"`
+	Claim      *time.Duration `yaml:"claim"`
 }
 
 func Load(path string) (Config, error) {
@@ -51,6 +55,10 @@ func (c *Config) applyDefaults() {
 		heartbeat := DefaultHeartbeat
 		c.Heartbeat = &heartbeat
 	}
+	if c.Claim == nil {
+		claim := DefaultClaim
+		c.Claim = &claim
+	}
 }
 
 func (c Config) validate() error {
@@ -75,6 +83,9 @@ func (c Config) validate() error {
 	if c.Heartbeat == nil || *c.Heartbeat <= 0 {
 		return fmt.Errorf("agent config: invalid value for heartbeat")
 	}
+	if c.Claim == nil || *c.Claim <= 0 {
+		return fmt.Errorf("agent config: invalid value for claim")
+	}
 	return nil
 }
 
@@ -83,6 +94,13 @@ func (c Config) HeartbeatInterval() time.Duration {
 		return DefaultHeartbeat
 	}
 	return *c.Heartbeat
+}
+
+func (c Config) ClaimInterval() time.Duration {
+	if c.Claim == nil {
+		return DefaultClaim
+	}
+	return *c.Claim
 }
 
 func (c Config) ServerName() string {

@@ -1,0 +1,416 @@
+package attempt
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/audit"
+	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/store"
+)
+
+const (
+	AttemptIssued         = "issued"
+	AttemptAcked          = "acked"
+	AttemptResultReceived = "result_received"
+	AttemptAbandoned      = "abandoned"
+	AttemptSuperseded     = "superseded"
+
+	IntentClaimed    = "claimed"
+	IntentExecuting  = "executing"
+	IntentCompleted  = "completed"
+	IntentFailed     = "failed"
+	IntentUnresolved = "unresolved"
+
+	StateRunning = "running"
+
+	ReasonEpochNotHeld    = "epoch_not_held"
+	ReasonAgentUnknown    = "agent_unknown"
+	ReasonUnknownAttempt  = "unknown_attempt"
+	ReasonAuthorityLost   = "authority_lost"
+	ReasonAlreadyRecorded = "already_recorded"
+	ReasonStaleFence      = "stale_fence"
+	ReasonInvalidResult   = "invalid_result"
+
+	actionAttemptIssue     = "attempt_issue"
+	actionIntentCompleted  = "intent_completed"
+	actionIntentFailed     = "intent_failed"
+	actionLeaseExpired     = "lease_expired"
+	actionStaleResult      = "stale_result"
+	actionAttemptAbandoned = "attempt_abandoned"
+
+	objectAttempt   = "attempt"
+	objectIntent    = "target_intent"
+	objectOperation = "operation"
+
+	observationSourceAgent = "agent"
+	auditActor             = "manager"
+
+	DefaultLease = 60 * time.Second
+	sweepBatch   = 32
+	idBytes      = 16
+)
+
+var (
+	ErrNoDatabase = errors.New("attempt: the management database is not open")
+	ErrNoEpoch    = errors.New("attempt: the controller epoch authority is not available")
+)
+
+type EpochAuthority interface {
+	Holds() bool
+	Value() int64
+}
+
+type Options struct {
+	DB    *store.DB
+	Epoch EpochAuthority
+	Lease time.Duration
+}
+
+type Manager struct {
+	db     *store.DB
+	engine store.Engine
+	epoch  EpochAuthority
+	lease  time.Duration
+
+	selectClaimable string
+	claimIntent     string
+}
+
+type ClaimInput struct {
+	AgentID string
+	Host    string
+}
+
+type Claimed struct {
+	HasWork        bool
+	Reason         string
+	AttemptID      string
+	IntentID       string
+	TargetRef      string
+	Probe          string
+	EffectClass    string
+	Effect         effect.TypedEffect
+	Fence          int64
+	LeaseExpiresAt time.Time
+}
+
+type Decision struct {
+	Accepted bool
+	Reason   string
+}
+
+type Renewal struct {
+	Accepted       bool
+	LeaseExpiresAt time.Time
+	Reason         string
+}
+
+type ResultInput struct {
+	AgentID           string
+	AttemptID         string
+	Fence             int64
+	Outcome           string
+	RefusalKind       string
+	Probe             string
+	ObservedState     string
+	MissingPrivileges []string
+	CorrelationID     string
+}
+
+type intentRow struct {
+	intentID       string
+	stepID         string
+	operationID    string
+	scope          string
+	operationState string
+	targetRef      string
+	service        string
+	host           string
+	desiredState   string
+	probe          string
+	effectClass    string
+	state          string
+	fence          int64
+	holder         sql.NullString
+}
+
+func New(opts Options) (*Manager, error) {
+	if opts.DB == nil {
+		return nil, ErrNoDatabase
+	}
+	if opts.Epoch == nil {
+		return nil, ErrNoEpoch
+	}
+	lease := opts.Lease
+	if lease <= 0 {
+		lease = DefaultLease
+	}
+
+	manager := &Manager{db: opts.DB, engine: opts.DB.Engine(), epoch: opts.Epoch, lease: lease}
+	manager.selectClaimable = store.Bind(manager.engine, `SELECT t.intent_id, t.step_id, s.operation_id, o.scope, o.state, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence
+FROM target_intent t
+JOIN operation_step s ON s.step_id = t.step_id
+JOIN operation o ON o.operation_id = s.operation_id
+WHERE t.state IN ('not_run', 'unresolved')
+  AND (t.lease_expires_at IS NULL OR t.lease_expires_at < CURRENT_TIMESTAMP(6))
+  AND t.host = ?
+  AND o.state IN ('approved', 'running', 'unresolved')
+ORDER BY t.intent_id
+LIMIT 1
+FOR UPDATE OF t SKIP LOCKED`)
+	manager.claimIntent = store.Bind(manager.engine, `UPDATE target_intent
+SET state = 'claimed', fence = fence + 1, holder = ?, heartbeat_at = CURRENT_TIMESTAMP(6), lease_expires_at = `+manager.leaseExpression()+`, attempt_count = attempt_count + 1
+WHERE intent_id = ?
+  AND state IN ('not_run', 'unresolved')
+  AND (lease_expires_at IS NULL OR lease_expires_at < CURRENT_TIMESTAMP(6))`)
+	return manager, nil
+}
+
+func (m *Manager) Claim(ctx context.Context, input ClaimInput) (Claimed, error) {
+	agentID := strings.TrimSpace(input.AgentID)
+	host := strings.TrimSpace(input.Host)
+	if agentID == "" || host == "" {
+		return Claimed{Reason: ReasonAgentUnknown}, nil
+	}
+	if !m.holds() {
+		return Claimed{Reason: ReasonEpochNotHeld}, nil
+	}
+	if _, err := m.SweepExpired(ctx); err != nil {
+		return Claimed{}, err
+	}
+
+	var claimed Claimed
+	err := m.db.WithTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		intent, found, err := m.readClaimable(ctx, tx, host)
+		if err != nil || !found {
+			return err
+		}
+		derived, ok := effect.Derive(intent.probe, intent.desiredState, intent.service, instanceOf(intent.targetRef))
+		if !ok {
+			return nil
+		}
+
+		affected, err := m.applyClaim(ctx, tx, intent.intentID, agentID)
+		if err != nil || affected == 0 {
+			return err
+		}
+
+		fence, leaseExpires, err := m.readClaim(ctx, tx, intent.intentID)
+		if err != nil {
+			return err
+		}
+		if fence <= intent.fence {
+			return nil
+		}
+
+		attemptID, err := newID("attempt")
+		if err != nil {
+			return err
+		}
+		if err := m.insertAttempt(ctx, tx, attemptID, intent, fence, derived); err != nil {
+			return err
+		}
+		if err := m.markExecuting(ctx, tx, intent.intentID, attemptID, agentID, fence); err != nil {
+			return err
+		}
+		if err := m.supersedeEarlier(ctx, tx, intent.intentID, fence); err != nil {
+			return err
+		}
+		if err := m.markRunning(ctx, tx, intent.operationID, intent.stepID); err != nil {
+			return err
+		}
+		if err := audit.Append(ctx, tx, m.engine, audit.Event{
+			Actor:           agentID,
+			Effective:       agentID,
+			Scope:           intent.scope,
+			Action:          actionAttemptIssue,
+			ObjectType:      objectAttempt,
+			ObjectID:        attemptID,
+			NewState:        AttemptIssued,
+			ControllerEpoch: m.epochValue(),
+			Detail: map[string]any{
+				"intent_id":     intent.intentID,
+				"operation_id":  intent.operationID,
+				"fence":         fence,
+				"effect":        effect.KindName(derived.Kind),
+				"unit":          derived.Unit,
+				"target":        derived.Target,
+				"probe":         intent.probe,
+				"effect_class":  intent.effectClass,
+				"lease_seconds": int64(m.lease / time.Second),
+			},
+			CorrelationID: input.AgentID,
+		}); err != nil {
+			return err
+		}
+
+		claimed = Claimed{
+			HasWork:        true,
+			AttemptID:      attemptID,
+			IntentID:       intent.intentID,
+			TargetRef:      intent.targetRef,
+			Probe:          intent.probe,
+			EffectClass:    intent.effectClass,
+			Effect:         derived,
+			Fence:          fence,
+			LeaseExpiresAt: leaseExpires,
+		}
+		return nil
+	})
+	if err != nil {
+		return Claimed{}, err
+	}
+	return claimed, nil
+}
+
+func (m *Manager) readClaimable(ctx context.Context, tx *sql.Tx, host string) (intentRow, bool, error) {
+	var row intentRow
+	err := tx.QueryRowContext(ctx, m.selectClaimable, host).Scan(
+		&row.intentID, &row.stepID, &row.operationID, &row.scope, &row.operationState, &row.targetRef,
+		&row.service, &row.host, &row.desiredState, &row.probe, &row.effectClass, &row.state, &row.fence,
+	)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return intentRow{}, false, nil
+	case err != nil:
+		return intentRow{}, false, fmt.Errorf("attempt: cannot read a claimable target intent: %w", err)
+	}
+	return row, true, nil
+}
+
+func (m *Manager) applyClaim(ctx context.Context, tx *sql.Tx, intentID, agentID string) (int64, error) {
+	result, err := tx.ExecContext(ctx, m.claimIntent, agentID, intentID)
+	if err != nil {
+		return 0, fmt.Errorf("attempt: cannot claim the target intent: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("attempt: cannot read the claim outcome: %w", err)
+	}
+	return affected, nil
+}
+
+func (m *Manager) readClaim(ctx context.Context, tx *sql.Tx, intentID string) (int64, time.Time, error) {
+	query := store.Bind(m.engine, "SELECT fence, lease_expires_at FROM target_intent WHERE intent_id = ?")
+	var fence int64
+	var leaseExpires sql.NullTime
+	if err := tx.QueryRowContext(ctx, query, intentID).Scan(&fence, &leaseExpires); err != nil {
+		return 0, time.Time{}, fmt.Errorf("attempt: cannot read the claimed target intent: %w", err)
+	}
+	if !leaseExpires.Valid {
+		return 0, time.Time{}, fmt.Errorf("attempt: the claimed target intent carries no lease")
+	}
+	return fence, leaseExpires.Time.UTC(), nil
+}
+
+func (m *Manager) insertAttempt(ctx context.Context, tx *sql.Tx, attemptID string, intent intentRow, fence int64, derived effect.TypedEffect) error {
+	query := store.Bind(m.engine, "INSERT INTO attempt (attempt_id, intent_id, fence, state, command_digest, issued_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP(6))")
+	if _, err := tx.ExecContext(ctx, query, attemptID, intent.intentID, fence, AttemptIssued, commandDigest(intent, fence, derived)); err != nil {
+		return fmt.Errorf("attempt: cannot record the attempt: %w", err)
+	}
+	return nil
+}
+
+func (m *Manager) markExecuting(ctx context.Context, tx *sql.Tx, intentID, attemptID, agentID string, fence int64) error {
+	query := store.Bind(m.engine, "UPDATE target_intent SET state = ?, last_attempt_id = ? WHERE intent_id = ? AND holder = ? AND fence = ?")
+	result, err := tx.ExecContext(ctx, query, IntentExecuting, attemptID, intentID, agentID, fence)
+	if err != nil {
+		return fmt.Errorf("attempt: cannot move the target intent to executing: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("attempt: cannot read the intent update: %w", err)
+	}
+	if affected != 1 {
+		return fmt.Errorf("attempt: the claimed target intent %s is no longer held", intentID)
+	}
+	return nil
+}
+
+func (m *Manager) supersedeEarlier(ctx context.Context, tx *sql.Tx, intentID string, fence int64) error {
+	query := store.Bind(m.engine, "UPDATE attempt SET state = ? WHERE intent_id = ? AND fence < ? AND state IN ('issued', 'acked')")
+	if _, err := tx.ExecContext(ctx, query, AttemptSuperseded, intentID, fence); err != nil {
+		return fmt.Errorf("attempt: cannot supersede the earlier attempt: %w", err)
+	}
+	return nil
+}
+
+func (m *Manager) markRunning(ctx context.Context, tx *sql.Tx, operationID, stepID string) error {
+	stepUpdate := store.Bind(m.engine, "UPDATE operation_step SET state = ? WHERE step_id = ?")
+	if _, err := tx.ExecContext(ctx, stepUpdate, StateRunning, stepID); err != nil {
+		return fmt.Errorf("attempt: cannot move the operation step to running: %w", err)
+	}
+	operationUpdate := store.Bind(m.engine, "UPDATE operation SET state = ?, terminal_at = NULL WHERE operation_id = ? AND state IN ('approved', 'running', 'unresolved')")
+	if _, err := tx.ExecContext(ctx, operationUpdate, StateRunning, operationID); err != nil {
+		return fmt.Errorf("attempt: cannot move the operation to running: %w", err)
+	}
+	return nil
+}
+
+func (m *Manager) holds() bool {
+	return m.epoch != nil && m.epoch.Holds()
+}
+
+func (m *Manager) epochValue() int64 {
+	if m.epoch == nil {
+		return 0
+	}
+	return m.epoch.Value()
+}
+
+func (m *Manager) leaseExpression() string {
+	seconds := int64(m.lease / time.Second)
+	if seconds < 1 {
+		seconds = 1
+	}
+	if m.engine == store.EnginePostgres {
+		return fmt.Sprintf("CURRENT_TIMESTAMP(6) + INTERVAL '%d seconds'", seconds)
+	}
+	return fmt.Sprintf("DATE_ADD(CURRENT_TIMESTAMP(6), INTERVAL %d SECOND)", seconds)
+}
+
+func instanceOf(targetRef string) string {
+	parts := strings.Split(targetRef, "/")
+	if len(parts) != 3 {
+		return targetRef
+	}
+	return parts[2]
+}
+
+func commandDigest(intent intentRow, fence int64, derived effect.TypedEffect) string {
+	encoded, err := json.Marshal(map[string]any{
+		"intent_id":     intent.intentID,
+		"fence":         fence,
+		"effect":        effect.KindName(derived.Kind),
+		"unit":          derived.Unit,
+		"target":        derived.Target,
+		"probe":         intent.probe,
+		"desired_state": intent.desiredState,
+	})
+	if err != nil {
+		return ""
+	}
+	return digestOf(encoded)
+}
+
+func digestOf(content []byte) string {
+	sum := sha256.Sum256(content)
+	return hex.EncodeToString(sum[:])
+}
+
+func newID(prefix string) (string, error) {
+	buffer := make([]byte, idBytes)
+	if _, err := rand.Read(buffer); err != nil {
+		return "", fmt.Errorf("attempt: cannot draw an identifier: %w", err)
+	}
+	return prefix + "_" + hex.EncodeToString(buffer), nil
+}
