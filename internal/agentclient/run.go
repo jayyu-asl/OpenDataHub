@@ -256,7 +256,7 @@ func claim(ctx context.Context, client agentv1.AgentChannelClient, state *State)
 	return response, nil
 }
 
-func renewLease(ctx context.Context, client agentv1.AgentChannelClient, agentID, attemptID string, fence int64, expires time.Time, lost *atomic.Bool, out io.Writer) {
+func renewLease(ctx context.Context, client agentv1.AgentChannelClient, agentID, attemptID string, fence int64, expires time.Time, lost *atomic.Bool, cancelRequested *atomic.Bool, stopEffect context.CancelFunc, out io.Writer) {
 	interval := renewalInterval(expires)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -279,6 +279,11 @@ func renewLease(ctx context.Context, client agentv1.AgentChannelClient, agentID,
 			if !response.GetAccepted() {
 				lost.Store(true)
 				fmt.Fprintf(out, "agent: the lease on attempt %s at fence %d is gone: %s\n", attemptID, fence, response.GetReason())
+				return
+			}
+			if response.GetCancelRequested() {
+				cancelRequested.Store(true)
+				stopEffect()
 				return
 			}
 		}

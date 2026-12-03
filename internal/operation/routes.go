@@ -16,17 +16,29 @@ const (
 	managerOperationsPath = "/api/v1/operations"
 	managerOperationPath  = "/api/v1/operations/{operation_id}"
 
-	operationIDParameter = "operation_id"
+	clusterOperationCancelPath = "/api/v1/clusters/{cluster}/operations/{operation_id}/cancel"
+	managerOperationCancelPath = "/api/v1/operations/{operation_id}/cancel"
+	clusterIntentDecisionPath  = "/api/v1/clusters/{cluster}/operations/{operation_id}/intents/{intent_id}/decision"
 
-	serviceQuery = "service"
-	hostQuery    = "host"
-	stateQuery   = "state"
-	limitQuery   = "limit"
+	operationIDParameter = "operation_id"
+	intentIDParameter    = "intent_id"
+
+	serviceQuery  = "service"
+	hostQuery     = "host"
+	stateQuery    = "state"
+	limitQuery    = "limit"
+	decisionField = "decision"
 
 	ReasonIdempotencyMismatch = "idempotency_mismatch"
+	ReasonTerminal            = "terminal"
+	ReasonNotOpen             = "not_open"
 
 	maxBodyBytes = 1 << 20
 )
+
+type DecisionRequest struct {
+	Decision string `json:"decision"`
+}
 
 type SubmitRequest struct {
 	IdempotencyKey string `json:"idempotency_key"`
@@ -121,6 +133,48 @@ func Register(registry *api.Registry, service *Service) {
 		ManagerWide: true,
 		Response:    Operation{},
 		Handler:     getHandler(service),
+	})
+
+	registry.Add(api.Operation{
+		ID:         "cancelClusterOperation",
+		Method:     http.MethodPost,
+		Path:       clusterOperationCancelPath,
+		Summary:    "Cancel one operation of a Managed Cluster; intents that never ran are cancelled and running ones wait for an observed stop",
+		Tags:       []string{"operation"},
+		Grant:      api.Grant{Verb: "write", Object: "operation"},
+		Mutating:   true,
+		ScopeParam: "cluster",
+		ScopeIn:    api.ScopeInPath,
+		Response:   Operation{},
+		Handler:    cancelHandler(service),
+	})
+
+	registry.Add(api.Operation{
+		ID:          "cancelManagerOperation",
+		Method:      http.MethodPost,
+		Path:        managerOperationCancelPath,
+		Summary:     "Cancel one operation submitted across Managed Clusters, stating the cross-cluster impact",
+		Tags:        []string{"operation"},
+		Grant:       api.Grant{Scope: "*", Verb: "write", Object: "operation"},
+		ManagerWide: true,
+		Mutating:    true,
+		Response:    Operation{},
+		Handler:     cancelHandler(service),
+	})
+
+	registry.Add(api.Operation{
+		ID:         "decideClusterOperationIntent",
+		Method:     http.MethodPost,
+		Path:       clusterIntentDecisionPath,
+		Summary:    "Decide one unresolved or cancelling target intent of a Managed Cluster operation",
+		Tags:       []string{"operation"},
+		Grant:      api.Grant{Verb: "write", Object: "operation"},
+		Mutating:   true,
+		ScopeParam: "cluster",
+		ScopeIn:    api.ScopeInPath,
+		Request:    DecisionRequest{},
+		Response:   Operation{},
+		Handler:    decisionHandler(service),
 	})
 }
 
@@ -225,6 +279,74 @@ func historyHandler(service *Service) http.HandlerFunc {
 	}
 }
 
+func cancelHandler(service *Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if service == nil {
+			unavailable(w, r)
+			return
+		}
+		principal, ok := api.PrincipalFrom(r.Context())
+		if !ok {
+			api.Fail(w, r, http.StatusInternalServerError, api.CodeInternal, nil)
+			return
+		}
+
+		record, err := service.Cancel(r.Context(), CancelInput{
+			Scope:         principal.Scope,
+			OperationID:   r.PathValue(operationIDParameter),
+			Actor:         principal.Identity,
+			Effective:     principal.Effective,
+			CorrelationID: r.Header.Get(api.RequestIDHeader),
+		})
+		if err != nil {
+			refuse(w, r, err)
+			return
+		}
+		api.WriteJSON(w, r, http.StatusOK, record)
+	}
+}
+
+func decisionHandler(service *Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if service == nil {
+			unavailable(w, r)
+			return
+		}
+		principal, ok := api.PrincipalFrom(r.Context())
+		if !ok {
+			api.Fail(w, r, http.StatusInternalServerError, api.CodeInternal, nil)
+			return
+		}
+
+		var request DecisionRequest
+		if !decode(w, r, &request) {
+			return
+		}
+		if request.Decision == "" {
+			api.Fail(w, r, http.StatusBadRequest, api.CodeInvalidRequest, map[string]string{
+				"field":  decisionField,
+				"reason": ReasonRequired,
+			})
+			return
+		}
+
+		record, err := service.Decide(r.Context(), DecisionInput{
+			Scope:         principal.Scope,
+			OperationID:   r.PathValue(operationIDParameter),
+			IntentID:      r.PathValue(intentIDParameter),
+			Decision:      request.Decision,
+			Actor:         principal.Identity,
+			Effective:     principal.Effective,
+			CorrelationID: r.Header.Get(api.RequestIDHeader),
+		})
+		if err != nil {
+			refuse(w, r, err)
+			return
+		}
+		api.WriteJSON(w, r, http.StatusOK, record)
+	}
+}
+
 func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	if err := decoder.Decode(target); err != nil {
@@ -248,6 +370,21 @@ func refuse(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	if errors.Is(err, ErrIdempotencyMismatch) {
 		api.Fail(w, r, http.StatusConflict, api.CodeConflict, map[string]string{"reason": ReasonIdempotencyMismatch})
+		return
+	}
+	if errors.Is(err, ErrOperationTerminal) {
+		api.Fail(w, r, http.StatusConflict, api.CodeConflict, map[string]string{"reason": ReasonTerminal})
+		return
+	}
+	if errors.Is(err, ErrIntentNotOpen) {
+		api.Fail(w, r, http.StatusConflict, api.CodeConflict, map[string]string{"reason": ReasonNotOpen})
+		return
+	}
+	if errors.Is(err, ErrDecisionUnknown) {
+		api.Fail(w, r, http.StatusBadRequest, api.CodeInvalidRequest, map[string]string{
+			"field":  decisionField,
+			"reason": ReasonUnknown,
+		})
 		return
 	}
 	if errors.Is(err, ErrNotFound) {

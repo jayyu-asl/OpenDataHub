@@ -37,14 +37,15 @@ func (s *Server) Claim(ctx context.Context, request *agentv1.ClaimRequest) (*age
 		return nil, err
 	}
 	response := &agentv1.ClaimResponse{
-		HasWork:     claimed.HasWork,
-		Reason:      claimed.Reason,
-		AttemptId:   claimed.AttemptID,
-		Fence:       claimed.Fence,
-		IntentId:    claimed.IntentID,
-		TargetRef:   claimed.TargetRef,
-		Probe:       claimed.Probe,
-		EffectClass: claimed.EffectClass,
+		HasWork:         claimed.HasWork,
+		Reason:          claimed.Reason,
+		AttemptId:       claimed.AttemptID,
+		Fence:           claimed.Fence,
+		IntentId:        claimed.IntentID,
+		TargetRef:       claimed.TargetRef,
+		Probe:           claimed.Probe,
+		EffectClass:     claimed.EffectClass,
+		CancelRequested: claimed.CancelRequested,
 	}
 	if claimed.HasWork {
 		response.Effect = &agentv1.Effect{Kind: claimed.Effect.Kind, Unit: claimed.Effect.Unit, Target: claimed.Effect.Target}
@@ -87,7 +88,7 @@ func (s *Server) RenewLease(ctx context.Context, request *agentv1.RenewLeaseRequ
 	if err != nil {
 		return nil, err
 	}
-	response := &agentv1.RenewLeaseResponse{Accepted: renewal.Accepted, Reason: renewal.Reason}
+	response := &agentv1.RenewLeaseResponse{Accepted: renewal.Accepted, Reason: renewal.Reason, CancelRequested: renewal.CancelRequested}
 	if renewal.Accepted && !renewal.LeaseExpiresAt.IsZero() {
 		response.LeaseExpiresAt = timestamppb.New(renewal.LeaseExpiresAt)
 	}

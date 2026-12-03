@@ -20,6 +20,7 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
+	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
@@ -90,11 +91,12 @@ func (holdingEpoch) Holds() bool { return true }
 func (holdingEpoch) Value() int64 { return 1 }
 
 type fixture struct {
-	db      *store.DB
-	service *auth.Service
-	server  *httptest.Server
-	client  *http.Client
-	guest   *http.Client
+	db       *store.DB
+	service  *auth.Service
+	server   *httptest.Server
+	client   *http.Client
+	guest    *http.Client
+	attempts *attempt.Manager
 }
 
 func newFixture(t *testing.T, db *store.DB) *fixture {
