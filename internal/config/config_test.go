@@ -158,6 +158,16 @@ func TestLoadRefusesInvalidValuesByName(t *testing.T) {
 			body: validConfig + "base_path: \"manager/\"\n",
 			want: "config: invalid value for base_path",
 		},
+		{
+			name: "base path with a dot segment",
+			body: validConfig + "base_path: \"/odh/../etc/\"\n",
+			want: "config: invalid value for base_path",
+		},
+		{
+			name: "base path with a query",
+			body: validConfig + "base_path: \"/odh?x=1\"\n",
+			want: "config: invalid value for base_path",
+		},
 	}
 
 	for _, tc := range cases {
@@ -170,6 +180,18 @@ func TestLoadRefusesInvalidValuesByName(t *testing.T) {
 				t.Fatalf("reason = %q, want it to contain %q", err.Error(), tc.want)
 			}
 		})
+	}
+}
+
+func TestLoadNormalizesTheBasePathToATrailingSlash(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cfg, err := config.Load(writeConfig(t, validConfig+"base_path: \"/odh\"\n"))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.BasePath != "/odh/" {
+		t.Fatalf("base path = %q, want /odh/", cfg.BasePath)
 	}
 }
 
