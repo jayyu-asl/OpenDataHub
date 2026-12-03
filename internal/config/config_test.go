@@ -1,0 +1,199 @@
+package config_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/config"
+)
+
+func writeConfig(t *testing.T, body string) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "odh.yaml")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	return path
+}
+
+const validConfig = `listen: "127.0.0.1:8443"
+state_dir: "/var/lib/odh"
+database:
+  dsn: "postgres://odh:odh@db/odh?sslmode=verify-full"
+`
+
+func TestLoadReadsAStrictConfigAndAppliesDefaults(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cfg, err := config.Load(writeConfig(t, validConfig))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+
+	if cfg.Listen != "127.0.0.1:8443" {
+		t.Errorf("listen = %q", cfg.Listen)
+	}
+	if cfg.StateDir != "/var/lib/odh" {
+		t.Errorf("state dir = %q", cfg.StateDir)
+	}
+	if cfg.Database.DSN != "postgres://odh:odh@db/odh?sslmode=verify-full" {
+		t.Errorf("dsn = %q", cfg.Database.DSN)
+	}
+	if cfg.BasePath != "/" {
+		t.Errorf("base path = %q, want /", cfg.BasePath)
+	}
+	if cfg.HostContract.Path != "/etc/odh/host-contract.json" {
+		t.Errorf("host contract path = %q, want the default", cfg.HostContract.Path)
+	}
+}
+
+func TestLoadRefusesAnUnknownKeyByName(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "top level",
+			body: validConfig + "tls:\n  cert: /etc/odh/tls.crt\n",
+			want: "config: unknown key tls",
+		},
+		{
+			name: "nested",
+			body: `listen: "127.0.0.1:8443"
+state_dir: "/var/lib/odh"
+database:
+  dsn: "postgres://odh:odh@db/odh"
+  pool_size: 5
+`,
+			want: "config: unknown key database.pool_size",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := config.Load(writeConfig(t, tc.body))
+			if err == nil {
+				t.Fatal("load accepted an unknown key")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("reason = %q, want it to contain %q", err.Error(), tc.want)
+			}
+			if !strings.HasPrefix(err.Error(), "config: ") {
+				t.Fatalf("reason = %q, want the config: prefix", err.Error())
+			}
+		})
+	}
+}
+
+func TestLoadRefusesMissingRequiredFieldsByName(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "listen",
+			body: "state_dir: \"/var/lib/odh\"\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\n",
+			want: "config: missing required field listen",
+		},
+		{
+			name: "state dir",
+			body: "listen: \"127.0.0.1:8443\"\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\n",
+			want: "config: missing required field state_dir",
+		},
+		{
+			name: "database dsn",
+			body: "listen: \"127.0.0.1:8443\"\nstate_dir: \"/var/lib/odh\"\n",
+			want: "config: missing required field database.dsn",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := config.Load(writeConfig(t, tc.body))
+			if err == nil {
+				t.Fatal("load accepted a config with a missing required field")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("reason = %q, want it to contain %q", err.Error(), tc.want)
+			}
+		})
+	}
+}
+
+func TestLoadRefusesInvalidValuesByName(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "listen without a port",
+			body: "listen: \"localhost\"\nstate_dir: \"/var/lib/odh\"\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\n",
+			want: "config: invalid value for listen",
+		},
+		{
+			name: "state dir relative",
+			body: "listen: \"127.0.0.1:8443\"\nstate_dir: \"odh\"\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\n",
+			want: "config: invalid value for state_dir",
+		},
+		{
+			name: "listen is a list",
+			body: "listen:\n  - 127.0.0.1:8443\nstate_dir: \"/var/lib/odh\"\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\n",
+			want: "config: invalid value for listen",
+		},
+		{
+			name: "base path without a leading slash",
+			body: validConfig + "base_path: \"manager/\"\n",
+			want: "config: invalid value for base_path",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := config.Load(writeConfig(t, tc.body))
+			if err == nil {
+				t.Fatal("load accepted an invalid value")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("reason = %q, want it to contain %q", err.Error(), tc.want)
+			}
+		})
+	}
+}
+
+func TestLoadRefusesAnUnreadableOrUnparseableFile(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	if _, err := config.Load(filepath.Join(t.TempDir(), "absent.yaml")); err == nil ||
+		!strings.Contains(err.Error(), "config: cannot read config file") {
+		t.Fatalf("absent file reason = %v", err)
+	}
+
+	if _, err := config.Load(writeConfig(t, "listen: [\n")); err == nil ||
+		!strings.Contains(err.Error(), "config: cannot parse config file") {
+		t.Fatalf("unparseable file reason = %v", err)
+	}
+}
+
+func TestLoadTakesTheDatabaseDSNFromTheEnvironment(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "postgres://env:env@db/odh")
+
+	cfg, err := config.Load(writeConfig(t, validConfig))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.Database.DSN != "postgres://env:env@db/odh" {
+		t.Fatalf("dsn = %q, want the environment override", cfg.Database.DSN)
+	}
+}

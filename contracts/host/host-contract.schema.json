@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jayyu-asl/OpenDataHub/contracts/host/host-contract.schema.json",
+  "title": "Host contract manifest",
+  "description": "Evidence that a host was prepared under the host contract. The Manager reads this manifest at startup and refuses to serve when it is absent, unreadable or does not satisfy this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "os_id",
+    "os_version",
+    "principals",
+    "paths"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "os_id": {
+      "enum": [
+        "rhel",
+        "centos",
+        "rocky",
+        "almalinux",
+        "ol"
+      ]
+    },
+    "os_version": {
+      "type": "string",
+      "pattern": "^(8|9)\\.[0-9]+(\\.[0-9]+)?$"
+    },
+    "principals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "install",
+        "agent"
+      ],
+      "properties": {
+        "install": {
+          "$ref": "#/$defs/principal"
+        },
+        "agent": {
+          "$ref": "#/$defs/principal"
+        }
+      }
+    },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "data",
+        "config",
+        "log",
+        "state"
+      ],
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/path"
+        },
+        "config": {
+          "$ref": "#/$defs/path"
+        },
+        "log": {
+          "$ref": "#/$defs/path"
+        },
+        "state": {
+          "$ref": "#/$defs/path"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "principal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "uid"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "uid": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "path": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "owner",
+        "mode"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "type": "string",
+          "pattern": "^0?[0-7]{3}$"
+        }
+      }
+    }
+  }
+}

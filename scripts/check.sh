@@ -42,9 +42,21 @@ run_worktrees() {
 		fail "worktrees live under .worktrees/: git worktree remove <path>, then git worktree add .worktrees/<name> <branch>"
 }
 
+run_go() {
+	echo '== go build'
+	go build ./... ||
+		fail 'go build failed: fix the build before running the gates again'
+	echo '== go vet'
+	go vet ./... ||
+		fail 'go vet failed'
+	echo '== go test'
+	go test ./... ||
+		fail 'go test failed: the contract is not green'
+}
+
 steps=("$@")
 if [ ${#steps[@]} -eq 0 ]; then
-	steps=(comments adr worktrees)
+	steps=(comments adr worktrees go)
 fi
 
 for step in "${steps[@]}"; do
@@ -52,6 +64,7 @@ for step in "${steps[@]}"; do
 	comments) run_comments ;;
 	adr) run_adr ;;
 	worktrees) run_worktrees ;;
-	*) fail "unknown gate: $step (available: comments adr worktrees)" ;;
+	go) run_go ;;
+	*) fail "unknown gate: $step (available: comments adr worktrees go)" ;;
 	esac
 done
