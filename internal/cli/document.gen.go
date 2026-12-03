@@ -1447,6 +1447,9 @@ var documentJSON = []byte(`{
                           "name": {
                             "type": "string"
                           },
+                          "state": {
+                            "type": "string"
+                          },
                           "depends_on": {
                             "items": {
                               "type": "string"
@@ -1486,7 +1489,24 @@ var documentJSON = []byte(`{
                                 "attempt_count": {
                                   "type": "integer"
                                 },
+                                "retry_count": {
+                                  "type": "integer"
+                                },
                                 "refusal_kind": {
+                                  "type": "string"
+                                },
+                                "cancel_requested_at": {
+                                  "oneOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "deciding_observation_id": {
                                   "type": "string"
                                 },
                                 "attempts": {
@@ -1544,6 +1564,46 @@ var documentJSON = []byte(`{
                                     ]
                                   },
                                   "type": "array"
+                                },
+                                "observations": {
+                                  "items": {
+                                    "properties": {
+                                      "observation_id": {
+                                        "type": "string"
+                                      },
+                                      "attempt_id": {
+                                        "type": "string"
+                                      },
+                                      "probe": {
+                                        "type": "string"
+                                      },
+                                      "observed_state": {
+                                        "type": "string"
+                                      },
+                                      "satisfies_success": {
+                                        "type": "boolean"
+                                      },
+                                      "terminal": {
+                                        "type": "boolean"
+                                      },
+                                      "observed_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "observation_id",
+                                      "attempt_id",
+                                      "probe",
+                                      "observed_state",
+                                      "satisfies_success",
+                                      "terminal",
+                                      "observed_at"
+                                    ]
+                                  },
+                                  "type": "array"
                                 }
                               },
                               "additionalProperties": false,
@@ -1559,8 +1619,12 @@ var documentJSON = []byte(`{
                                 "state",
                                 "fence",
                                 "attempt_count",
+                                "retry_count",
                                 "refusal_kind",
-                                "attempts"
+                                "cancel_requested_at",
+                                "deciding_observation_id",
+                                "attempts",
+                                "observations"
                               ]
                             },
                             "type": "array"
@@ -1572,6 +1636,942 @@ var documentJSON = []byte(`{
                           "step_id",
                           "ordinal",
                           "name",
+                          "state",
+                          "depends_on",
+                          "intents"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "progress": {
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "counts": {
+                          "additionalProperties": {
+                            "type": "integer"
+                          },
+                          "type": "object"
+                        },
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "step_id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "total": {
+                                "type": "integer"
+                              },
+                              "counts": {
+                                "additionalProperties": {
+                                  "type": "integer"
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "step_id",
+                              "name",
+                              "total",
+                              "counts"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "total",
+                        "counts",
+                        "steps"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation_id",
+                    "scope",
+                    "kind",
+                    "state",
+                    "plan_digest",
+                    "request_digest",
+                    "plan",
+                    "requested_by",
+                    "approved_by",
+                    "approved_at",
+                    "created_at",
+                    "controller_epoch",
+                    "steps",
+                    "progress"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/operations/{operation_id}/cancel": {
+      "post": {
+        "operationId": "cancelClusterOperation",
+        "summary": "Cancel one operation of a Managed Cluster; intents that never ran are cancelled and running ones wait for an observed stop",
+        "tags": [
+          "operation"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "plan_digest": {
+                      "type": "string"
+                    },
+                    "request_digest": {
+                      "type": "string"
+                    },
+                    "plan": {
+                      "properties": {
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "depends_on": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "targets": {
+                                "items": {
+                                  "properties": {
+                                    "ref": {
+                                      "type": "string"
+                                    },
+                                    "desired_state": {
+                                      "type": "string"
+                                    },
+                                    "probe": {
+                                      "type": "string"
+                                    },
+                                    "effect_class": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "ref",
+                                    "desired_state",
+                                    "probe",
+                                    "effect_class"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "targets"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "steps"
+                      ]
+                    },
+                    "requested_by": {
+                      "type": "string"
+                    },
+                    "approved_by": {
+                      "type": "string"
+                    },
+                    "approved_at": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "controller_epoch": {
+                      "type": "integer"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "step_id": {
+                            "type": "string"
+                          },
+                          "ordinal": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "depends_on": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "intents": {
+                            "items": {
+                              "properties": {
+                                "intent_id": {
+                                  "type": "string"
+                                },
+                                "ref": {
+                                  "type": "string"
+                                },
+                                "service": {
+                                  "type": "string"
+                                },
+                                "host": {
+                                  "type": "string"
+                                },
+                                "desired_state": {
+                                  "type": "string"
+                                },
+                                "probe": {
+                                  "type": "string"
+                                },
+                                "effect_class": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string"
+                                },
+                                "fence": {
+                                  "type": "integer"
+                                },
+                                "attempt_count": {
+                                  "type": "integer"
+                                },
+                                "retry_count": {
+                                  "type": "integer"
+                                },
+                                "refusal_kind": {
+                                  "type": "string"
+                                },
+                                "cancel_requested_at": {
+                                  "oneOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "deciding_observation_id": {
+                                  "type": "string"
+                                },
+                                "attempts": {
+                                  "items": {
+                                    "properties": {
+                                      "attempt_id": {
+                                        "type": "string"
+                                      },
+                                      "fence": {
+                                        "type": "integer"
+                                      },
+                                      "state": {
+                                        "type": "string"
+                                      },
+                                      "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "issued_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      "acked_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "result_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "attempt_id",
+                                      "fence",
+                                      "state",
+                                      "refusal_kind",
+                                      "issued_at",
+                                      "acked_at",
+                                      "result_at"
+                                    ]
+                                  },
+                                  "type": "array"
+                                },
+                                "observations": {
+                                  "items": {
+                                    "properties": {
+                                      "observation_id": {
+                                        "type": "string"
+                                      },
+                                      "attempt_id": {
+                                        "type": "string"
+                                      },
+                                      "probe": {
+                                        "type": "string"
+                                      },
+                                      "observed_state": {
+                                        "type": "string"
+                                      },
+                                      "satisfies_success": {
+                                        "type": "boolean"
+                                      },
+                                      "terminal": {
+                                        "type": "boolean"
+                                      },
+                                      "observed_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "observation_id",
+                                      "attempt_id",
+                                      "probe",
+                                      "observed_state",
+                                      "satisfies_success",
+                                      "terminal",
+                                      "observed_at"
+                                    ]
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "intent_id",
+                                "ref",
+                                "service",
+                                "host",
+                                "desired_state",
+                                "probe",
+                                "effect_class",
+                                "state",
+                                "fence",
+                                "attempt_count",
+                                "retry_count",
+                                "refusal_kind",
+                                "cancel_requested_at",
+                                "deciding_observation_id",
+                                "attempts",
+                                "observations"
+                              ]
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "step_id",
+                          "ordinal",
+                          "name",
+                          "state",
+                          "depends_on",
+                          "intents"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "progress": {
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "counts": {
+                          "additionalProperties": {
+                            "type": "integer"
+                          },
+                          "type": "object"
+                        },
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "step_id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "total": {
+                                "type": "integer"
+                              },
+                              "counts": {
+                                "additionalProperties": {
+                                  "type": "integer"
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "step_id",
+                              "name",
+                              "total",
+                              "counts"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "total",
+                        "counts",
+                        "steps"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation_id",
+                    "scope",
+                    "kind",
+                    "state",
+                    "plan_digest",
+                    "request_digest",
+                    "plan",
+                    "requested_by",
+                    "approved_by",
+                    "approved_at",
+                    "created_at",
+                    "controller_epoch",
+                    "steps",
+                    "progress"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/operations/{operation_id}/intents/{intent_id}/decision": {
+      "post": {
+        "operationId": "decideClusterOperationIntent",
+        "summary": "Decide one unresolved or cancelling target intent of a Managed Cluster operation",
+        "tags": [
+          "operation"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "intent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "decision": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "decision"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "plan_digest": {
+                      "type": "string"
+                    },
+                    "request_digest": {
+                      "type": "string"
+                    },
+                    "plan": {
+                      "properties": {
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "depends_on": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "targets": {
+                                "items": {
+                                  "properties": {
+                                    "ref": {
+                                      "type": "string"
+                                    },
+                                    "desired_state": {
+                                      "type": "string"
+                                    },
+                                    "probe": {
+                                      "type": "string"
+                                    },
+                                    "effect_class": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "ref",
+                                    "desired_state",
+                                    "probe",
+                                    "effect_class"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "targets"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "steps"
+                      ]
+                    },
+                    "requested_by": {
+                      "type": "string"
+                    },
+                    "approved_by": {
+                      "type": "string"
+                    },
+                    "approved_at": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "controller_epoch": {
+                      "type": "integer"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "step_id": {
+                            "type": "string"
+                          },
+                          "ordinal": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "depends_on": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "intents": {
+                            "items": {
+                              "properties": {
+                                "intent_id": {
+                                  "type": "string"
+                                },
+                                "ref": {
+                                  "type": "string"
+                                },
+                                "service": {
+                                  "type": "string"
+                                },
+                                "host": {
+                                  "type": "string"
+                                },
+                                "desired_state": {
+                                  "type": "string"
+                                },
+                                "probe": {
+                                  "type": "string"
+                                },
+                                "effect_class": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string"
+                                },
+                                "fence": {
+                                  "type": "integer"
+                                },
+                                "attempt_count": {
+                                  "type": "integer"
+                                },
+                                "retry_count": {
+                                  "type": "integer"
+                                },
+                                "refusal_kind": {
+                                  "type": "string"
+                                },
+                                "cancel_requested_at": {
+                                  "oneOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "deciding_observation_id": {
+                                  "type": "string"
+                                },
+                                "attempts": {
+                                  "items": {
+                                    "properties": {
+                                      "attempt_id": {
+                                        "type": "string"
+                                      },
+                                      "fence": {
+                                        "type": "integer"
+                                      },
+                                      "state": {
+                                        "type": "string"
+                                      },
+                                      "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "issued_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      "acked_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "result_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "attempt_id",
+                                      "fence",
+                                      "state",
+                                      "refusal_kind",
+                                      "issued_at",
+                                      "acked_at",
+                                      "result_at"
+                                    ]
+                                  },
+                                  "type": "array"
+                                },
+                                "observations": {
+                                  "items": {
+                                    "properties": {
+                                      "observation_id": {
+                                        "type": "string"
+                                      },
+                                      "attempt_id": {
+                                        "type": "string"
+                                      },
+                                      "probe": {
+                                        "type": "string"
+                                      },
+                                      "observed_state": {
+                                        "type": "string"
+                                      },
+                                      "satisfies_success": {
+                                        "type": "boolean"
+                                      },
+                                      "terminal": {
+                                        "type": "boolean"
+                                      },
+                                      "observed_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "observation_id",
+                                      "attempt_id",
+                                      "probe",
+                                      "observed_state",
+                                      "satisfies_success",
+                                      "terminal",
+                                      "observed_at"
+                                    ]
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "intent_id",
+                                "ref",
+                                "service",
+                                "host",
+                                "desired_state",
+                                "probe",
+                                "effect_class",
+                                "state",
+                                "fence",
+                                "attempt_count",
+                                "retry_count",
+                                "refusal_kind",
+                                "cancel_requested_at",
+                                "deciding_observation_id",
+                                "attempts",
+                                "observations"
+                              ]
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "step_id",
+                          "ordinal",
+                          "name",
+                          "state",
                           "depends_on",
                           "intents"
                         ]
@@ -2071,6 +3071,9 @@ var documentJSON = []byte(`{
                           "name": {
                             "type": "string"
                           },
+                          "state": {
+                            "type": "string"
+                          },
                           "depends_on": {
                             "items": {
                               "type": "string"
@@ -2110,7 +3113,24 @@ var documentJSON = []byte(`{
                                 "attempt_count": {
                                   "type": "integer"
                                 },
+                                "retry_count": {
+                                  "type": "integer"
+                                },
                                 "refusal_kind": {
+                                  "type": "string"
+                                },
+                                "cancel_requested_at": {
+                                  "oneOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "deciding_observation_id": {
                                   "type": "string"
                                 },
                                 "attempts": {
@@ -2168,6 +3188,46 @@ var documentJSON = []byte(`{
                                     ]
                                   },
                                   "type": "array"
+                                },
+                                "observations": {
+                                  "items": {
+                                    "properties": {
+                                      "observation_id": {
+                                        "type": "string"
+                                      },
+                                      "attempt_id": {
+                                        "type": "string"
+                                      },
+                                      "probe": {
+                                        "type": "string"
+                                      },
+                                      "observed_state": {
+                                        "type": "string"
+                                      },
+                                      "satisfies_success": {
+                                        "type": "boolean"
+                                      },
+                                      "terminal": {
+                                        "type": "boolean"
+                                      },
+                                      "observed_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "observation_id",
+                                      "attempt_id",
+                                      "probe",
+                                      "observed_state",
+                                      "satisfies_success",
+                                      "terminal",
+                                      "observed_at"
+                                    ]
+                                  },
+                                  "type": "array"
                                 }
                               },
                               "additionalProperties": false,
@@ -2183,8 +3243,12 @@ var documentJSON = []byte(`{
                                 "state",
                                 "fence",
                                 "attempt_count",
+                                "retry_count",
                                 "refusal_kind",
-                                "attempts"
+                                "cancel_requested_at",
+                                "deciding_observation_id",
+                                "attempts",
+                                "observations"
                               ]
                             },
                             "type": "array"
@@ -2196,6 +3260,453 @@ var documentJSON = []byte(`{
                           "step_id",
                           "ordinal",
                           "name",
+                          "state",
+                          "depends_on",
+                          "intents"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "progress": {
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "counts": {
+                          "additionalProperties": {
+                            "type": "integer"
+                          },
+                          "type": "object"
+                        },
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "step_id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "total": {
+                                "type": "integer"
+                              },
+                              "counts": {
+                                "additionalProperties": {
+                                  "type": "integer"
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "step_id",
+                              "name",
+                              "total",
+                              "counts"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "total",
+                        "counts",
+                        "steps"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation_id",
+                    "scope",
+                    "kind",
+                    "state",
+                    "plan_digest",
+                    "request_digest",
+                    "plan",
+                    "requested_by",
+                    "approved_by",
+                    "approved_at",
+                    "created_at",
+                    "controller_epoch",
+                    "steps",
+                    "progress"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/{operation_id}/cancel": {
+      "post": {
+        "operationId": "cancelManagerOperation",
+        "summary": "Cancel one operation submitted across Managed Clusters, stating the cross-cluster impact",
+        "tags": [
+          "operation"
+        ],
+        "parameters": [
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "plan_digest": {
+                      "type": "string"
+                    },
+                    "request_digest": {
+                      "type": "string"
+                    },
+                    "plan": {
+                      "properties": {
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "depends_on": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "targets": {
+                                "items": {
+                                  "properties": {
+                                    "ref": {
+                                      "type": "string"
+                                    },
+                                    "desired_state": {
+                                      "type": "string"
+                                    },
+                                    "probe": {
+                                      "type": "string"
+                                    },
+                                    "effect_class": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "ref",
+                                    "desired_state",
+                                    "probe",
+                                    "effect_class"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "targets"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "steps"
+                      ]
+                    },
+                    "requested_by": {
+                      "type": "string"
+                    },
+                    "approved_by": {
+                      "type": "string"
+                    },
+                    "approved_at": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "controller_epoch": {
+                      "type": "integer"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "step_id": {
+                            "type": "string"
+                          },
+                          "ordinal": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "depends_on": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "intents": {
+                            "items": {
+                              "properties": {
+                                "intent_id": {
+                                  "type": "string"
+                                },
+                                "ref": {
+                                  "type": "string"
+                                },
+                                "service": {
+                                  "type": "string"
+                                },
+                                "host": {
+                                  "type": "string"
+                                },
+                                "desired_state": {
+                                  "type": "string"
+                                },
+                                "probe": {
+                                  "type": "string"
+                                },
+                                "effect_class": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string"
+                                },
+                                "fence": {
+                                  "type": "integer"
+                                },
+                                "attempt_count": {
+                                  "type": "integer"
+                                },
+                                "retry_count": {
+                                  "type": "integer"
+                                },
+                                "refusal_kind": {
+                                  "type": "string"
+                                },
+                                "cancel_requested_at": {
+                                  "oneOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "deciding_observation_id": {
+                                  "type": "string"
+                                },
+                                "attempts": {
+                                  "items": {
+                                    "properties": {
+                                      "attempt_id": {
+                                        "type": "string"
+                                      },
+                                      "fence": {
+                                        "type": "integer"
+                                      },
+                                      "state": {
+                                        "type": "string"
+                                      },
+                                      "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "issued_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      "acked_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "result_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "attempt_id",
+                                      "fence",
+                                      "state",
+                                      "refusal_kind",
+                                      "issued_at",
+                                      "acked_at",
+                                      "result_at"
+                                    ]
+                                  },
+                                  "type": "array"
+                                },
+                                "observations": {
+                                  "items": {
+                                    "properties": {
+                                      "observation_id": {
+                                        "type": "string"
+                                      },
+                                      "attempt_id": {
+                                        "type": "string"
+                                      },
+                                      "probe": {
+                                        "type": "string"
+                                      },
+                                      "observed_state": {
+                                        "type": "string"
+                                      },
+                                      "satisfies_success": {
+                                        "type": "boolean"
+                                      },
+                                      "terminal": {
+                                        "type": "boolean"
+                                      },
+                                      "observed_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "observation_id",
+                                      "attempt_id",
+                                      "probe",
+                                      "observed_state",
+                                      "satisfies_success",
+                                      "terminal",
+                                      "observed_at"
+                                    ]
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "intent_id",
+                                "ref",
+                                "service",
+                                "host",
+                                "desired_state",
+                                "probe",
+                                "effect_class",
+                                "state",
+                                "fence",
+                                "attempt_count",
+                                "retry_count",
+                                "refusal_kind",
+                                "cancel_requested_at",
+                                "deciding_observation_id",
+                                "attempts",
+                                "observations"
+                              ]
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "step_id",
+                          "ordinal",
+                          "name",
+                          "state",
                           "depends_on",
                           "intents"
                         ]

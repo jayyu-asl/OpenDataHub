@@ -265,15 +265,24 @@ func deliver(ctx context.Context, client agentv1.AgentChannelClient, agentID str
 	}
 
 	renewCtx, stopRenewal := context.WithCancel(ctx)
+	effectCtx, cancelEffect := context.WithCancel(ctx)
+	defer cancelEffect()
 	var lost atomic.Bool
+	var cancelRequested atomic.Bool
 	var renewal sync.WaitGroup
 	renewal.Add(1)
 	go func() {
 		defer renewal.Done()
-		renewLease(renewCtx, client, agentID, attemptID, fence, claimed.GetLeaseExpiresAt().AsTime(), &lost, out)
+		renewLease(renewCtx, client, agentID, attemptID, fence, claimed.GetLeaseExpiresAt().AsTime(), &lost, &cancelRequested, cancelEffect, out)
 	}()
 
-	worked := executor.Execute(ctx, claimed.GetEffect(), claimed.GetProbe())
+	var worked Worked
+	if claimed.GetCancelRequested() {
+		cancelRequested.Store(true)
+		worked = probeMeasuredState(ctx, executor, claimed)
+	} else {
+		worked = executor.Execute(effectCtx, claimed.GetEffect(), claimed.GetProbe())
+	}
 
 	stopRenewal()
 	renewal.Wait()
@@ -281,10 +290,22 @@ func deliver(ctx context.Context, client agentv1.AgentChannelClient, agentID str
 		fmt.Fprintf(out, "agent: the lease on attempt %s at fence %d is gone; the result is not sent\n", attemptID, fence)
 		return nil
 	}
+	if cancelRequested.Load() && !claimed.GetCancelRequested() {
+		fmt.Fprintf(out, "agent: the Manager cancelled attempt %s at fence %d; the effect is stopped\n", attemptID, fence)
+		worked = probeMeasuredState(ctx, executor, claimed)
+	}
 	return report(ctx, client, agentID, attemptID, fence, worked, out)
 }
 
-func renewLease(ctx context.Context, client agentv1.AgentChannelClient, agentID, attemptID string, fence int64, expires time.Time, lost *atomic.Bool, out io.Writer) {
+func probeMeasuredState(ctx context.Context, executor Executor, claimed *agentv1.ClaimResponse) Worked {
+	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commandTimeout)
+	defer cancel()
+	worked := executor.Observe(probeCtx, claimed.GetEffect(), claimed.GetProbe())
+	worked.RefusalKind = ""
+	return worked
+}
+
+func renewLease(ctx context.Context, client agentv1.AgentChannelClient, agentID, attemptID string, fence int64, expires time.Time, lost *atomic.Bool, cancelRequested *atomic.Bool, stopEffect context.CancelFunc, out io.Writer) {
 	interval := renewalInterval(expires)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -307,6 +328,11 @@ func renewLease(ctx context.Context, client agentv1.AgentChannelClient, agentID,
 			if !response.GetAccepted() {
 				lost.Store(true)
 				fmt.Fprintf(out, "agent: the lease on attempt %s at fence %d is gone: %s\n", attemptID, fence, response.GetReason())
+				return
+			}
+			if response.GetCancelRequested() {
+				cancelRequested.Store(true)
+				stopEffect()
 				return
 			}
 		}

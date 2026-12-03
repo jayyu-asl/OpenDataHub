@@ -93,7 +93,7 @@ func (m *Manager) RenewLease(ctx context.Context, agentID, attemptID string, fen
 			return nil
 		}
 
-		query := store.Bind(m.engine, "UPDATE target_intent SET heartbeat_at = CURRENT_TIMESTAMP(6), lease_expires_at = "+m.leaseExpression()+" WHERE intent_id = ? AND holder = ? AND fence = ? AND state IN ('claimed', 'executing')")
+		query := store.Bind(m.engine, "UPDATE target_intent SET heartbeat_at = CURRENT_TIMESTAMP(6), lease_expires_at = "+m.leaseExpression()+" WHERE intent_id = ? AND holder = ? AND fence = ? AND state IN ('claimed', 'executing', 'cancelling')")
 		result, err := tx.ExecContext(ctx, query, intentID, agentID, fence)
 		if err != nil {
 			return fmt.Errorf("attempt: cannot renew the attempt lease: %w", err)
@@ -107,15 +107,15 @@ func (m *Manager) RenewLease(ctx context.Context, agentID, attemptID string, fen
 			return nil
 		}
 
-		read := store.Bind(m.engine, "SELECT lease_expires_at FROM target_intent WHERE intent_id = ?")
-		var leaseExpires sql.NullTime
-		if err := tx.QueryRowContext(ctx, read, intentID).Scan(&leaseExpires); err != nil {
+		read := store.Bind(m.engine, "SELECT lease_expires_at, cancel_requested_at FROM target_intent WHERE intent_id = ?")
+		var leaseExpires, cancelRequested sql.NullTime
+		if err := tx.QueryRowContext(ctx, read, intentID).Scan(&leaseExpires, &cancelRequested); err != nil {
 			return fmt.Errorf("attempt: cannot read the renewed lease: %w", err)
 		}
 		if !leaseExpires.Valid {
 			return fmt.Errorf("attempt: the renewed lease carries no expiry")
 		}
-		renewal = Renewal{Accepted: true, LeaseExpiresAt: leaseExpires.Time.UTC()}
+		renewal = Renewal{Accepted: true, LeaseExpiresAt: leaseExpires.Time.UTC(), CancelRequested: cancelRequested.Valid}
 		return nil
 	})
 	if err != nil {
@@ -214,7 +214,7 @@ FOR UPDATE OF t SKIP LOCKED`)
 					return err
 				}
 			}
-			if err := m.applyOperationState(ctx, tx, row.operationID); err != nil {
+			if err := m.applyOperationState(ctx, tx, row.operationID, row.scope); err != nil {
 				return err
 			}
 		}
