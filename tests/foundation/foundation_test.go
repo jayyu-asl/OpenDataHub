@@ -103,7 +103,7 @@ func TestControllerRefusesWithANamedReasonOnStandardError(t *testing.T) {
 
 	root := t.TempDir()
 	configPath := filepath.Join(root, "odh.yaml")
-	body := "listen: \"127.0.0.1:18443\"\nstate_dir: \"" + root + "\"\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\ntls:\n  cert: /etc/odh/tls.crt\n"
+	body := "listen: \"127.0.0.1:18443\"\nstate_dir: \"" + root + "\"\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\nkeystore:\n  path: \"" + filepath.Join(root, "controller.age") + "\"\ncontroller:\n  dns_name: \"controller.example.test\"\nagent:\n  listen: \"127.0.0.1:19443\"\ntls:\n  cert: /etc/odh/tls.crt\n"
 	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
@@ -126,12 +126,24 @@ func TestControllerRefusesWithANamedReasonOnStandardError(t *testing.T) {
 func TestAgentRefusesToRunBeforeEnrollmentExists(t *testing.T) {
 	binary := build(t, "agent", "")
 
-	code, _, stderr := run(t, binary, "run")
-	if code != 2 {
-		t.Fatalf("exit = %d, want 2", code)
+	root := t.TempDir()
+	configPath := filepath.Join(root, "agent.yaml")
+	body := "manager:\n  address: \"127.0.0.1:9443\"\nca_path: \"" + filepath.Join(root, "root.pem") + "\"\nstate_dir: \"" + root + "\"\n"
+	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
 	}
-	if !strings.Contains(stderr, "agent: refusing to start: enrollment_unavailable") {
+
+	code, _, stderr := run(t, binary, "run", "--config", configPath)
+	if code != 1 {
+		t.Fatalf("exit = %d, want 1 (stderr %s)", code, stderr)
+	}
+	if !strings.Contains(stderr, "no enrolled identity") {
 		t.Fatalf("stderr = %q, want the named refusal", stderr)
+	}
+
+	code, _, stderr = run(t, binary, "run")
+	if code != 2 {
+		t.Fatalf("exit without a config = %d, want 2 (stderr %s)", code, stderr)
 	}
 }
 

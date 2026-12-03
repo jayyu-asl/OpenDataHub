@@ -45,6 +45,10 @@ type Controller struct {
 	DNSName string `yaml:"dns_name"`
 }
 
+type Agent struct {
+	Listen string `yaml:"listen"`
+}
+
 type Auth struct {
 	SessionIdle     *time.Duration `yaml:"session_idle"`
 	SessionAbsolute *time.Duration `yaml:"session_absolute"`
@@ -77,6 +81,7 @@ type Config struct {
 	HostContract HostContract `yaml:"host_contract"`
 	Keystore     Keystore     `yaml:"keystore"`
 	Controller   Controller   `yaml:"controller"`
+	Agent        Agent        `yaml:"agent"`
 	Auth         Auth         `yaml:"auth"`
 	Epoch        Epoch        `yaml:"epoch"`
 }
@@ -91,6 +96,7 @@ var knownKeys = keys{
 	"host_contract": keys{"path": {}},
 	"keystore":      keys{"path": {}},
 	"controller":    keys{"dns_name": {}},
+	"agent":         keys{"listen": {}},
 	"auth": keys{
 		"session_idle":     {},
 		"session_absolute": {},
@@ -206,12 +212,28 @@ func (c Config) validate() error {
 		return fmt.Errorf("config: invalid value for host_contract.path")
 	}
 
-	if c.Keystore.Path != "" && !filepath.IsAbs(c.Keystore.Path) {
+	if c.Keystore.Path == "" {
+		return fmt.Errorf("keystore: missing required field keystore.path")
+	}
+	if !filepath.IsAbs(c.Keystore.Path) {
 		return fmt.Errorf("config: invalid value for keystore.path")
 	}
 
-	if c.Controller.DNSName != "" && !validDNSName(c.Controller.DNSName) {
+	if c.Controller.DNSName == "" {
+		return fmt.Errorf("keystore: missing required field controller.dns_name")
+	}
+	if !validDNSName(c.Controller.DNSName) {
 		return fmt.Errorf("config: invalid value for controller.dns_name")
+	}
+
+	if c.Agent.Listen == "" {
+		return fmt.Errorf("config: missing required field agent.listen")
+	}
+	if _, _, err := net.SplitHostPort(c.Agent.Listen); err != nil {
+		return fmt.Errorf("config: invalid value for agent.listen")
+	}
+	if port, err := portOf(c.Agent.Listen); err != nil || port < 1 || port > 65535 {
+		return fmt.Errorf("config: invalid value for agent.listen")
 	}
 
 	if *c.Auth.SessionIdle <= 0 {
