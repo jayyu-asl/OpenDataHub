@@ -1,0 +1,106 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/config"
+	"github.com/jayyu-asl/OpenDataHub/internal/preflight"
+	"github.com/jayyu-asl/OpenDataHub/internal/store"
+)
+
+const (
+	databaseOpenTimeout = 15 * time.Second
+	shutdownTimeout     = 15 * time.Second
+	readHeaderTimeout   = 10 * time.Second
+	idleTimeout         = 120 * time.Second
+)
+
+type Refusal struct {
+	Reason string
+}
+
+func (r Refusal) Error() string {
+	return r.Reason
+}
+
+type Options struct {
+	ConfigPath string
+	Listener   net.Listener
+}
+
+func Run(ctx context.Context, opts Options) error {
+	if opts.ConfigPath == "" {
+		return Refusal{Reason: "config: no config file given"}
+	}
+
+	cfg, err := config.Load(opts.ConfigPath)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+
+	if _, err := preflight.Check(preflight.Contract{
+		ManifestPath: cfg.HostContract.Path,
+		StateDir:     cfg.StateDir,
+	}); err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+
+	openCtx, cancel := context.WithTimeout(ctx, databaseOpenTimeout)
+	defer cancel()
+
+	database, err := store.Open(openCtx, cfg.Database.DSN)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+	defer func() { _ = database.Close() }()
+
+	listener := opts.Listener
+	if listener == nil {
+		listener, err = net.Listen("tcp", cfg.Listen)
+		if err != nil {
+			return Refusal{Reason: fmt.Sprintf("listen: cannot listen on %s", cfg.Listen)}
+		}
+	}
+
+	server := &http.Server{
+		Handler:           Registry(Dependencies{Store: database}).Handler(nil),
+		ReadHeaderTimeout: readHeaderTimeout,
+		IdleTimeout:       idleTimeout,
+	}
+
+	return serve(ctx, server, listener)
+}
+
+func serve(ctx context.Context, server *http.Server, listener net.Listener) error {
+	served := make(chan error, 1)
+	go func() {
+		served <- server.Serve(listener)
+	}()
+	slog.Info("manager listening", "address", listener.Addr().String())
+
+	select {
+	case err := <-served:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return fmt.Errorf("app: cannot serve: %w", err)
+	case <-ctx.Done():
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("app: cannot shut down: %w", err)
+	}
+
+	if err := <-served; err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("app: cannot serve: %w", err)
+	}
+	return nil
+}

@@ -1,0 +1,365 @@
+package app_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/app"
+	"github.com/jayyu-asl/OpenDataHub/internal/store"
+)
+
+const (
+	postgresDSNEnv = "ODH_TEST_POSTGRES_DSN"
+	mysqlDSNEnv    = "ODH_TEST_MYSQL_DSN"
+	requireDBEnv   = "ODH_TEST_REQUIRE_DB"
+)
+
+type hostFixture struct {
+	root         string
+	manifestPath string
+	stateDir     string
+	manifest     map[string]any
+}
+
+func newHostFixture(t *testing.T) hostFixture {
+	t.Helper()
+
+	root := t.TempDir()
+	for _, name := range []string{"data", "config", "log", "state"} {
+		if err := os.Mkdir(filepath.Join(root, name), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", name, err)
+		}
+	}
+
+	entry := func(name string) map[string]any {
+		return map[string]any{
+			"path":  filepath.Join(root, name),
+			"owner": "odh-agent",
+			"mode":  "0750",
+		}
+	}
+	manifest := map[string]any{
+		"schema_version": 1,
+		"os_id":          "rhel",
+		"os_version":     "9.4",
+		"principals": map[string]any{
+			"install": map[string]any{"name": "odh-install", "uid": 900},
+			"agent":   map[string]any{"name": "odh-agent", "uid": 901},
+		},
+		"paths": map[string]any{
+			"data":   entry("data"),
+			"config": entry("config"),
+			"log":    entry("log"),
+			"state":  entry("state"),
+		},
+	}
+
+	path := filepath.Join(root, "host-contract.json")
+	body, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatalf("marshal manifest: %v", err)
+	}
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+
+	return hostFixture{
+		root:         root,
+		manifestPath: path,
+		stateDir:     filepath.Join(root, "state"),
+		manifest:     manifest,
+	}
+}
+
+func (f hostFixture) writeManifest(t *testing.T) {
+	t.Helper()
+
+	body, err := json.Marshal(f.manifest)
+	if err != nil {
+		t.Fatalf("marshal manifest: %v", err)
+	}
+	if err := os.WriteFile(f.manifestPath, body, 0o600); err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+}
+
+func writeConfig(t *testing.T, body string) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "odh.yaml")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	return path
+}
+
+func configBody(fixture hostFixture, dsn string) string {
+	return fmt.Sprintf("listen: \"127.0.0.1:18443\"\nstate_dir: %q\ndatabase:\n  dsn: %q\nhost_contract:\n  path: %q\n",
+		fixture.stateDir, dsn, fixture.manifestPath)
+}
+
+func profileDSN(t *testing.T, engine store.Engine) string {
+	t.Helper()
+
+	variable := postgresDSNEnv
+	if engine == store.EngineMySQL {
+		variable = mysqlDSNEnv
+	}
+	dsn := os.Getenv(variable)
+	if dsn != "" {
+		return dsn
+	}
+	if os.Getenv(requireDBEnv) == "1" {
+		t.Fatalf("%s is not set and %s=1", variable, requireDBEnv)
+	}
+	t.Skipf("%s is not set", variable)
+	return ""
+}
+
+func TestRunRefusesWithANamedReason(t *testing.T) {
+	t.Setenv("ODH_DATABASE_DSN", "")
+
+	cases := []struct {
+		name     string
+		config   func(t *testing.T, fixture hostFixture) string
+		expected string
+	}{
+		{
+			name:     "no config file given",
+			config:   func(t *testing.T, fixture hostFixture) string { return "" },
+			expected: "config: no config file given",
+		},
+		{
+			name: "unknown key",
+			config: func(t *testing.T, fixture hostFixture) string {
+				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")+"tls:\n  cert: /etc/odh/tls.crt\n")
+			},
+			expected: "config: unknown key tls",
+		},
+		{
+			name: "missing required field",
+			config: func(t *testing.T, fixture hostFixture) string {
+				return writeConfig(t, "listen: \"127.0.0.1:18443\"\n")
+			},
+			expected: "config: missing required field state_dir",
+		},
+		{
+			name: "host contract manifest missing",
+			config: func(t *testing.T, fixture hostFixture) string {
+				return writeConfig(t, fmt.Sprintf("listen: \"127.0.0.1:18443\"\nstate_dir: %q\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\nhost_contract:\n  path: %q\n",
+					fixture.stateDir, filepath.Join(t.TempDir(), "absent.json")))
+			},
+			expected: "preflight: host contract manifest not found",
+		},
+		{
+			name: "unsupported operating system",
+			config: func(t *testing.T, fixture hostFixture) string {
+				fixture.manifest["os_id"] = "debian"
+				fixture.manifest["os_version"] = "12"
+				fixture.writeManifest(t)
+				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh"))
+			},
+			expected: "preflight: unsupported os family: debian 12",
+		},
+		{
+			name: "state directory not writable",
+			config: func(t *testing.T, fixture hostFixture) string {
+				sealed := filepath.Join(fixture.root, "sealed")
+				if err := os.Mkdir(sealed, 0o555); err != nil {
+					t.Fatalf("mkdir sealed: %v", err)
+				}
+				if err := os.Chmod(sealed, 0o555); err != nil {
+					t.Fatalf("chmod sealed: %v", err)
+				}
+				return writeConfig(t, fmt.Sprintf("listen: \"127.0.0.1:18443\"\nstate_dir: %q\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\nhost_contract:\n  path: %q\n",
+					sealed, fixture.manifestPath))
+			},
+			expected: "preflight: state dir not writable",
+		},
+		{
+			name: "unknown database dsn shape",
+			config: func(t *testing.T, fixture hostFixture) string {
+				return writeConfig(t, configBody(fixture, "sqlite3:///var/lib/odh/odh.db"))
+			},
+			expected: "store: unknown dsn shape",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			configPath := tc.config(t, newHostFixture(t))
+
+			err := app.Run(context.Background(), app.Options{ConfigPath: configPath})
+			if err == nil {
+				t.Fatal("the manager started")
+			}
+
+			var refusal app.Refusal
+			if !errors.As(err, &refusal) {
+				t.Fatalf("err = %v, want a refusal", err)
+			}
+			if !strings.Contains(refusal.Reason, tc.expected) {
+				t.Fatalf("reason = %q, want it to contain %q", refusal.Reason, tc.expected)
+			}
+		})
+	}
+}
+
+func TestRegistryIsAssembledWithoutADatabase(t *testing.T) {
+	handler := app.Registry(app.Dependencies{}).Handler(nil)
+	server := httptestServer(handler, t)
+
+	status, body := get(t, server+"/healthz")
+	if status != http.StatusOK {
+		t.Fatalf("healthz status = %d", status)
+	}
+	if !strings.Contains(body, `"status":"ok"`) {
+		t.Fatalf("healthz body = %s", body)
+	}
+
+	status, body = get(t, server+"/api/v1/version")
+	if status != http.StatusOK {
+		t.Fatalf("version status = %d", status)
+	}
+	if !strings.Contains(body, `"version":"dev"`) {
+		t.Fatalf("version body = %s", body)
+	}
+
+	status, body = get(t, server+"/readyz")
+	if status != http.StatusServiceUnavailable {
+		t.Fatalf("readyz status = %d, want 503 without a database", status)
+	}
+	if !strings.Contains(body, `"code":"unavailable"`) {
+		t.Fatalf("readyz body = %s", body)
+	}
+}
+
+type manager struct {
+	address    string
+	tcpAddress string
+	done       chan error
+	cancel     context.CancelFunc
+	once       sync.Once
+	err        error
+}
+
+func startManager(t *testing.T, configPath string) *manager {
+	t.Helper()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	running := &manager{
+		address:    "http://" + listener.Addr().String(),
+		tcpAddress: listener.Addr().String(),
+		done:       make(chan error, 1),
+		cancel:     cancel,
+	}
+	go func() {
+		running.done <- app.Run(ctx, app.Options{ConfigPath: configPath, Listener: listener})
+	}()
+	t.Cleanup(func() { _ = running.stop(t) })
+	return running
+}
+
+func (m *manager) stop(t *testing.T) error {
+	t.Helper()
+
+	m.once.Do(func() {
+		m.cancel()
+		select {
+		case m.err = <-m.done:
+		case <-time.After(20 * time.Second):
+			m.err = errors.New("the manager did not shut down")
+		}
+	})
+	return m.err
+}
+
+func TestRunServesHealthReadinessAndVersion(t *testing.T) {
+	for _, engine := range []store.Engine{store.EnginePostgres, store.EngineMySQL} {
+		t.Run(string(engine), func(t *testing.T) {
+			dsn := profileDSN(t, engine)
+			fixture := newHostFixture(t)
+			configPath := writeConfig(t, configBody(fixture, dsn))
+
+			running := startManager(t, configPath)
+			waitForHealth(t, running.address)
+
+			status, body := get(t, running.address+"/api/v1/version")
+			if status != http.StatusOK {
+				t.Fatalf("version status = %d", status)
+			}
+			if !strings.Contains(body, `"version":"dev"`) {
+				t.Fatalf("version body = %s", body)
+			}
+
+			status, body = get(t, running.address+"/readyz")
+			if status != http.StatusOK {
+				t.Fatalf("readyz status = %d, body %s", status, body)
+			}
+
+			if err := running.stop(t); err != nil {
+				t.Fatalf("run: %v", err)
+			}
+			if _, err := net.DialTimeout("tcp", running.tcpAddress, time.Second); err == nil {
+				t.Fatal("the listener is still accepting connections after shutdown")
+			}
+		})
+	}
+}
+
+func httptestServer(handler http.Handler, t *testing.T) string {
+	t.Helper()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() { _ = server.Close() })
+	return "http://" + listener.Addr().String()
+}
+
+func get(t *testing.T, url string) (int, string) {
+	t.Helper()
+
+	response, err := http.Get(url)
+	if err != nil {
+		return 0, err.Error()
+	}
+	defer func() { _ = response.Body.Close() }()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	return response.StatusCode, string(body)
+}
+
+func waitForHealth(t *testing.T, address string) {
+	t.Helper()
+
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		status, _ := get(t, address+"/healthz")
+		if status == http.StatusOK {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("the manager did not answer %s/healthz", address)
+}
