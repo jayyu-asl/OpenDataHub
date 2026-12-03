@@ -24,13 +24,22 @@ const (
 	AttemptAbandoned      = "abandoned"
 	AttemptSuperseded     = "superseded"
 
-	IntentClaimed    = "claimed"
-	IntentExecuting  = "executing"
-	IntentCompleted  = "completed"
-	IntentFailed     = "failed"
-	IntentUnresolved = "unresolved"
+	IntentClaimed     = "claimed"
+	IntentExecuting   = "executing"
+	IntentCompleted   = "completed"
+	IntentFailed      = "failed"
+	IntentUnresolved  = "unresolved"
+	IntentCancelling  = "cancelling"
+	IntentCancelled   = "cancelled"
+	IntentNotRunState = "not_run"
 
-	StateRunning = "running"
+	StateRunning    = "running"
+	StateCancelling = "cancelling"
+	StateBlocked    = "blocked"
+
+	DecisionRetry           = "retry"
+	DecisionAcceptFailed    = "accept_failed"
+	DecisionAcceptCancelled = "accept_cancelled"
 
 	ReasonEpochNotHeld    = "epoch_not_held"
 	ReasonAgentUnknown    = "agent_unknown"
@@ -39,14 +48,24 @@ const (
 	ReasonAlreadyRecorded = "already_recorded"
 	ReasonStaleFence      = "stale_fence"
 	ReasonInvalidResult   = "invalid_result"
+	ReasonNeverStarted    = "never_started"
+	ReasonStepBlocked     = "step_blocked"
+	ReasonNoObservation   = "no_observation"
+	ReasonStopNotObserved = "stop_not_observed"
 	ReasonEvidenceEvicted = "evidence_evicted"
 
-	actionAttemptIssue     = "attempt_issue"
-	actionIntentCompleted  = "intent_completed"
-	actionIntentFailed     = "intent_failed"
-	actionLeaseExpired     = "lease_expired"
-	actionStaleResult      = "stale_result"
-	actionAttemptAbandoned = "attempt_abandoned"
+	actionAttemptIssue      = "attempt_issue"
+	actionIntentCompleted   = "intent_completed"
+	actionIntentFailed      = "intent_failed"
+	actionIntentCancelled   = "intent_cancelled"
+	actionCancelUnconfirmed = "cancel_unconfirmed"
+	actionCancelRequested   = "cancel_requested"
+	actionRetryScheduled    = "retry_scheduled"
+	actionOperationCancel   = "operation_cancel"
+	actionOperatorDecision  = "operator_decision"
+	actionLeaseExpired      = "lease_expired"
+	actionStaleResult       = "stale_result"
+	actionAttemptAbandoned  = "attempt_abandoned"
 
 	objectAttempt   = "attempt"
 	objectIntent    = "target_intent"
@@ -55,9 +74,11 @@ const (
 	observationSourceAgent = "agent"
 	auditActor             = "manager"
 
-	DefaultLease = 60 * time.Second
-	sweepBatch   = 32
-	idBytes      = 16
+	DefaultLease       = 60 * time.Second
+	DefaultRetryMax    = 2
+	observeFirstBudget = 2
+	sweepBatch         = 32
+	idBytes            = 16
 )
 
 var (
@@ -71,16 +92,18 @@ type EpochAuthority interface {
 }
 
 type Options struct {
-	DB    *store.DB
-	Epoch EpochAuthority
-	Lease time.Duration
+	DB       *store.DB
+	Epoch    EpochAuthority
+	Lease    time.Duration
+	RetryMax int
 }
 
 type Manager struct {
-	db     *store.DB
-	engine store.Engine
-	epoch  EpochAuthority
-	lease  time.Duration
+	db       *store.DB
+	engine   store.Engine
+	epoch    EpochAuthority
+	lease    time.Duration
+	retryMax int
 
 	selectClaimable string
 	claimIntent     string
@@ -94,16 +117,17 @@ type ClaimInput struct {
 }
 
 type Claimed struct {
-	HasWork        bool
-	Reason         string
-	AttemptID      string
-	IntentID       string
-	TargetRef      string
-	Probe          string
-	EffectClass    string
-	Effect         effect.TypedEffect
-	Fence          int64
-	LeaseExpiresAt time.Time
+	HasWork         bool
+	Reason          string
+	AttemptID       string
+	IntentID        string
+	TargetRef       string
+	Probe           string
+	EffectClass     string
+	Effect          effect.TypedEffect
+	Fence           int64
+	LeaseExpiresAt  time.Time
+	CancelRequested bool
 }
 
 type Decision struct {
@@ -112,9 +136,10 @@ type Decision struct {
 }
 
 type Renewal struct {
-	Accepted       bool
-	LeaseExpiresAt time.Time
-	Reason         string
+	Accepted        bool
+	LeaseExpiresAt  time.Time
+	Reason          string
+	CancelRequested bool
 }
 
 type ResultInput struct {
@@ -131,20 +156,23 @@ type ResultInput struct {
 }
 
 type intentRow struct {
-	intentID       string
-	stepID         string
-	operationID    string
-	scope          string
-	operationState string
-	targetRef      string
-	service        string
-	host           string
-	desiredState   string
-	probe          string
-	effectClass    string
-	state          string
-	fence          int64
-	holder         sql.NullString
+	intentID        string
+	stepID          string
+	operationID     string
+	scope           string
+	operationState  string
+	targetRef       string
+	service         string
+	host            string
+	desiredState    string
+	probe           string
+	effectClass     string
+	state           string
+	fence           int64
+	holder          sql.NullString
+	retryCount      int
+	cancelRequested sql.NullTime
+	probeOnly       bool
 }
 
 func New(opts Options) (*Manager, error) {
@@ -158,13 +186,21 @@ func New(opts Options) (*Manager, error) {
 	if lease <= 0 {
 		lease = DefaultLease
 	}
+	retryMax := opts.RetryMax
+	if retryMax <= 0 {
+		retryMax = DefaultRetryMax
+	}
 
-	manager := &Manager{db: opts.DB, engine: opts.DB.Engine(), epoch: opts.Epoch, lease: lease}
-	manager.selectClaimable = store.Bind(manager.engine, `SELECT t.intent_id, t.step_id, s.operation_id, o.scope, o.state, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence
+	manager := &Manager{db: opts.DB, engine: opts.DB.Engine(), epoch: opts.Epoch, lease: lease, retryMax: retryMax}
+	manager.selectClaimable = store.Bind(manager.engine, `SELECT t.intent_id, t.step_id, s.operation_id, o.scope, o.state, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence, t.retry_count, t.cancel_requested_at,
+       CASE WHEN t.state = 'unresolved' AND t.effect_class = 'observe_first' AND t.retry_count = 0 THEN 1 ELSE 0 END AS probe_only
 FROM target_intent t
 JOIN operation_step s ON s.step_id = t.step_id
 JOIN operation o ON o.operation_id = s.operation_id
-WHERE t.state IN ('not_run', 'unresolved')
+WHERE (t.state = 'not_run'
+       OR (t.state = 'unresolved' AND (
+             (t.effect_class = 'safely_retransmittable' AND t.retry_count < ?)
+          OR (t.effect_class = 'observe_first' AND t.retry_count < ?))))
   AND (t.lease_expires_at IS NULL OR t.lease_expires_at < CURRENT_TIMESTAMP(6))
   AND t.host = ?
   AND o.state IN ('approved', 'running', 'unresolved')
@@ -172,7 +208,7 @@ ORDER BY t.intent_id
 LIMIT 1
 FOR UPDATE OF t SKIP LOCKED`)
 	manager.claimIntent = store.Bind(manager.engine, `UPDATE target_intent
-SET state = 'claimed', fence = fence + 1, holder = ?, heartbeat_at = CURRENT_TIMESTAMP(6), lease_expires_at = `+manager.leaseExpression()+`, attempt_count = attempt_count + 1
+SET retry_count = retry_count + CASE WHEN state = 'unresolved' THEN 1 ELSE 0 END, state = 'claimed', fence = fence + 1, holder = ?, heartbeat_at = CURRENT_TIMESTAMP(6), lease_expires_at = `+manager.leaseExpression()+`, attempt_count = attempt_count + 1
 WHERE intent_id = ?
   AND state IN ('not_run', 'unresolved')
   AND (lease_expires_at IS NULL OR lease_expires_at < CURRENT_TIMESTAMP(6))`)
@@ -210,6 +246,9 @@ func (m *Manager) Claim(ctx context.Context, input ClaimInput) (Claimed, error) 
 		if !ok {
 			return nil
 		}
+		if intent.probeOnly && derived.Kind != effect.KindProbe && derived.Kind != effect.KindPatroniCall {
+			derived.Kind = effect.KindProbe
+		}
 
 		affected, err := m.applyClaim(ctx, tx, intent.intentID, agentID)
 		if err != nil || affected == 0 {
@@ -240,6 +279,12 @@ func (m *Manager) Claim(ctx context.Context, input ClaimInput) (Claimed, error) 
 		if err := m.markRunning(ctx, tx, intent.operationID, intent.stepID); err != nil {
 			return err
 		}
+		retrying := intent.state == IntentUnresolved
+		if retrying {
+			if err := m.retryAudit(ctx, tx, intent, attemptID, fence, derived); err != nil {
+				return err
+			}
+		}
 		if err := audit.Append(ctx, tx, m.engine, audit.Event{
 			Actor:           agentID,
 			Effective:       agentID,
@@ -266,15 +311,16 @@ func (m *Manager) Claim(ctx context.Context, input ClaimInput) (Claimed, error) 
 		}
 
 		claimed = Claimed{
-			HasWork:        true,
-			AttemptID:      attemptID,
-			IntentID:       intent.intentID,
-			TargetRef:      intent.targetRef,
-			Probe:          intent.probe,
-			EffectClass:    intent.effectClass,
-			Effect:         derived,
-			Fence:          fence,
-			LeaseExpiresAt: leaseExpires,
+			HasWork:         true,
+			AttemptID:       attemptID,
+			IntentID:        intent.intentID,
+			TargetRef:       intent.targetRef,
+			Probe:           intent.probe,
+			EffectClass:     intent.effectClass,
+			Effect:          derived,
+			Fence:           fence,
+			LeaseExpiresAt:  leaseExpires,
+			CancelRequested: intent.cancelRequested.Valid,
 		}
 		return nil
 	})
@@ -286,9 +332,10 @@ func (m *Manager) Claim(ctx context.Context, input ClaimInput) (Claimed, error) 
 
 func (m *Manager) readClaimable(ctx context.Context, tx *sql.Tx, host string) (intentRow, bool, error) {
 	var row intentRow
-	err := tx.QueryRowContext(ctx, m.selectClaimable, host).Scan(
+	err := tx.QueryRowContext(ctx, m.selectClaimable, m.retryMax, observeFirstBudget, host).Scan(
 		&row.intentID, &row.stepID, &row.operationID, &row.scope, &row.operationState, &row.targetRef,
 		&row.service, &row.host, &row.desiredState, &row.probe, &row.effectClass, &row.state, &row.fence,
+		&row.retryCount, &row.cancelRequested, &row.probeOnly,
 	)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -366,6 +413,31 @@ func (m *Manager) markRunning(ctx context.Context, tx *sql.Tx, operationID, step
 		return fmt.Errorf("attempt: cannot move the operation to running: %w", err)
 	}
 	return nil
+}
+
+func (m *Manager) retryAudit(ctx context.Context, tx *sql.Tx, intent intentRow, attemptID string, fence int64, derived effect.TypedEffect) error {
+	return audit.Append(ctx, tx, m.engine, audit.Event{
+		Actor:           auditActor,
+		Effective:       auditActor,
+		Scope:           intent.scope,
+		Action:          actionRetryScheduled,
+		ObjectType:      objectAttempt,
+		ObjectID:        attemptID,
+		PrevState:       IntentUnresolved,
+		NewState:        AttemptIssued,
+		ControllerEpoch: m.epochValue(),
+		Detail: map[string]any{
+			"intent_id":     intent.intentID,
+			"operation_id":  intent.operationID,
+			"attempt_id":    attemptID,
+			"fence":         fence,
+			"effect_class":  intent.effectClass,
+			"retry_count":   intent.retryCount + 1,
+			"effect":        effect.KindName(derived.Kind),
+			"probe_only":    intent.probeOnly,
+			"max_automatic": m.retryMax,
+		},
+	})
 }
 
 func (m *Manager) holds() bool {

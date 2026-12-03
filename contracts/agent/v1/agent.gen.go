@@ -743,19 +743,20 @@ func (x *ClaimRequest) GetEpochSeen() int64 {
 }
 
 type ClaimResponse struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	HasWork        bool                   `protobuf:"varint,1,opt,name=has_work,json=hasWork,proto3" json:"has_work,omitempty"`
-	AttemptId      string                 `protobuf:"bytes,2,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
-	Fence          int64                  `protobuf:"varint,3,opt,name=fence,proto3" json:"fence,omitempty"`
-	IntentId       string                 `protobuf:"bytes,4,opt,name=intent_id,json=intentId,proto3" json:"intent_id,omitempty"`
-	TargetRef      string                 `protobuf:"bytes,5,opt,name=target_ref,json=targetRef,proto3" json:"target_ref,omitempty"`
-	Effect         *Effect                `protobuf:"bytes,6,opt,name=effect,proto3" json:"effect,omitempty"`
-	Probe          string                 `protobuf:"bytes,7,opt,name=probe,proto3" json:"probe,omitempty"`
-	EffectClass    string                 `protobuf:"bytes,8,opt,name=effect_class,json=effectClass,proto3" json:"effect_class,omitempty"`
-	LeaseExpiresAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
-	Reason         string                 `protobuf:"bytes,10,opt,name=reason,proto3" json:"reason,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	HasWork         bool                   `protobuf:"varint,1,opt,name=has_work,json=hasWork,proto3" json:"has_work,omitempty"`
+	AttemptId       string                 `protobuf:"bytes,2,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	Fence           int64                  `protobuf:"varint,3,opt,name=fence,proto3" json:"fence,omitempty"`
+	IntentId        string                 `protobuf:"bytes,4,opt,name=intent_id,json=intentId,proto3" json:"intent_id,omitempty"`
+	TargetRef       string                 `protobuf:"bytes,5,opt,name=target_ref,json=targetRef,proto3" json:"target_ref,omitempty"`
+	Effect          *Effect                `protobuf:"bytes,6,opt,name=effect,proto3" json:"effect,omitempty"`
+	Probe           string                 `protobuf:"bytes,7,opt,name=probe,proto3" json:"probe,omitempty"`
+	EffectClass     string                 `protobuf:"bytes,8,opt,name=effect_class,json=effectClass,proto3" json:"effect_class,omitempty"`
+	LeaseExpiresAt  *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
+	Reason          string                 `protobuf:"bytes,10,opt,name=reason,proto3" json:"reason,omitempty"`
+	CancelRequested bool                   `protobuf:"varint,11,opt,name=cancel_requested,json=cancelRequested,proto3" json:"cancel_requested,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ClaimResponse) Reset() {
@@ -856,6 +857,13 @@ func (x *ClaimResponse) GetReason() string {
 		return x.Reason
 	}
 	return ""
+}
+
+func (x *ClaimResponse) GetCancelRequested() bool {
+	if x != nil {
+		return x.CancelRequested
+	}
+	return false
 }
 
 type AckRequest struct {
@@ -1031,12 +1039,13 @@ func (x *RenewLeaseRequest) GetFence() int64 {
 }
 
 type RenewLeaseResponse struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Accepted       bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
-	LeaseExpiresAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
-	Reason         string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Accepted        bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	LeaseExpiresAt  *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
+	Reason          string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	CancelRequested bool                   `protobuf:"varint,4,opt,name=cancel_requested,json=cancelRequested,proto3" json:"cancel_requested,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *RenewLeaseResponse) Reset() {
@@ -1088,6 +1097,13 @@ func (x *RenewLeaseResponse) GetReason() string {
 		return x.Reason
 	}
 	return ""
+}
+
+func (x *RenewLeaseResponse) GetCancelRequested() bool {
+	if x != nil {
+		return x.CancelRequested
+	}
+	return false
 }
 
 type ResultRequest struct {
@@ -1304,7 +1320,7 @@ const file_agent_proto_rawDesc = "" +
 	"\fClaimRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x1d\n" +
 	"\n" +
-	"epoch_seen\x18\x02 \x01(\x03R\tepochSeen\"\xe0\x02\n" +
+	"epoch_seen\x18\x02 \x01(\x03R\tepochSeen\"\x8b\x03\n" +
 	"\rClaimResponse\x12\x19\n" +
 	"\bhas_work\x18\x01 \x01(\bR\ahasWork\x12\x1d\n" +
 	"\n" +
@@ -1318,7 +1334,8 @@ const file_agent_proto_rawDesc = "" +
 	"\feffect_class\x18\b \x01(\tR\veffectClass\x12D\n" +
 	"\x10lease_expires_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\x12\x16\n" +
 	"\x06reason\x18\n" +
-	" \x01(\tR\x06reason\"\\\n" +
+	" \x01(\tR\x06reason\x12)\n" +
+	"\x10cancel_requested\x18\v \x01(\bR\x0fcancelRequested\"\\\n" +
 	"\n" +
 	"AckRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x1d\n" +
@@ -1332,11 +1349,12 @@ const file_agent_proto_rawDesc = "" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x1d\n" +
 	"\n" +
 	"attempt_id\x18\x02 \x01(\tR\tattemptId\x12\x14\n" +
-	"\x05fence\x18\x03 \x01(\x03R\x05fence\"\x8e\x01\n" +
+	"\x05fence\x18\x03 \x01(\x03R\x05fence\"\xb9\x01\n" +
 	"\x12RenewLeaseResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12D\n" +
 	"\x10lease_expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"\xb8\x02\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12)\n" +
+	"\x10cancel_requested\x18\x04 \x01(\bR\x0fcancelRequested\"\xb8\x02\n" +
 	"\rResultRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x1d\n" +
 	"\n" +

@@ -119,14 +119,15 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "auth: " + err.Error()}
 	}
 
-	operations, err := operation.New(operation.Options{DB: database, Epoch: authority})
-	if err != nil {
-		return Refusal{Reason: "operation: " + err.Error()}
-	}
-
-	attempts, err := attempt.New(attempt.Options{DB: database, Epoch: authority})
+	retry := cfg.Retry.Policy()
+	attempts, err := attempt.New(attempt.Options{DB: database, Epoch: authority, RetryMax: retry.MaxAutomatic})
 	if err != nil {
 		return Refusal{Reason: "attempt: " + err.Error()}
+	}
+
+	operations, err := operation.New(operation.Options{DB: database, Epoch: authority, Attempts: attempts})
+	if err != nil {
+		return Refusal{Reason: "operation: " + err.Error()}
 	}
 	go attempts.RunSweeper(ctx, 0)
 

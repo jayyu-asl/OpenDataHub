@@ -16,6 +16,7 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
+	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/cli"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
@@ -112,7 +113,11 @@ func newOperationFixtureWith(t *testing.T, db *store.DB, authority auth.EpochAut
 	if err != nil {
 		t.Fatalf("build the auth service: %v", err)
 	}
-	operations, err := operation.New(operation.Options{DB: db, Epoch: authority})
+	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: authority})
+	if err != nil {
+		t.Fatalf("build the attempt engine: %v", err)
+	}
+	operations, err := operation.New(operation.Options{DB: db, Epoch: authority, Attempts: attempts})
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}
@@ -121,7 +126,7 @@ func newOperationFixtureWith(t *testing.T, db *store.DB, authority auth.EpochAut
 	server := httptest.NewServer(registry.Handler(service))
 	t.Cleanup(server.Close)
 
-	return &fixture{db: db, service: service, server: server, client: newClient(t), guest: newClient(t)}
+	return &fixture{db: db, service: service, server: server, client: newClient(t), guest: newClient(t), attempts: attempts}
 }
 
 func operatorToken(t *testing.T, f *fixture) string {

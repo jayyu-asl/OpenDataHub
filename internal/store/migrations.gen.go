@@ -264,6 +264,8 @@ ALTER TABLE target_intent ADD COLUMN IF NOT EXISTS last_attempt_id varchar(64);
 
 CREATE INDEX IF NOT EXISTS target_intent_last_attempt ON target_intent (last_attempt_id);
 `},
+		{Version: "0900", Name: "cancellation_and_retry", SQL: `ALTER TABLE target_intent ADD COLUMN IF NOT EXISTS retry_count integer NOT NULL DEFAULT 0;
+`},
 		{Version: "0925", Name: "agent_watermark", SQL: `CREATE TABLE IF NOT EXISTS agent_watermark (
     agent_id            varchar(64) NOT NULL PRIMARY KEY,
     evicted_through_seq bigint      NOT NULL DEFAULT 0,
@@ -564,6 +566,11 @@ SET @odh_target_intent_last_attempt_index = (SELECT IF(COUNT(*) = 0, 'CREATE IND
 PREPARE odh_target_intent_last_attempt_index_stmt FROM @odh_target_intent_last_attempt_index;
 EXECUTE odh_target_intent_last_attempt_index_stmt;
 DEALLOCATE PREPARE odh_target_intent_last_attempt_index_stmt;
+`},
+		{Version: "0900", Name: "cancellation_and_retry", SQL: `SET @odh_target_intent_retry_count = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE target_intent ADD COLUMN retry_count integer NOT NULL DEFAULT 0', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_intent' AND COLUMN_NAME = 'retry_count');
+PREPARE odh_target_intent_retry_count_stmt FROM @odh_target_intent_retry_count;
+EXECUTE odh_target_intent_retry_count_stmt;
+DEALLOCATE PREPARE odh_target_intent_retry_count_stmt;
 `},
 		{Version: "0925", Name: "agent_watermark", SQL: `CREATE TABLE IF NOT EXISTS agent_watermark (
     agent_id            varchar(64) NOT NULL PRIMARY KEY,

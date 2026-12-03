@@ -95,18 +95,31 @@ func executeClaim(ctx context.Context, client agentv1.AgentChannelClient, agentI
 	}
 
 	renewCtx, stopRenewal := context.WithCancel(ctx)
+	effectCtx, cancelEffect := context.WithCancel(ctx)
+	defer cancelEffect()
 	var lost atomic.Bool
+	var cancelRequested atomic.Bool
 	var renewal sync.WaitGroup
 	renewal.Add(1)
 	go func() {
 		defer renewal.Done()
-		renewLease(renewCtx, client, agentID, attemptID, fence, claimed.GetLeaseExpiresAt().AsTime(), &lost, out)
+		renewLease(renewCtx, client, agentID, attemptID, fence, claimed.GetLeaseExpiresAt().AsTime(), &lost, &cancelRequested, cancelEffect, out)
 	}()
 
-	worked := executor.Execute(ctx, claimed.GetEffect(), claimed.GetProbe())
+	var worked Worked
+	if claimed.GetCancelRequested() {
+		cancelRequested.Store(true)
+		worked = probeMeasuredState(ctx, executor, claimed)
+	} else {
+		worked = executor.Execute(effectCtx, claimed.GetEffect(), claimed.GetProbe())
+	}
 
 	stopRenewal()
 	renewal.Wait()
+	if cancelRequested.Load() && !claimed.GetCancelRequested() {
+		fmt.Fprintf(out, "agent: the Manager cancelled attempt %s at fence %d; the effect is stopped\n", attemptID, fence)
+		worked = probeMeasuredState(ctx, executor, claimed)
+	}
 
 	request := resultRequest(agentID, attemptID, fence, worked)
 	if _, err := store.RecordResult(request); err != nil {
@@ -117,6 +130,14 @@ func executeClaim(ctx context.Context, client agentv1.AgentChannelClient, agentI
 		return nil
 	}
 	return sendResult(ctx, client, store, agentID, request, out)
+}
+
+func probeMeasuredState(ctx context.Context, executor Executor, claimed *agentv1.ClaimResponse) Worked {
+	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commandTimeout)
+	defer cancel()
+	worked := executor.Observe(probeCtx, claimed.GetEffect(), claimed.GetProbe())
+	worked.RefusalKind = ""
+	return worked
 }
 
 func redeliverPending(ctx context.Context, client agentv1.AgentChannelClient, store *agentstore.Store, agentID string, out io.Writer) error {

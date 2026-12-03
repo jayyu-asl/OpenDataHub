@@ -61,8 +61,25 @@ func (e Executor) Execute(ctx context.Context, work *agentv1.Effect, probe strin
 	if err != nil {
 		return e.failure(work, err)
 	}
+	return measured(work.GetKind(), probe, observed)
+}
+
+func (e Executor) Observe(ctx context.Context, work *agentv1.Effect, probe string) Worked {
+	refusal := validateWork(work, probe)
+	if refusal != nil {
+		return *refusal
+	}
+
+	observed, err := e.observe(ctx, work, probe)
+	if err != nil {
+		return Worked{Probe: probe}
+	}
+	return measured(work.GetKind(), probe, observed)
+}
+
+func measured(kind agentv1.EffectKind, probe, observed string) Worked {
 	worked := Worked{Probe: probe, ObservedState: observed}
-	if !effect.ProbeSatisfied(probe, observed) {
+	if kind != effect.KindProbe && !effect.ProbeSatisfied(probe, observed) {
 		worked.RefusalKind = effect.RefusalWrongTargetState
 	}
 	return worked
@@ -94,7 +111,7 @@ func validateWork(work *agentv1.Effect, probe string) *Worked {
 			return policyRefusal(work, probe, work.GetUnit())
 		}
 	case effect.KindProbe:
-		if !effect.Literal(work.GetUnit()) || !effect.AdmittedUnit(work.GetUnit()) {
+		if !effect.Literal(work.GetUnit()) || !(effect.AdmittedUnit(work.GetUnit()) || effect.AdmittedActuatorUnit(work.GetUnit())) {
 			return policyRefusal(work, probe, work.GetUnit())
 		}
 	case effect.KindPatroniCall:
