@@ -42,6 +42,13 @@ type schemaRow struct {
 	AppliedAt time.Time
 }
 
+type AppliedMigration struct {
+	Version   string
+	Engine    Engine
+	Checksum  string
+	AppliedAt time.Time
+}
+
 type executor interface {
 	ExecContext(ctx context.Context, query string, arguments ...any) (sql.Result, error)
 }
@@ -51,6 +58,34 @@ func SchemaMigrations(engine Engine) []Migration {
 	migrations := make([]Migration, len(source))
 	copy(migrations, source)
 	return migrations
+}
+
+func MigrationChecksum(migration Migration) string {
+	return checksum(migration.SQL)
+}
+
+func Ledger(ctx context.Context, db *DB) ([]AppliedMigration, error) {
+	rows, err := db.SQL().QueryContext(ctx, "SELECT version, engine, checksum, applied_at FROM schema_migration ORDER BY version")
+	if err != nil {
+		return nil, fmt.Errorf("store: cannot read the schema_migration ledger: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var applied []AppliedMigration
+	for rows.Next() {
+		var row AppliedMigration
+		var engine string
+		if err := rows.Scan(&row.Version, &engine, &row.Checksum, &row.AppliedAt); err != nil {
+			return nil, fmt.Errorf("store: cannot read a schema_migration row: %w", err)
+		}
+		row.Engine = Engine(engine)
+		row.AppliedAt = row.AppliedAt.UTC()
+		applied = append(applied, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: cannot read the schema_migration ledger: %w", err)
+	}
+	return applied, nil
 }
 
 func Migrate(ctx context.Context, db *DB) error {
