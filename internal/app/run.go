@@ -15,10 +15,11 @@ import (
 )
 
 const (
-	databaseOpenTimeout = 15 * time.Second
-	shutdownTimeout     = 15 * time.Second
-	readHeaderTimeout   = 10 * time.Second
-	idleTimeout         = 120 * time.Second
+	databaseOpenTimeout    = 15 * time.Second
+	databaseMigrateTimeout = 5 * time.Minute
+	shutdownTimeout        = 15 * time.Second
+	readHeaderTimeout      = 10 * time.Second
+	idleTimeout            = 120 * time.Second
 )
 
 type Refusal struct {
@@ -59,6 +60,12 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: err.Error()}
 	}
 	defer func() { _ = database.Close() }()
+
+	migrateCtx, cancelMigrate := context.WithTimeout(ctx, databaseMigrateTimeout)
+	defer cancelMigrate()
+	if err := store.Migrate(migrateCtx, database); err != nil {
+		return Refusal{Reason: "migration: " + err.Error()}
+	}
 
 	listener := opts.Listener
 	if listener == nil {
