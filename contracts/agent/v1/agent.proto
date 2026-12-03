@@ -106,6 +106,7 @@ message ClaimResponse {
   string effect_class = 8;
   google.protobuf.Timestamp lease_expires_at = 9;
   string reason = 10;
+  bool cancel_requested = 11;
 }
 
 message AckRequest {
@@ -129,6 +130,7 @@ message RenewLeaseResponse {
   bool accepted = 1;
   google.protobuf.Timestamp lease_expires_at = 2;
   string reason = 3;
+  bool cancel_requested = 4;
 }
 
 message ResultRequest {

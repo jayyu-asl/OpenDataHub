@@ -134,3 +134,23 @@ func instanceFor(probe string) string {
 	}
 	return "datanode"
 }
+
+func TestOnlyAMeasuredStateCanProveTheEffectIsNotInPlace(t *testing.T) {
+	if !effect.ObservedNotApplied(effect.ProbeUnitActive, "running", effect.StateInactive) {
+		t.Fatal("an inactive unit after a start does not prove the effect is absent")
+	}
+	if !effect.ObservedNotApplied(effect.ProbeUnitInactive, "stopped", effect.StateActive) {
+		t.Fatal("an active unit after a stop does not prove the effect is absent")
+	}
+	if effect.ObservedNotApplied(effect.ProbeUnitActive, "running", effect.StateActive) {
+		t.Fatalf("%s after a start proved the effect absent", effect.StateActive)
+	}
+	if effect.ObservedNotApplied(effect.ProbeUnitInactive, "stopped", effect.StateInactive) {
+		t.Fatalf("%s after a stop proved the effect absent", effect.StateInactive)
+	}
+	for _, observed := range []string{"", "unknown", "inactive; reboot"} {
+		if effect.ObservedNotApplied(effect.ProbeUnitActive, "running", observed) {
+			t.Fatalf("%q proved the effect absent", observed)
+		}
+	}
+}
