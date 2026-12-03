@@ -15,6 +15,7 @@ import (
 
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
+	"github.com/jayyu-asl/OpenDataHub/internal/compat"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
@@ -68,6 +69,7 @@ type Options struct {
 	Identity keystore.Identity
 	Epoch    EpochAuthority
 	Attempts *attempt.Manager
+	Compat   *compat.Service
 	Version  string
 	Now      func() time.Time
 }
@@ -80,6 +82,7 @@ type Server struct {
 	identity   keystore.Identity
 	epoch      EpochAuthority
 	attempts   *attempt.Manager
+	compat     *compat.Service
 	version    string
 	now        func() time.Time
 	generation int
@@ -114,6 +117,7 @@ func New(opts Options) (*Server, error) {
 		identity:   opts.Identity,
 		epoch:      opts.Epoch,
 		attempts:   opts.Attempts,
+		compat:     opts.Compat,
 		version:    opts.Version,
 		now:        now,
 		generation: generation.Generation,

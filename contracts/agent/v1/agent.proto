@@ -62,6 +62,7 @@ message HelloResponse {
   int64 epoch = 2;
   string reason = 3;
   string controller_version = 4;
+  bool compatibility = 5;
 }
 
 message HeartbeatRequest {
@@ -74,6 +75,7 @@ message HeartbeatResponse {
   bool accepted = 1;
   int64 epoch = 2;
   string reason = 3;
+  bool compatibility = 4;
 }
 
 message RenewRequest {
@@ -93,6 +95,7 @@ message RenewResponse {
 message ClaimRequest {
   string agent_id = 1;
   int64 epoch_seen = 2;
+  string agent_version = 3;
 }
 
 message ClaimResponse {
