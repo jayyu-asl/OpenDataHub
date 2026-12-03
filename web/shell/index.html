@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title data-i18n="shell.title">OpenDataHub Manager</title>
+    <link rel="stylesheet" href="app.css">
+    <script src="i18n.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="masthead">
+      <h1 data-i18n="shell.title">OpenDataHub Manager</h1>
+      <div class="languages">
+        <button type="button" data-language="en" data-i18n="shell.language_en">English</button>
+        <button type="button" data-language="zh" data-i18n="shell.language_zh">中文</button>
+      </div>
+    </header>
+    <main>
+      <section id="sign-in-panel" class="panel">
+        <h2 data-i18n="shell.sign_in_title">Sign in</h2>
+        <form id="sign-in-form" action="/api/v1/session" method="post" novalidate>
+          <label for="username" data-i18n="shell.username">Username</label>
+          <input id="username" name="username" type="text" autocomplete="username" required>
+          <label for="password" data-i18n="shell.password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <button type="submit" data-i18n="shell.sign_in">Sign in</button>
+        </form>
+      </section>
+      <section id="session-panel" class="panel" hidden>
+        <h2 data-i18n="shell.session_title">Session</h2>
+        <dl>
+          <dt data-i18n="shell.identity">Identity</dt>
+          <dd id="identity"></dd>
+          <dt data-i18n="shell.session_idle_expires">Idle lock at</dt>
+          <dd id="idle-expires"></dd>
+          <dt data-i18n="shell.session_absolute_expires">Session ends at</dt>
+          <dd id="absolute-expires"></dd>
+        </dl>
+        <button type="button" id="sign-out" data-i18n="shell.sign_out">Sign out</button>
+      </section>
+      <section id="lock-panel" class="panel" hidden>
+        <h2 data-i18n="shell.locked_title">Session locked</h2>
+        <p id="lock-message"></p>
+        <button type="button" id="sign-in-again" data-i18n="shell.sign_in_again">Sign in again</button>
+      </section>
+      <p id="notice" class="notice" role="alert" hidden></p>
+    </main>
+  </body>
+</html>

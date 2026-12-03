@@ -13,6 +13,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
 	"github.com/jayyu-asl/OpenDataHub/internal/preflight"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
+	"github.com/jayyu-asl/OpenDataHub/internal/ui"
 )
 
 const (
@@ -80,6 +81,11 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "auth: " + err.Error()}
 	}
 
+	shell, err := ui.New(cfg.BasePath)
+	if err != nil {
+		return Refusal{Reason: "ui: " + err.Error()}
+	}
+
 	listener := opts.Listener
 	if listener == nil {
 		listener, err = net.Listen("tcp", cfg.Listen)
@@ -88,7 +94,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service}
+	deps := Dependencies{Store: database, Auth: service, UI: shell}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
