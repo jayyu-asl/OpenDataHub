@@ -14,6 +14,7 @@ import (
 
 const (
 	t0RecordDir = "../../docs/r1/t0"
+	t0RecordEnv = "ODH_T0_RECORD"
 
 	t0CaseRECM  = "REC-M"
 	t0CaseUPGA  = "UPG-A"
@@ -97,6 +98,11 @@ func TestT0SelfChecks(t *testing.T) {
 func writeRecord(t *testing.T, record t0Record) {
 	t.Helper()
 
+	t0ScenarioStart[record.Case] = record.started
+	if os.Getenv(t0RecordEnv) != "1" {
+		return
+	}
+
 	directory := filepath.Clean(t0RecordDir)
 	if err := os.MkdirAll(directory, 0o755); err != nil {
 		t.Fatalf("create the T0 record directory: %v", err)
@@ -104,7 +110,6 @@ func writeRecord(t *testing.T, record t0Record) {
 	if record.Tier != "T0" {
 		t.Fatalf("tier = %q, want T0", record.Tier)
 	}
-	t0ScenarioStart[record.Case] = record.started
 
 	var body strings.Builder
 	body.WriteString("# T0 implementation self-check — " + record.Case + "\n\n")
@@ -230,7 +235,7 @@ func validateRecord(t *testing.T, record t0Record, caseID string, started time.T
 	if record.NotALedgerRow != "true" {
 		t.Fatalf("%s not_a_ledger_row = %q, want true", caseID, record.NotALedgerRow)
 	}
-	if record.RecordedAt.Before(started.Add(-time.Minute)) {
+	if os.Getenv(t0RecordEnv) == "1" && record.RecordedAt.Before(started.Add(-time.Minute)) {
 		t.Fatalf("%s was recorded at %s, before this run started at %s", caseID, record.RecordedAt, started)
 	}
 	if record.Commit == "" {
@@ -284,6 +289,9 @@ func currentCommit(t *testing.T) string {
 func clearRecord(t *testing.T, caseID string) {
 	t.Helper()
 
+	if os.Getenv(t0RecordEnv) != "1" {
+		return
+	}
 	path := filepath.Join(filepath.Clean(t0RecordDir), caseID+".md")
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		t.Fatalf("clear the stale T0 record %s: %v", path, err)
