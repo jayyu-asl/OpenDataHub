@@ -486,3 +486,58 @@ func hostPrivilege(t *testing.T, packet map[string]any, host string) map[string]
 	t.Fatalf("the packet carries no privilege record for %s: %v", host, packet["privilege"])
 	return nil
 }
+
+func TestOneExecStartLinePerActuatorUnitCarriesTheRoleAccount(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		env := newHandoffEnvironment(t, db)
+		token := operatorToken(t, env.fixture)
+		seedHandoffHost(t, env, token, "localhost", roleReference("namenode", "nn1"))
+
+		packet := readPacket(t, env, token)
+		units := items(t, object(t, packet["actuators"])["units"])
+		if len(units) != len(env.emitted.Units) {
+			t.Fatalf("the packet carries %d actuator units, want one per emitted unit (%d)", len(units), len(env.emitted.Units))
+		}
+
+		emitted := map[string]privilege.Unit{}
+		for _, unit := range env.emitted.Units {
+			emitted[unit.Unit] = unit
+		}
+		for _, item := range units {
+			record := object(t, item)
+			name, _ := record["unit"].(string)
+			unit, declared := emitted[name]
+			if !declared {
+				t.Fatalf("the packet carries the actuator unit %s, which the generator does not emit", name)
+			}
+			if record["exec_start"] != unit.ExecStart || record["account"] != unit.Account || record["path"] != unit.Path {
+				t.Fatalf("the packet re-rendered the actuator unit %s: %v", name, record)
+			}
+		}
+
+		transition := actuatorOf(t, packet, "odh-hdfs-actuator-namenode-transition-to-active@nn1.service")
+		if transition["account"] != "odh-hdfs" {
+			t.Fatalf("the actuator runs as %v, want the role account", transition["account"])
+		}
+		execStart, _ := transition["exec_start"].(string)
+		if !strings.HasSuffix(execStart, "/bin/hdfs haadmin -transitionToActive nn1") {
+			t.Fatalf("the actuator ExecStart = %q", execStart)
+		}
+		if !strings.HasPrefix(execStart, env.pinned.PayloadRoot+"/") {
+			t.Fatalf("the actuator ExecStart %q does not run from the immutable payload root", execStart)
+		}
+	})
+}
+
+func actuatorOf(t *testing.T, packet map[string]any, unit string) map[string]any {
+	t.Helper()
+
+	for _, item := range items(t, object(t, packet["actuators"])["units"]) {
+		record := object(t, item)
+		if record["unit"] == unit {
+			return record
+		}
+	}
+	t.Fatalf("the packet carries no actuator unit %s: %v", unit, packet["actuators"])
+	return nil
+}

@@ -716,6 +716,42 @@ var documentJSON = []byte(`{
                         "lists",
                         "hosts"
                       ]
+                    },
+                    "actuators": {
+                      "properties": {
+                        "units": {
+                          "items": {
+                            "properties": {
+                              "unit": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "account": {
+                                "type": "string"
+                              },
+                              "exec_start": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "unit",
+                              "path",
+                              "account",
+                              "exec_start"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "units"
+                      ]
                     }
                   },
                   "additionalProperties": false,
@@ -723,7 +759,8 @@ var documentJSON = []byte(`{
                   "required": [
                     "cluster",
                     "ledger",
-                    "privilege"
+                    "privilege",
+                    "actuators"
                   ]
                 }
               }
