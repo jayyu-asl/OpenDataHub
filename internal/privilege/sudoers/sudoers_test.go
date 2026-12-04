@@ -119,6 +119,32 @@ func TestAnEmptyListingGrantsNothing(t *testing.T) {
 	}
 }
 
+func TestOnlyADenialSudoItselfWroteIsAPolicyRefusal(t *testing.T) {
+	refusals := []string{
+		"sudo: a password is required\n",
+		"Sorry, user odh-agent is not allowed to execute '/usr/bin/systemctl start odh-namenode-nn1.service' as root on node-a.\n",
+		"sudo: no tty present and no askpass program specified\n",
+		"odh-agent is not in the sudoers file.  This incident will be reported.\nsudo: a password is required\n",
+	}
+	for _, stderr := range refusals {
+		if !sudoers.Refused(stderr) {
+			t.Fatalf("a denial sudo wrote was not classified as a policy refusal: %q", stderr)
+		}
+	}
+
+	failures := []string{
+		"Failed to start odh-namenode-nn1.service: Unit not found.\n",
+		"install: cannot create directory '/var/lib/odh/roles/x': Permission denied\n",
+		"error: a password is required to read the keystore\n",
+		"this incident will be reported by the service itself\n",
+	}
+	for _, stderr := range failures {
+		if sudoers.Refused(stderr) {
+			t.Fatalf("a failure that merely resembles a denial was classified as a policy refusal: %q", stderr)
+		}
+	}
+}
+
 func TestOnlyGrantsThatRunAsRootWithoutAPasswordAreAdmitted(t *testing.T) {
 	parsed, err := sudoers.ParseListing(listing)
 	if err != nil {

@@ -7,12 +7,12 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
-	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/sudoers"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
 
@@ -342,7 +342,7 @@ func (r *session) packages(ctx context.Context) outcome {
 	}
 	if result.ExitCode != 0 {
 		refusal := failed(ReasonCommandFailed, effect.RefusalCommandFailed)
-		if bootstrap.RefusedByPrivilege(result.Stderr) {
+		if sudoers.Refused(result.Stderr) {
 			refusal.refusalKind = effect.RefusalPolicyRefused
 			refusal.reason = ReasonPrivilegesMissing
 			refusal.missing = []string{text}
