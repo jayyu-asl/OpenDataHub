@@ -50,7 +50,7 @@ func LoadVerified(manifestPath, schemaPath string, trust Trust) (SignedManifest,
 func loadSignature(signaturePath string) (Signature, error) {
 	source, err := os.ReadFile(signaturePath)
 	if err != nil {
-		return Signature{}, refuse(CodeSignatureMissing, "signature file missing: %s", signaturePath)
+		return Signature{}, refuse(CodeSignatureMissing, "signature file unreadable: %s: %v", signaturePath, err)
 	}
 	var document signatureDocument
 	if err := json.Unmarshal(source, &document); err != nil {
