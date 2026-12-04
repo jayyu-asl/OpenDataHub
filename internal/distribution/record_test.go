@@ -233,6 +233,66 @@ func TestARunningExecutableTheReleaseDidNotPinIsRecorded(t *testing.T) {
 	})
 }
 
+func TestAPayloadThatReproducesThePinnedIdentityRecordsNoRefusal(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		verification := recordedVerification(t)
+		entries := verification.Media.Bundles[0].Entries
+
+		if err := distribution.VerifyPayloadRecorded(context.Background(), db, testAttribution(), verification, "one", entries); err != nil {
+			t.Fatalf("verify the placed payload: %v", err)
+		}
+		if rows := refusals(t, db); rows != 0 {
+			t.Fatalf("recorded refusals = %d, want none", rows)
+		}
+	})
+}
+
+func TestAPayloadThatDoesNotReproduceThePinnedIdentityIsRecorded(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		verification := recordedVerification(t)
+		entries := []distribution.Entry{{Path: "bin/one", Content: []byte("one!\n")}}
+
+		err := distribution.VerifyPayloadRecorded(context.Background(), db, testAttribution(), verification, "one", entries)
+		requireRefusal(t, err, distribution.CodeDigestMismatch)
+
+		recorded := recordedCodes(t, db)
+		if len(recorded) != 1 {
+			t.Fatalf("recorded refusals = %d, want one", len(recorded))
+		}
+		if !strings.Contains(recorded[0], distribution.CodeDigestMismatch) || !strings.Contains(recorded[0], "one") {
+			t.Fatalf("recorded refusal = %s, want the refused payload named", recorded[0])
+		}
+	})
+}
+
+func TestAPayloadOfAnArtifactTheDistributionDoesNotPinIsRecorded(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		verification := recordedVerification(t)
+
+		err := distribution.VerifyPayloadRecorded(context.Background(), db, testAttribution(), verification, "three", []distribution.Entry{{Path: "bin/three", Content: []byte("three\n")}})
+		requireRefusal(t, err, distribution.CodeUnknownArtifact)
+
+		recorded := recordedCodes(t, db)
+		if len(recorded) != 1 || !strings.Contains(recorded[0], distribution.CodeUnknownArtifact) {
+			t.Fatalf("recorded refusals = %v, want the unknown artifact", recorded)
+		}
+	})
+}
+
+func TestAPlacedPayloadWithNoEntryIsRecordedAsDamaged(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		verification := recordedVerification(t)
+
+		err := distribution.VerifyPayloadRecorded(context.Background(), db, testAttribution(), verification, "one", nil)
+		requireRefusal(t, err, distribution.CodeMediaDamaged)
+
+		recorded := recordedCodes(t, db)
+		if len(recorded) != 1 || !strings.Contains(recorded[0], distribution.CodeMediaDamaged) {
+			t.Fatalf("recorded refusals = %v, want the damaged payload", recorded)
+		}
+	})
+}
+
 func TestTheRuntimeOfAVerifiedBundleRecordsNoRefusal(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		verification := recordedVerification(t)
