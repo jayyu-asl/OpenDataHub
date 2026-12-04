@@ -18,7 +18,7 @@ func RegisterAudit(r *Registry, deps AuditDeps) {
 		Path:        "/api/v1/audit/verify",
 		Summary:     "Verify the management audit hash chain",
 		Tags:        []string{"audit"},
-		Grant:       Grant{Scope: "*", Verb: "read", Object: "audit"},
+		Grant:       Grant{Scope: ManagerScope, Verb: "read", Object: "audit"},
 		ManagerWide: true,
 		Response:    audit.Result{},
 		Handler: func(w http.ResponseWriter, r *http.Request) {

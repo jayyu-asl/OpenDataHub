@@ -49,45 +49,21 @@ func VerifyRecorded(ctx context.Context, db *store.DB, attribution Attribution, 
 }
 
 func VerifyDocumentsRecorded(ctx context.Context, db *store.DB, attribution Attribution, verification Verification, documents []PlacedDocument) error {
-	manifest, err := verifiedManifest(verification)
-	if err == nil {
-		err = manifest.VerifyDocuments(documents)
-	}
-	if err == nil {
-		return nil
-	}
-	if recordErr := recordRefusal(ctx, db, attribution, verification, err, subjectOf(documents)); recordErr != nil {
-		return recordErr
-	}
-	return err
+	return verifyRecorded(ctx, db, attribution, verification, subjectOf(documents), func(manifest Manifest) error {
+		return manifest.VerifyDocuments(documents)
+	})
 }
 
 func VerifyRuntimeRecorded(ctx context.Context, db *store.DB, attribution Attribution, verification Verification, bundleID string, entries []Entry, observed []Observed) error {
-	manifest, err := verifiedManifest(verification)
-	if err == nil {
-		err = manifest.VerifyRuntime(bundleID, entries, observed)
-	}
-	if err == nil {
-		return nil
-	}
-	if recordErr := recordRefusal(ctx, db, attribution, verification, err, bundleID); recordErr != nil {
-		return recordErr
-	}
-	return err
+	return verifyRecorded(ctx, db, attribution, verification, bundleID, func(manifest Manifest) error {
+		return manifest.VerifyRuntime(bundleID, entries, observed)
+	})
 }
 
 func VerifyPayloadRecorded(ctx context.Context, db *store.DB, attribution Attribution, verification Verification, bundleID string, entries []Entry) error {
-	manifest, err := verifiedManifest(verification)
-	if err == nil {
-		err = manifest.VerifyPayload(bundleID, entries)
-	}
-	if err == nil {
-		return nil
-	}
-	if recordErr := recordRefusal(ctx, db, attribution, verification, err, bundleID); recordErr != nil {
-		return recordErr
-	}
-	return err
+	return verifyRecorded(ctx, db, attribution, verification, bundleID, func(manifest Manifest) error {
+		return manifest.VerifyPayload(bundleID, entries)
+	})
 }
 
 func subjectOf(documents []PlacedDocument) string {
@@ -96,6 +72,20 @@ func subjectOf(documents []PlacedDocument) string {
 		identifiers = append(identifiers, document.ID)
 	}
 	return strings.Join(identifiers, ",")
+}
+
+func verifyRecorded(ctx context.Context, db *store.DB, attribution Attribution, verification Verification, subject string, verify func(Manifest) error) error {
+	manifest, err := verifiedManifest(verification)
+	if err == nil {
+		err = verify(manifest)
+	}
+	if err == nil {
+		return nil
+	}
+	if recordErr := recordRefusal(ctx, db, attribution, verification, err, subject); recordErr != nil {
+		return recordErr
+	}
+	return err
 }
 
 func verifiedManifest(verification Verification) (Manifest, error) {

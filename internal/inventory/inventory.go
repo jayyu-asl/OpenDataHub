@@ -34,7 +34,6 @@ const (
 	objectEnrollmentToken = "enrollment_token"
 	stateCreated          = "created"
 	stateIssued           = "issued"
-	managerScope          = "*"
 	reasonClusterExists   = "cluster_exists"
 	reasonHostExists      = "host_exists"
 	reasonClusterNotFound = "cluster_not_found"
@@ -143,7 +142,7 @@ func (s *Service) CreateCluster(ctx context.Context, principal api.Principal, na
 		return audit.Append(ctx, tx, s.engine, audit.Event{
 			Actor:           principal.Identity,
 			Effective:       principal.Effective,
-			Scope:           managerScope,
+			Scope:           api.ManagerScope,
 			Action:          actionClusterCreate,
 			ObjectType:      objectCluster,
 			ObjectID:        name,
@@ -491,7 +490,7 @@ func (s *Service) IssueEnrollmentToken(ctx context.Context, principal api.Princi
 
 func visible(grants []api.Grant, cluster string) bool {
 	for _, grant := range grants {
-		if grant.Scope == managerScope || grant.Scope == cluster {
+		if grant.Scope == api.ManagerScope || grant.Scope == cluster {
 			return true
 		}
 	}

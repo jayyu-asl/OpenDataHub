@@ -110,13 +110,13 @@ func (s *Service) Bootstrap(ctx context.Context, r *http.Request, token string, 
 	event := audit.Event{
 		Actor:           username,
 		Effective:       username,
-		Scope:           managerScope,
+		Scope:           api.ManagerScope,
 		Action:          actionBootstrap,
 		ObjectType:      objectIdentity,
 		ObjectID:        identityID,
 		NewState:        stateCreated,
 		ControllerEpoch: s.controllerEpoch(),
-		Detail:          map[string]any{"username": username, "grant_scope": managerScope, "grant_verb": wildcard, "grant_object": wildcard},
+		Detail:          map[string]any{"username": username, "grant_scope": api.ManagerScope, "grant_verb": wildcard, "grant_object": wildcard},
 		CorrelationID:   requestID(r),
 	}
 	err = audit.Critical(ctx, s.db, event, func(ctx context.Context, tx *sql.Tx) error {
@@ -143,7 +143,7 @@ func (s *Service) Bootstrap(ctx context.Context, r *http.Request, token string, 
 		if _, err := tx.ExecContext(ctx, insertIdentity, identityID, username, hash, username); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, insertGrant, identityID, managerScope, wildcard, wildcard)
+		_, err = tx.ExecContext(ctx, insertGrant, identityID, api.ManagerScope, wildcard, wildcard)
 		return err
 	})
 	var denial *api.Denial
