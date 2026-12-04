@@ -1,0 +1,585 @@
+{
+  "schema_version": 1,
+  "principals": {
+    "a": {
+      "account": "odh-manager",
+      "group": "odh-manager",
+      "home": "/var/lib/odh-manager"
+    },
+    "b": {
+      "account": "odh-agent",
+      "group": "odh-agent",
+      "home": "/var/lib/odh-agent"
+    }
+  },
+  "roots": {
+    "payload": "/opt/odh/bundles",
+    "config": "/etc/odh/roles",
+    "state": "/var/lib/odh/roles",
+    "log": "/var/log/odh/roles",
+    "units": "/etc/systemd/system",
+    "home": "/var/lib"
+  },
+  "role_instance_id": [
+    "cluster",
+    "role",
+    "instance"
+  ],
+  "offline_repository": "odh-offline",
+  "artifacts": [
+    {
+      "id": "hadoop",
+      "kind": "component_bundle"
+    },
+    {
+      "id": "zookeeper",
+      "kind": "component_bundle"
+    },
+    {
+      "id": "hive",
+      "kind": "component_bundle"
+    },
+    {
+      "id": "ranger",
+      "kind": "component_bundle"
+    },
+    {
+      "id": "trino",
+      "kind": "component_bundle"
+    },
+    {
+      "id": "airflow",
+      "kind": "component_bundle"
+    },
+    {
+      "id": "odh-manager",
+      "kind": "application"
+    },
+    {
+      "id": "odh-agent",
+      "kind": "application"
+    }
+  ],
+  "instance_vocabulary": [
+    "nn1",
+    "nn2",
+    "rm1",
+    "rm2",
+    "jn1",
+    "jn2",
+    "jn3",
+    "zk1",
+    "zk2",
+    "zk3",
+    "hms1",
+    "hms2",
+    "rng1",
+    "rng2",
+    "af-sch1",
+    "af-sch2"
+  ],
+  "families": [
+    {
+      "family": "hdfs",
+      "account": "odh-hdfs",
+      "group": "odh-hdfs",
+      "home_required": true,
+      "artifact": "hadoop",
+      "packages": [
+        "hadoop"
+      ],
+      "roles": [
+        {
+          "role": "namenode",
+          "authority": "data_plane",
+          "instances": {
+            "kind": "fixed",
+            "values": [
+              "nn1",
+              "nn2"
+            ]
+          },
+          "path_roots": [
+            "config",
+            "state",
+            "log"
+          ]
+        },
+        {
+          "role": "journalnode",
+          "authority": "data_plane",
+          "instances": {
+            "kind": "fixed",
+            "values": [
+              "jn1",
+              "jn2",
+              "jn3"
+            ]
+          },
+          "path_roots": [
+            "config",
+            "state",
+            "log"
+          ]
+        },
+        {
+          "role": "datanode",
+          "authority": "data_plane",
+          "instances": {
+            "kind": "variable"
+          },
+          "path_roots": [
+            "config",
+            "state",
+            "log"
+          ]
+        }
+      ]
+    },
+    {
+      "family": "zookeeper",
+      "account": "odh-zookeeper",
+      "group": "odh-zookeeper",
+      "home_required": false,
+      "artifact": "zookeeper",
+      "packages": [
+        "zookeeper"
+      ],
+      "roles": [
+        {
+          "role": "zookeeper-voter",
+          "authority": "foundation",
+          "instances": {
+            "kind": "fixed",
+            "values": [
+              "zk1",
+              "zk2",
+              "zk3"
+            ]
+          },
+          "path_roots": [
+            "config",
+            "state",
+            "log"
+          ]
+        }
+      ]
+    },
+    {
+      "family": "yarn",
+      "account": "odh-yarn",
+      "group": "odh-yarn",
+      "home_required": true,
+      "artifact": "hadoop",
+      "packages": [
+        "hadoop"
+      ],
+      "roles": [
+        {
+          "role": "resourcemanager",
+          "authority": "data_plane",
+          "instances": {
+            "kind": "fixed",
+            "values": [
+              "rm1",
+              "rm2"
+            ]
+          },
+          "path_roots": [
+            "config",
+            "state",
+            "log"
+          ]
+        },
+        {
+          "role": "nodemanager",
+          "authority": "data_plane",
+          "instances": {
+            "kind": "variable"
+          },
+          "path_roots": [
+            "config",
+            "state",
+            "log"
+          ]
+        }
+      ]
+    },
+    {
+      "family": "hive",
+      "account": "odh-hms",
+      "group": "odh-hms",
+      "home_required": false,
+      "artifact": "hive",
+      "packages": [
+        "hive"
+      ],
+      "roles": [
+        {
+          "role": "hive-metastore",
+          "authority": "data_plane",
+          "instances": {
+            "kind": "fixed",
+            "values": [
+              "hms1",
+              "hms2"
+            ]
+          },
+          "path_roots": [
+            "config",
+            "state",
+            "log"
+          ]
+        }
+      ]
+    },
+    {
+      "family": "ranger",
+      "account": "odh-ranger",
+      "group": "odh-ranger",
+      "home_required": false,
+      "artifact": "ranger",
+      "packages": [
+        "ranger"
+      ],
+      "roles": [
+        {
+          "role": "ranger-admin",
+          "authority": "data_plane",
+          "instances": {
+            "kind": "fixed",
+            "values": [
+              "rng1",
+              "rng2"
+            ]
+          },
+          "path_roots": [
+            "config",
+            "state",
+            "log"
+          ]
+        }
+      ]
+    },
+    {
+      "family": "trino",
+      "account": "odh-trino",
+      "group": "odh-trino",
+      "home_required": false,
+      "artifact": "trino",
+      "packages": [
+        "trino"
+      ],
+      "roles": [
+        {
+          "role": "trino-worker",
+          "authority": "data_plane",
+          "instances": {
+            "kind": "variable"
+          },
+          "path_roots": [
+            "config",
+            "state",
+            "log"
+          ]
+        }
+      ]
+    },
+    {
+      "family": "airflow",
+      "account": "odh-airflow",
+      "group": "odh-airflow",
+      "home_required": false,
+      "artifact": "airflow",
+      "packages": [
+        "airflow"
+      ],
+      "roles": [
+        {
+          "role": "airflow-scheduler",
+          "authority": "data_plane",
+          "instances": {
+            "kind": "fixed",
+            "values": [
+              "af-sch1",
+              "af-sch2"
+            ]
+          },
+          "path_roots": [
+            "config",
+            "state",
+            "log"
+          ]
+        }
+      ]
+    }
+  ],
+  "management_roles": [
+    {
+      "role": "manager",
+      "authority": "management",
+      "account": "odh-manager",
+      "group": "odh-manager",
+      "home_required": false,
+      "artifact": "odh-manager",
+      "packages": [
+        "odh-manager"
+      ],
+      "instances": {
+        "kind": "singleton"
+      },
+      "paths": [
+        "/etc/odh",
+        "/var/lib/odh/manager"
+      ]
+    },
+    {
+      "role": "agent",
+      "authority": "management",
+      "account": "odh-agent",
+      "group": "odh-agent",
+      "home_required": false,
+      "artifact": "odh-agent",
+      "packages": [
+        "odh-agent"
+      ],
+      "instances": {
+        "kind": "singleton"
+      },
+      "paths": [
+        "/etc/odh",
+        "/var/lib/odh/agent"
+      ]
+    }
+  ],
+  "native_actions": [
+    {
+      "id": "namenode-transition-to-active",
+      "family": "hdfs",
+      "role": "namenode",
+      "instances": [
+        "nn1",
+        "nn2"
+      ],
+      "account": "odh-hdfs",
+      "artifact": "hadoop",
+      "executable": "bin/hdfs",
+      "arguments": [
+        "haadmin",
+        "-transitionToActive",
+        "{instance}"
+      ],
+      "effect_note": "Planned NameNode transition to active, run as the role account inside an actuator unit."
+    },
+    {
+      "id": "namenode-safemode-enter",
+      "family": "hdfs",
+      "role": "namenode",
+      "instances": [
+        "nn1",
+        "nn2"
+      ],
+      "account": "odh-hdfs",
+      "artifact": "hadoop",
+      "executable": "bin/hdfs",
+      "arguments": [
+        "dfsadmin",
+        "-safemode",
+        "enter"
+      ],
+      "effect_note": "Enters HDFS safe mode on the addressed NameNode."
+    },
+    {
+      "id": "namenode-safemode-leave",
+      "family": "hdfs",
+      "role": "namenode",
+      "instances": [
+        "nn1",
+        "nn2"
+      ],
+      "account": "odh-hdfs",
+      "artifact": "hadoop",
+      "executable": "bin/hdfs",
+      "arguments": [
+        "dfsadmin",
+        "-safemode",
+        "leave"
+      ],
+      "effect_note": "Leaves HDFS safe mode on the addressed NameNode."
+    },
+    {
+      "id": "namenode-save-namespace",
+      "family": "hdfs",
+      "role": "namenode",
+      "instances": [
+        "nn1",
+        "nn2"
+      ],
+      "account": "odh-hdfs",
+      "artifact": "hadoop",
+      "executable": "bin/hdfs",
+      "arguments": [
+        "dfsadmin",
+        "-saveNamespace"
+      ],
+      "effect_note": "Saves the HDFS namespace on the addressed NameNode."
+    },
+    {
+      "id": "namenode-refresh-nodes",
+      "family": "hdfs",
+      "role": "namenode",
+      "instances": [
+        "nn1",
+        "nn2"
+      ],
+      "account": "odh-hdfs",
+      "artifact": "hadoop",
+      "executable": "bin/hdfs",
+      "arguments": [
+        "dfsadmin",
+        "-refreshNodes"
+      ],
+      "effect_note": "Re-reads the DataNode exclude file after principal A writes it."
+    },
+    {
+      "id": "resourcemanager-transition-to-active",
+      "family": "yarn",
+      "role": "resourcemanager",
+      "instances": [
+        "rm1",
+        "rm2"
+      ],
+      "account": "odh-yarn",
+      "artifact": "hadoop",
+      "executable": "bin/yarn",
+      "arguments": [
+        "rmadmin",
+        "-transitionToActive",
+        "{instance}"
+      ],
+      "effect_note": "Planned ResourceManager transition to active, run as the role account inside an actuator unit."
+    },
+    {
+      "id": "resourcemanager-refresh-queues",
+      "family": "yarn",
+      "role": "resourcemanager",
+      "instances": [
+        "rm1",
+        "rm2"
+      ],
+      "account": "odh-yarn",
+      "artifact": "hadoop",
+      "executable": "bin/yarn",
+      "arguments": [
+        "rmadmin",
+        "-refreshQueues"
+      ],
+      "effect_note": "Reloads YARN queue definitions after principal A writes the configuration."
+    }
+  ],
+  "wildcards": [
+    {
+      "position": "variable_count_role_unit",
+      "role": "datanode"
+    },
+    {
+      "position": "variable_count_role_unit",
+      "role": "nodemanager"
+    },
+    {
+      "position": "variable_count_role_unit",
+      "role": "trino-worker"
+    },
+    {
+      "position": "bundle_subtree_install"
+    },
+    {
+      "position": "offline_repository_install",
+      "principal": "a"
+    },
+    {
+      "position": "role_directory_creation",
+      "root": "state"
+    },
+    {
+      "position": "role_directory_creation",
+      "root": "log"
+    },
+    {
+      "position": "role_directory_creation",
+      "root": "config"
+    },
+    {
+      "position": "role_configuration_destination"
+    }
+  ],
+  "bootstrap": {
+    "staging": {
+      "path": "/var/lib/odh-manager/bootstrap",
+      "mode": "0700",
+      "principal": "a"
+    },
+    "directories": [
+      {
+        "path": "/etc/odh",
+        "mode": "0755",
+        "principal": "a"
+      },
+      {
+        "path": "/var/lib/odh/manager",
+        "mode": "0750",
+        "principal": "a"
+      },
+      {
+        "path": "/var/lib/odh/agent",
+        "mode": "0750",
+        "principal": "b"
+      }
+    ],
+    "placements": [
+      {
+        "name": "agent.yaml",
+        "destination": "/etc/odh/agent.yaml",
+        "mode": "0640",
+        "principal": "b"
+      },
+      {
+        "name": "ca.pem",
+        "destination": "/etc/odh/ca.pem",
+        "mode": "0644",
+        "principal": "b"
+      },
+      {
+        "name": "role-manifest.json",
+        "destination": "/etc/odh/role-manifest.json",
+        "mode": "0644",
+        "principal": "b"
+      },
+      {
+        "name": "role-manifest.schema.json",
+        "destination": "/etc/odh/role-manifest.schema.json",
+        "mode": "0644",
+        "principal": "b"
+      },
+      {
+        "name": "enrollment-token",
+        "destination": "/var/lib/odh/agent/enrollment-token",
+        "mode": "0400",
+        "principal": "b"
+      }
+    ],
+    "agent": {
+      "package": "odh-agent",
+      "binary": "/usr/bin/odh-agent",
+      "manager_address": "manager.example.test:8443",
+      "state_directory": "/var/lib/odh/agent",
+      "ssh_host_key": "/etc/ssh/ssh_host_ed25519_key.pub",
+      "enrollment_unit": "odh-agent-enroll.service",
+      "configuration": "agent.yaml",
+      "trust_anchor": "ca.pem",
+      "role_manifest": "role-manifest.json",
+      "role_manifest_schema": "role-manifest.schema.json",
+      "enrollment_token": "enrollment-token"
+    }
+  }
+}

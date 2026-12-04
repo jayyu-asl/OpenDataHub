@@ -1,0 +1,733 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jayyu-asl/OpenDataHub/contracts/roles/role-manifest.schema.json",
+  "title": "Role manifest",
+  "description": "The single source for role families, the fixed instance vocabulary, variable-count roles, paths, package references and native actions. The privilege lists, the unit files, the coverage check, privilege preflight and the handoff packet are all functions of this document. Artifact identities appear by reference only; the distribution manifest pins them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "principals",
+    "roots",
+    "role_instance_id",
+    "offline_repository",
+    "artifacts",
+    "instance_vocabulary",
+    "families",
+    "management_roles",
+    "native_actions",
+    "wildcards",
+    "bootstrap"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "principals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "a",
+        "b"
+      ],
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/principal"
+        },
+        "b": {
+          "$ref": "#/$defs/principal"
+        }
+      }
+    },
+    "roots": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "payload",
+        "config",
+        "state",
+        "log",
+        "units",
+        "home"
+      ],
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "config": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "state": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "log": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "units": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "home": {
+          "$ref": "#/$defs/absolute_path"
+        }
+      }
+    },
+    "role_instance_id": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "cluster",
+          "role",
+          "instance"
+        ]
+      }
+    },
+    "offline_repository": {
+      "$ref": "#/$defs/token"
+    },
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/artifact"
+      }
+    },
+    "instance_vocabulary": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/token"
+      }
+    },
+    "families": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/family"
+      }
+    },
+    "management_roles": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/management_role"
+      }
+    },
+    "native_actions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/native_action"
+      }
+    },
+    "wildcards": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/wildcard"
+      }
+    },
+    "bootstrap": {
+      "description": "What principal A places on a host so that an Agent can run and enroll: the staging directory inside A's own home, the declared directories of the management roles, the literal placements of the per-host material, and the Agent's own installation facts. The privilege list, the coverage check, privilege preflight and the handoff packet are functions of this section.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "staging",
+        "directories",
+        "placements",
+        "agent"
+      ],
+      "properties": {
+        "staging": {
+          "$ref": "#/$defs/bootstrap_directory"
+        },
+        "directories": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/bootstrap_directory"
+          }
+        },
+        "placements": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/bootstrap_placement"
+          }
+        },
+        "agent": {
+          "$ref": "#/$defs/bootstrap_agent"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "absolute_path": {
+      "type": "string",
+      "minLength": 2,
+      "pattern": "^/[A-Za-z0-9._/-]*$"
+    },
+    "relative_path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+    },
+    "argument": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(\\{instance\\}|-?[A-Za-z0-9][A-Za-z0-9._-]*)$"
+    },
+    "principal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account",
+        "group",
+        "home"
+      ],
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/token"
+        },
+        "group": {
+          "$ref": "#/$defs/token"
+        },
+        "home": {
+          "$ref": "#/$defs/absolute_path"
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "kind": {
+          "enum": [
+            "component_bundle",
+            "application"
+          ]
+        }
+      }
+    },
+    "instances": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "fixed",
+            "variable",
+            "singleton"
+          ]
+        },
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/token"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "fixed"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "values"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "variable",
+                  "singleton"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "values": false
+            }
+          }
+        }
+      ]
+    },
+    "role": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "authority",
+        "instances",
+        "path_roots"
+      ],
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/token"
+        },
+        "authority": {
+          "enum": [
+            "data_plane",
+            "foundation"
+          ]
+        },
+        "instances": {
+          "$ref": "#/$defs/instances"
+        },
+        "path_roots": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "config",
+              "state",
+              "log"
+            ]
+          }
+        }
+      }
+    },
+    "family": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "family",
+        "account",
+        "group",
+        "home_required",
+        "artifact",
+        "packages",
+        "roles"
+      ],
+      "properties": {
+        "family": {
+          "$ref": "#/$defs/token"
+        },
+        "account": {
+          "$ref": "#/$defs/token"
+        },
+        "group": {
+          "$ref": "#/$defs/token"
+        },
+        "home_required": {
+          "type": "boolean"
+        },
+        "artifact": {
+          "$ref": "#/$defs/token"
+        },
+        "packages": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/token"
+          }
+        },
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/role"
+          }
+        }
+      }
+    },
+    "management_role": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "authority",
+        "account",
+        "group",
+        "home_required",
+        "artifact",
+        "packages",
+        "instances",
+        "paths"
+      ],
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/token"
+        },
+        "authority": {
+          "const": "management"
+        },
+        "account": {
+          "$ref": "#/$defs/token"
+        },
+        "group": {
+          "$ref": "#/$defs/token"
+        },
+        "home_required": {
+          "type": "boolean"
+        },
+        "artifact": {
+          "$ref": "#/$defs/token"
+        },
+        "packages": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/token"
+          }
+        },
+        "instances": {
+          "$ref": "#/$defs/instances"
+        },
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/absolute_path"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "instances": {
+              "properties": {
+                "kind": {
+                  "const": "singleton"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "native_action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "family",
+        "role",
+        "instances",
+        "account",
+        "artifact",
+        "executable",
+        "arguments",
+        "effect_note"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "family": {
+          "$ref": "#/$defs/token"
+        },
+        "role": {
+          "$ref": "#/$defs/token"
+        },
+        "instances": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/token"
+          }
+        },
+        "account": {
+          "$ref": "#/$defs/token"
+        },
+        "artifact": {
+          "$ref": "#/$defs/token"
+        },
+        "executable": {
+          "$ref": "#/$defs/relative_path"
+        },
+        "arguments": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/argument"
+          }
+        },
+        "effect_note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "wildcard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "position"
+      ],
+      "properties": {
+        "position": {
+          "enum": [
+            "variable_count_role_unit",
+            "bundle_subtree_install",
+            "offline_repository_install",
+            "role_directory_creation",
+            "role_configuration_destination"
+          ]
+        },
+        "role": {
+          "$ref": "#/$defs/token"
+        },
+        "principal": {
+          "enum": [
+            "a",
+            "b"
+          ]
+        },
+        "root": {
+          "$ref": "#/$defs/token"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "position"
+            ],
+            "properties": {
+              "position": {
+                "const": "variable_count_role_unit"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "role"
+            ],
+            "properties": {
+              "principal": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "position"
+            ],
+            "properties": {
+              "position": {
+                "const": "bundle_subtree_install"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "role": false,
+              "principal": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "position"
+            ],
+            "properties": {
+              "position": {
+                "const": "offline_repository_install"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "principal"
+            ],
+            "properties": {
+              "role": false,
+              "principal": {
+                "const": "a"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "position"
+            ],
+            "properties": {
+              "position": {
+                "const": "role_directory_creation"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "root"
+            ],
+            "properties": {
+              "role": false,
+              "principal": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "position"
+            ],
+            "properties": {
+              "position": {
+                "const": "role_configuration_destination"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "role": false,
+              "principal": false,
+              "root": false
+            }
+          }
+        }
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "pattern": "^[0-7]{4}$"
+    },
+    "bootstrap_principal": {
+      "enum": [
+        "a",
+        "b"
+      ]
+    },
+    "bootstrap_directory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "mode",
+        "principal"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "mode": {
+          "$ref": "#/$defs/mode"
+        },
+        "principal": {
+          "$ref": "#/$defs/bootstrap_principal"
+        }
+      }
+    },
+    "bootstrap_placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "destination",
+        "mode",
+        "principal"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/token"
+        },
+        "destination": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "mode": {
+          "$ref": "#/$defs/mode"
+        },
+        "principal": {
+          "$ref": "#/$defs/bootstrap_principal"
+        }
+      }
+    },
+    "bootstrap_agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "package",
+        "binary",
+        "manager_address",
+        "state_directory",
+        "ssh_host_key",
+        "enrollment_unit",
+        "configuration",
+        "trust_anchor",
+        "role_manifest",
+        "role_manifest_schema",
+        "enrollment_token"
+      ],
+      "properties": {
+        "package": {
+          "$ref": "#/$defs/token"
+        },
+        "binary": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "manager_address": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9._-]+:[0-9]{1,5}$"
+        },
+        "state_directory": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "ssh_host_key": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "enrollment_unit": {
+          "$ref": "#/$defs/token"
+        },
+        "configuration": {
+          "$ref": "#/$defs/token"
+        },
+        "trust_anchor": {
+          "$ref": "#/$defs/token"
+        },
+        "role_manifest": {
+          "$ref": "#/$defs/token"
+        },
+        "role_manifest_schema": {
+          "$ref": "#/$defs/token"
+        },
+        "enrollment_token": {
+          "$ref": "#/$defs/token"
+        }
+      }
+    }
+  }
+}

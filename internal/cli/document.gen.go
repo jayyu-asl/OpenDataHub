@@ -379,6 +379,796 @@ var documentJSON = []byte(`{
         }
       }
     },
+    "/api/v1/clusters/{cluster}/handoff-packet": {
+      "get": {
+        "operationId": "getClusterHandoffPacket",
+        "summary": "Read the handoff packet generated from the role manifest and the recorded deployment of one Managed Cluster",
+        "tags": [
+          "handoff"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "cluster": {
+                      "type": "string"
+                    },
+                    "ledger": {
+                      "properties": {
+                        "roles": {
+                          "items": {
+                            "properties": {
+                              "host": {
+                                "type": "string"
+                              },
+                              "role": {
+                                "type": "string"
+                              },
+                              "instance": {
+                                "type": "string"
+                              },
+                              "role_instance_id": {
+                                "type": "string"
+                              },
+                              "family": {
+                                "type": "string"
+                              },
+                              "authority": {
+                                "type": "string"
+                              },
+                              "unit": {
+                                "type": "string"
+                              },
+                              "account": {
+                                "type": "string"
+                              },
+                              "group": {
+                                "type": "string"
+                              },
+                              "home": {
+                                "type": "string"
+                              },
+                              "home_required": {
+                                "type": "boolean"
+                              },
+                              "login_shell": {
+                                "type": "string"
+                              },
+                              "paths": {
+                                "items": {
+                                  "properties": {
+                                    "path": {
+                                      "type": "string"
+                                    },
+                                    "mode": {
+                                      "type": "string"
+                                    },
+                                    "owner": {
+                                      "type": "string"
+                                    },
+                                    "group": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "path",
+                                    "mode",
+                                    "owner",
+                                    "group"
+                                  ]
+                                },
+                                "type": "array"
+                              },
+                              "data_path": {
+                                "oneOf": [
+                                  {
+                                    "properties": {
+                                      "path": {
+                                        "type": "string"
+                                      },
+                                      "mount_point": {
+                                        "type": "string"
+                                      },
+                                      "system_disk": {
+                                        "type": "boolean"
+                                      },
+                                      "risk": {
+                                        "type": "string"
+                                      },
+                                      "confirmed_by": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "path",
+                                      "mount_point",
+                                      "system_disk",
+                                      "risk",
+                                      "confirmed_by"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "host",
+                              "role",
+                              "instance",
+                              "role_instance_id",
+                              "family",
+                              "authority",
+                              "unit",
+                              "account",
+                              "group",
+                              "home",
+                              "home_required",
+                              "login_shell",
+                              "paths",
+                              "data_path"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "roles"
+                      ]
+                    },
+                    "privilege": {
+                      "properties": {
+                        "files": {
+                          "items": {
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "content": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "content"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "lists": {
+                          "items": {
+                            "properties": {
+                              "principal": {
+                                "type": "string"
+                              },
+                              "account": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "notes_path": {
+                                "type": "string"
+                              },
+                              "entries": {
+                                "type": "integer"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "principal",
+                              "account",
+                              "path",
+                              "notes_path",
+                              "entries"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "hosts": {
+                          "items": {
+                            "properties": {
+                              "host": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string"
+                              },
+                              "account": {
+                                "type": "string"
+                              },
+                              "granted": {
+                                "type": "integer"
+                              },
+                              "missing": {
+                                "items": {
+                                  "properties": {
+                                    "role": {
+                                      "type": "string"
+                                    },
+                                    "instance": {
+                                      "type": "string"
+                                    },
+                                    "unit": {
+                                      "type": "string"
+                                    },
+                                    "principal": {
+                                      "type": "string"
+                                    },
+                                    "account": {
+                                      "type": "string"
+                                    },
+                                    "hosts": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    },
+                                    "entry": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "role",
+                                    "instance",
+                                    "unit",
+                                    "principal",
+                                    "account",
+                                    "hosts",
+                                    "reason",
+                                    "entry"
+                                  ]
+                                },
+                                "type": "array"
+                              },
+                              "refusals": {
+                                "items": {
+                                  "properties": {
+                                    "ref": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "type": "string"
+                                    },
+                                    "operation": {
+                                      "type": "string"
+                                    },
+                                    "command": {
+                                      "type": "string"
+                                    },
+                                    "missing_list": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "ref",
+                                    "kind",
+                                    "operation",
+                                    "command",
+                                    "missing_list"
+                                  ]
+                                },
+                                "type": "array"
+                              },
+                              "recorded_at": {
+                                "oneOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "host",
+                              "state",
+                              "account",
+                              "granted",
+                              "missing",
+                              "refusals",
+                              "recorded_at"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "files",
+                        "lists",
+                        "hosts"
+                      ]
+                    },
+                    "actuators": {
+                      "properties": {
+                        "units": {
+                          "items": {
+                            "properties": {
+                              "unit": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "account": {
+                                "type": "string"
+                              },
+                              "exec_start": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "unit",
+                              "path",
+                              "account",
+                              "exec_start"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "units"
+                      ]
+                    },
+                    "artifacts": {
+                      "properties": {
+                        "distribution": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "media_revision": {
+                          "type": "string"
+                        },
+                        "payload_root": {
+                          "type": "string"
+                        },
+                        "trusted_keys": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "pinned": {
+                          "items": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "string"
+                              },
+                              "identity": {
+                                "type": "string"
+                              },
+                              "payload_root": {
+                                "type": "string"
+                              },
+                              "evidence": {
+                                "items": {
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "type": "string"
+                                    },
+                                    "tool": {
+                                      "type": "string"
+                                    },
+                                    "scope": {
+                                      "type": "string"
+                                    },
+                                    "digest": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "kind",
+                                    "tool",
+                                    "scope",
+                                    "digest"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "kind",
+                              "version",
+                              "identity",
+                              "payload_root",
+                              "evidence"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "placed_documents": {
+                          "items": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "digest": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "digest"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "hosts": {
+                          "items": {
+                            "properties": {
+                              "host": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string"
+                              },
+                              "bundles": {
+                                "items": {
+                                  "properties": {
+                                    "bundle_id": {
+                                      "type": "string"
+                                    },
+                                    "identity": {
+                                      "type": "string"
+                                    },
+                                    "payload_root": {
+                                      "type": "string"
+                                    },
+                                    "selected": {
+                                      "type": "boolean"
+                                    },
+                                    "recovery_required": {
+                                      "type": "boolean"
+                                    },
+                                    "retention": {
+                                      "type": "string"
+                                    },
+                                    "retention_reason": {
+                                      "type": "string"
+                                    },
+                                    "states": {
+                                      "items": {
+                                        "properties": {
+                                          "state": {
+                                            "type": "string"
+                                          },
+                                          "reached_at": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          "reached_by": {
+                                            "type": "string"
+                                          },
+                                          "evidence": {
+                                            "properties": {
+                                              "media_revision": {
+                                                "type": "string"
+                                              },
+                                              "claim": {
+                                                "type": "string"
+                                              },
+                                              "payload_root": {
+                                                "type": "string"
+                                              },
+                                              "units": {
+                                                "items": {
+                                                  "properties": {
+                                                    "unit": {
+                                                      "type": "string"
+                                                    },
+                                                    "exec_start": {
+                                                      "type": "string"
+                                                    },
+                                                    "digest": {
+                                                      "type": "string"
+                                                    },
+                                                    "main_pid": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "additionalProperties": false,
+                                                  "type": "object",
+                                                  "required": [
+                                                    "unit",
+                                                    "exec_start",
+                                                    "digest",
+                                                    "main_pid"
+                                                  ]
+                                                },
+                                                "type": "array"
+                                              }
+                                            },
+                                            "additionalProperties": false,
+                                            "type": "object"
+                                          }
+                                        },
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "state",
+                                          "reached_at",
+                                          "reached_by",
+                                          "evidence"
+                                        ]
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "bundle_id",
+                                    "identity",
+                                    "payload_root",
+                                    "selected",
+                                    "recovery_required",
+                                    "retention",
+                                    "retention_reason",
+                                    "states"
+                                  ]
+                                },
+                                "type": "array"
+                              },
+                              "boundary": {
+                                "properties": {
+                                  "payload_root": {
+                                    "type": "string"
+                                  },
+                                  "configuration_root": {
+                                    "type": "string"
+                                  },
+                                  "state_root": {
+                                    "type": "string"
+                                  },
+                                  "log_root": {
+                                    "type": "string"
+                                  },
+                                  "home_root": {
+                                    "type": "string"
+                                  },
+                                  "placed_paths": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "native_schema_rollback": {
+                                    "type": "string"
+                                  },
+                                  "data_rollback": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "payload_root",
+                                  "configuration_root",
+                                  "state_root",
+                                  "log_root",
+                                  "home_root",
+                                  "placed_paths",
+                                  "native_schema_rollback",
+                                  "data_rollback"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "host",
+                              "state",
+                              "bundles",
+                              "boundary"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "distribution",
+                        "version",
+                        "media_revision",
+                        "payload_root",
+                        "trusted_keys",
+                        "pinned",
+                        "placed_documents",
+                        "hosts"
+                      ]
+                    },
+                    "boundaries": {
+                      "properties": {
+                        "wildcards": {
+                          "items": {
+                            "properties": {
+                              "position": {
+                                "type": "string"
+                              },
+                              "role": {
+                                "type": "string"
+                              },
+                              "principal": {
+                                "type": "string"
+                              },
+                              "root": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "position"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "declared": {
+                          "items": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "statement": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "statement"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "residual_risks": {
+                          "items": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "statement": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "statement"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "wildcards",
+                        "declared",
+                        "residual_risks"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "cluster",
+                    "ledger",
+                    "privilege",
+                    "actuators",
+                    "artifacts",
+                    "boundaries"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/clusters/{cluster}/hosts": {
       "get": {
         "operationId": "listHosts",
@@ -420,6 +1210,25 @@ var documentJSON = []byte(`{
                           },
                           "state": {
                             "type": "string"
+                          },
+                          "intended_roles": {
+                            "items": {
+                              "properties": {
+                                "role": {
+                                  "type": "string"
+                                },
+                                "instance": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "role",
+                                "instance"
+                              ]
+                            },
+                            "type": "array"
                           },
                           "agent_id": {
                             "oneOf": [
@@ -509,6 +1318,7 @@ var documentJSON = []byte(`{
                           "dns_name",
                           "ssh_host_key_fingerprint",
                           "state",
+                          "intended_roles",
                           "agent_id",
                           "agent_version",
                           "last_seen_at",
@@ -595,13 +1405,33 @@ var documentJSON = []byte(`{
                   },
                   "ssh_host_key_fingerprint": {
                     "type": "string"
+                  },
+                  "intended_roles": {
+                    "items": {
+                      "properties": {
+                        "role": {
+                          "type": "string"
+                        },
+                        "instance": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "role",
+                        "instance"
+                      ]
+                    },
+                    "type": "array"
                   }
                 },
                 "additionalProperties": false,
                 "type": "object",
                 "required": [
                   "dns_name",
-                  "ssh_host_key_fingerprint"
+                  "ssh_host_key_fingerprint",
+                  "intended_roles"
                 ]
               }
             }
@@ -628,6 +1458,25 @@ var documentJSON = []byte(`{
                     },
                     "state": {
                       "type": "string"
+                    },
+                    "intended_roles": {
+                      "items": {
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "instance": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "role",
+                          "instance"
+                        ]
+                      },
+                      "type": "array"
                     },
                     "agent_id": {
                       "oneOf": [
@@ -717,11 +1566,2010 @@ var documentJSON = []byte(`{
                     "dns_name",
                     "ssh_host_key_fingerprint",
                     "state",
+                    "intended_roles",
                     "agent_id",
                     "agent_version",
                     "last_seen_at",
                     "enrolled_at",
                     "certificate"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/bootstrap": {
+      "post": {
+        "operationId": "createHostBootstrap",
+        "summary": "Submit the approved bootstrap operation that prepares one inventory host and enrolls its Agent",
+        "tags": [
+          "bootstrap"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "idempotency_key"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "plan_digest": {
+                      "type": "string"
+                    },
+                    "request_digest": {
+                      "type": "string"
+                    },
+                    "plan": {
+                      "properties": {
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "depends_on": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "targets": {
+                                "items": {
+                                  "properties": {
+                                    "ref": {
+                                      "type": "string"
+                                    },
+                                    "desired_state": {
+                                      "type": "string"
+                                    },
+                                    "probe": {
+                                      "type": "string"
+                                    },
+                                    "effect_class": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "ref",
+                                    "desired_state",
+                                    "probe",
+                                    "effect_class"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "targets"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "steps"
+                      ]
+                    },
+                    "requested_by": {
+                      "type": "string"
+                    },
+                    "approved_by": {
+                      "type": "string"
+                    },
+                    "approved_at": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "controller_epoch": {
+                      "type": "integer"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "step_id": {
+                            "type": "string"
+                          },
+                          "ordinal": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "depends_on": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "intents": {
+                            "items": {
+                              "properties": {
+                                "intent_id": {
+                                  "type": "string"
+                                },
+                                "ref": {
+                                  "type": "string"
+                                },
+                                "service": {
+                                  "type": "string"
+                                },
+                                "host": {
+                                  "type": "string"
+                                },
+                                "desired_state": {
+                                  "type": "string"
+                                },
+                                "probe": {
+                                  "type": "string"
+                                },
+                                "effect_class": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string"
+                                },
+                                "preflight_refusal": {
+                                  "type": "string"
+                                },
+                                "fence": {
+                                  "type": "integer"
+                                },
+                                "attempt_count": {
+                                  "type": "integer"
+                                },
+                                "retry_count": {
+                                  "type": "integer"
+                                },
+                                "refusal_kind": {
+                                  "type": "string"
+                                },
+                                "refusal_operation": {
+                                  "type": "string"
+                                },
+                                "refusal_command": {
+                                  "type": "string"
+                                },
+                                "refusal_missing_list": {
+                                  "type": "string"
+                                },
+                                "cancel_requested_at": {
+                                  "oneOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "deciding_observation_id": {
+                                  "type": "string"
+                                },
+                                "attempts": {
+                                  "items": {
+                                    "properties": {
+                                      "attempt_id": {
+                                        "type": "string"
+                                      },
+                                      "fence": {
+                                        "type": "integer"
+                                      },
+                                      "state": {
+                                        "type": "string"
+                                      },
+                                      "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "refusal_operation": {
+                                        "type": "string"
+                                      },
+                                      "refusal_command": {
+                                        "type": "string"
+                                      },
+                                      "refusal_missing_list": {
+                                        "type": "string"
+                                      },
+                                      "issued_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      "acked_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "result_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "attempt_id",
+                                      "fence",
+                                      "state",
+                                      "refusal_kind",
+                                      "refusal_operation",
+                                      "refusal_command",
+                                      "refusal_missing_list",
+                                      "issued_at",
+                                      "acked_at",
+                                      "result_at"
+                                    ]
+                                  },
+                                  "type": "array"
+                                },
+                                "observations": {
+                                  "items": {
+                                    "properties": {
+                                      "observation_id": {
+                                        "type": "string"
+                                      },
+                                      "attempt_id": {
+                                        "type": "string"
+                                      },
+                                      "probe": {
+                                        "type": "string"
+                                      },
+                                      "observed_state": {
+                                        "type": "string"
+                                      },
+                                      "satisfies_success": {
+                                        "type": "boolean"
+                                      },
+                                      "terminal": {
+                                        "type": "boolean"
+                                      },
+                                      "observed_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "observation_id",
+                                      "attempt_id",
+                                      "probe",
+                                      "observed_state",
+                                      "satisfies_success",
+                                      "terminal",
+                                      "observed_at"
+                                    ]
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "intent_id",
+                                "ref",
+                                "service",
+                                "host",
+                                "desired_state",
+                                "probe",
+                                "effect_class",
+                                "state",
+                                "preflight_refusal",
+                                "fence",
+                                "attempt_count",
+                                "retry_count",
+                                "refusal_kind",
+                                "refusal_operation",
+                                "refusal_command",
+                                "refusal_missing_list",
+                                "cancel_requested_at",
+                                "deciding_observation_id",
+                                "attempts",
+                                "observations"
+                              ]
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "step_id",
+                          "ordinal",
+                          "name",
+                          "state",
+                          "depends_on",
+                          "intents"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "progress": {
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "counts": {
+                          "additionalProperties": {
+                            "type": "integer"
+                          },
+                          "type": "object"
+                        },
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "step_id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "total": {
+                                "type": "integer"
+                              },
+                              "counts": {
+                                "additionalProperties": {
+                                  "type": "integer"
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "step_id",
+                              "name",
+                              "total",
+                              "counts"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "total",
+                        "counts",
+                        "steps"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation_id",
+                    "scope",
+                    "kind",
+                    "state",
+                    "plan_digest",
+                    "request_digest",
+                    "plan",
+                    "requested_by",
+                    "approved_by",
+                    "approved_at",
+                    "created_at",
+                    "controller_epoch",
+                    "steps",
+                    "progress"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/bootstrap/execution": {
+      "post": {
+        "operationId": "runHostBootstrap",
+        "summary": "Execute the approved bootstrap operation of one inventory host over the verified SSH route",
+        "tags": [
+          "bootstrap"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "operation_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "operation_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "step": {
+                            "type": "string"
+                          },
+                          "target_ref": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string"
+                          },
+                          "refusal_kind": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "probe": {
+                            "type": "string"
+                          },
+                          "observed_state": {
+                            "type": "string"
+                          },
+                          "missing_privileges": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "step",
+                          "target_ref",
+                          "outcome",
+                          "refusal_kind",
+                          "reason",
+                          "probe",
+                          "observed_state",
+                          "missing_privileges"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "refused": {
+                      "type": "string"
+                    },
+                    "missing_privileges": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation_id",
+                    "host",
+                    "state",
+                    "steps",
+                    "refused",
+                    "missing_privileges"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/bundles": {
+      "get": {
+        "operationId": "listHostBundles",
+        "summary": "Read the activation states of every bundle recorded on one inventory host and the payload boundary they are held under",
+        "tags": [
+          "delivery"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "host": {
+                      "type": "string"
+                    },
+                    "bundles": {
+                      "items": {
+                        "properties": {
+                          "bundle_id": {
+                            "type": "string"
+                          },
+                          "identity": {
+                            "type": "string"
+                          },
+                          "payload_root": {
+                            "type": "string"
+                          },
+                          "selected": {
+                            "type": "boolean"
+                          },
+                          "recovery_required": {
+                            "type": "boolean"
+                          },
+                          "retention": {
+                            "type": "string"
+                          },
+                          "retention_reason": {
+                            "type": "string"
+                          },
+                          "states": {
+                            "items": {
+                              "properties": {
+                                "state": {
+                                  "type": "string"
+                                },
+                                "reached_at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "reached_by": {
+                                  "type": "string"
+                                },
+                                "evidence": {
+                                  "properties": {
+                                    "media_revision": {
+                                      "type": "string"
+                                    },
+                                    "claim": {
+                                      "type": "string"
+                                    },
+                                    "payload_root": {
+                                      "type": "string"
+                                    },
+                                    "units": {
+                                      "items": {
+                                        "properties": {
+                                          "unit": {
+                                            "type": "string"
+                                          },
+                                          "exec_start": {
+                                            "type": "string"
+                                          },
+                                          "digest": {
+                                            "type": "string"
+                                          },
+                                          "main_pid": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "unit",
+                                          "exec_start",
+                                          "digest",
+                                          "main_pid"
+                                        ]
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "state",
+                                "reached_at",
+                                "reached_by",
+                                "evidence"
+                              ]
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "bundle_id",
+                          "identity",
+                          "payload_root",
+                          "selected",
+                          "recovery_required",
+                          "retention",
+                          "retention_reason",
+                          "states"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "boundary": {
+                      "properties": {
+                        "payload_root": {
+                          "type": "string"
+                        },
+                        "configuration_root": {
+                          "type": "string"
+                        },
+                        "state_root": {
+                          "type": "string"
+                        },
+                        "log_root": {
+                          "type": "string"
+                        },
+                        "home_root": {
+                          "type": "string"
+                        },
+                        "placed_paths": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "native_schema_rollback": {
+                          "type": "string"
+                        },
+                        "data_rollback": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "payload_root",
+                        "configuration_root",
+                        "state_root",
+                        "log_root",
+                        "home_root",
+                        "placed_paths",
+                        "native_schema_rollback",
+                        "data_rollback"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "host",
+                    "bundles",
+                    "boundary"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/bundles/{bundle}/recovery": {
+      "post": {
+        "operationId": "setHostBundleRecovery",
+        "summary": "Declare whether one bundle on one inventory host must be retained for recovery",
+        "tags": [
+          "delivery"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bundle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "required": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "required"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "bundle_id": {
+                      "type": "string"
+                    },
+                    "identity": {
+                      "type": "string"
+                    },
+                    "payload_root": {
+                      "type": "string"
+                    },
+                    "selected": {
+                      "type": "boolean"
+                    },
+                    "recovery_required": {
+                      "type": "boolean"
+                    },
+                    "retention": {
+                      "type": "string"
+                    },
+                    "retention_reason": {
+                      "type": "string"
+                    },
+                    "states": {
+                      "items": {
+                        "properties": {
+                          "state": {
+                            "type": "string"
+                          },
+                          "reached_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "reached_by": {
+                            "type": "string"
+                          },
+                          "evidence": {
+                            "properties": {
+                              "media_revision": {
+                                "type": "string"
+                              },
+                              "claim": {
+                                "type": "string"
+                              },
+                              "payload_root": {
+                                "type": "string"
+                              },
+                              "units": {
+                                "items": {
+                                  "properties": {
+                                    "unit": {
+                                      "type": "string"
+                                    },
+                                    "exec_start": {
+                                      "type": "string"
+                                    },
+                                    "digest": {
+                                      "type": "string"
+                                    },
+                                    "main_pid": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "unit",
+                                    "exec_start",
+                                    "digest",
+                                    "main_pid"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "state",
+                          "reached_at",
+                          "reached_by",
+                          "evidence"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "bundle_id",
+                    "identity",
+                    "payload_root",
+                    "selected",
+                    "recovery_required",
+                    "retention",
+                    "retention_reason",
+                    "states"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/bundles/{bundle}/transitions": {
+      "post": {
+        "operationId": "transitionHostBundle",
+        "summary": "Record one activation state of one bundle on one inventory host",
+        "tags": [
+          "delivery"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bundle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "state": {
+                    "type": "string"
+                  },
+                  "media_revision": {
+                    "type": "string"
+                  },
+                  "claim": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "state"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "bundle_id": {
+                      "type": "string"
+                    },
+                    "identity": {
+                      "type": "string"
+                    },
+                    "payload_root": {
+                      "type": "string"
+                    },
+                    "selected": {
+                      "type": "boolean"
+                    },
+                    "recovery_required": {
+                      "type": "boolean"
+                    },
+                    "retention": {
+                      "type": "string"
+                    },
+                    "retention_reason": {
+                      "type": "string"
+                    },
+                    "states": {
+                      "items": {
+                        "properties": {
+                          "state": {
+                            "type": "string"
+                          },
+                          "reached_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "reached_by": {
+                            "type": "string"
+                          },
+                          "evidence": {
+                            "properties": {
+                              "media_revision": {
+                                "type": "string"
+                              },
+                              "claim": {
+                                "type": "string"
+                              },
+                              "payload_root": {
+                                "type": "string"
+                              },
+                              "units": {
+                                "items": {
+                                  "properties": {
+                                    "unit": {
+                                      "type": "string"
+                                    },
+                                    "exec_start": {
+                                      "type": "string"
+                                    },
+                                    "digest": {
+                                      "type": "string"
+                                    },
+                                    "main_pid": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "unit",
+                                    "exec_start",
+                                    "digest",
+                                    "main_pid"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "state",
+                          "reached_at",
+                          "reached_by",
+                          "evidence"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "bundle_id",
+                    "identity",
+                    "payload_root",
+                    "selected",
+                    "recovery_required",
+                    "retention",
+                    "retention_reason",
+                    "states"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/delivery/install": {
+      "post": {
+        "operationId": "createHostOfflineInstall",
+        "summary": "Submit the approved operation that installs the declared packages of one inventory host from the signed offline repository",
+        "tags": [
+          "delivery"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "idempotency_key"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "plan_digest": {
+                      "type": "string"
+                    },
+                    "request_digest": {
+                      "type": "string"
+                    },
+                    "plan": {
+                      "properties": {
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "depends_on": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "targets": {
+                                "items": {
+                                  "properties": {
+                                    "ref": {
+                                      "type": "string"
+                                    },
+                                    "desired_state": {
+                                      "type": "string"
+                                    },
+                                    "probe": {
+                                      "type": "string"
+                                    },
+                                    "effect_class": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "ref",
+                                    "desired_state",
+                                    "probe",
+                                    "effect_class"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "targets"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "steps"
+                      ]
+                    },
+                    "requested_by": {
+                      "type": "string"
+                    },
+                    "approved_by": {
+                      "type": "string"
+                    },
+                    "approved_at": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "controller_epoch": {
+                      "type": "integer"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "step_id": {
+                            "type": "string"
+                          },
+                          "ordinal": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "depends_on": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "intents": {
+                            "items": {
+                              "properties": {
+                                "intent_id": {
+                                  "type": "string"
+                                },
+                                "ref": {
+                                  "type": "string"
+                                },
+                                "service": {
+                                  "type": "string"
+                                },
+                                "host": {
+                                  "type": "string"
+                                },
+                                "desired_state": {
+                                  "type": "string"
+                                },
+                                "probe": {
+                                  "type": "string"
+                                },
+                                "effect_class": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string"
+                                },
+                                "preflight_refusal": {
+                                  "type": "string"
+                                },
+                                "fence": {
+                                  "type": "integer"
+                                },
+                                "attempt_count": {
+                                  "type": "integer"
+                                },
+                                "retry_count": {
+                                  "type": "integer"
+                                },
+                                "refusal_kind": {
+                                  "type": "string"
+                                },
+                                "refusal_operation": {
+                                  "type": "string"
+                                },
+                                "refusal_command": {
+                                  "type": "string"
+                                },
+                                "refusal_missing_list": {
+                                  "type": "string"
+                                },
+                                "cancel_requested_at": {
+                                  "oneOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "deciding_observation_id": {
+                                  "type": "string"
+                                },
+                                "attempts": {
+                                  "items": {
+                                    "properties": {
+                                      "attempt_id": {
+                                        "type": "string"
+                                      },
+                                      "fence": {
+                                        "type": "integer"
+                                      },
+                                      "state": {
+                                        "type": "string"
+                                      },
+                                      "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "refusal_operation": {
+                                        "type": "string"
+                                      },
+                                      "refusal_command": {
+                                        "type": "string"
+                                      },
+                                      "refusal_missing_list": {
+                                        "type": "string"
+                                      },
+                                      "issued_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      "acked_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "result_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "attempt_id",
+                                      "fence",
+                                      "state",
+                                      "refusal_kind",
+                                      "refusal_operation",
+                                      "refusal_command",
+                                      "refusal_missing_list",
+                                      "issued_at",
+                                      "acked_at",
+                                      "result_at"
+                                    ]
+                                  },
+                                  "type": "array"
+                                },
+                                "observations": {
+                                  "items": {
+                                    "properties": {
+                                      "observation_id": {
+                                        "type": "string"
+                                      },
+                                      "attempt_id": {
+                                        "type": "string"
+                                      },
+                                      "probe": {
+                                        "type": "string"
+                                      },
+                                      "observed_state": {
+                                        "type": "string"
+                                      },
+                                      "satisfies_success": {
+                                        "type": "boolean"
+                                      },
+                                      "terminal": {
+                                        "type": "boolean"
+                                      },
+                                      "observed_at": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "observation_id",
+                                      "attempt_id",
+                                      "probe",
+                                      "observed_state",
+                                      "satisfies_success",
+                                      "terminal",
+                                      "observed_at"
+                                    ]
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "intent_id",
+                                "ref",
+                                "service",
+                                "host",
+                                "desired_state",
+                                "probe",
+                                "effect_class",
+                                "state",
+                                "preflight_refusal",
+                                "fence",
+                                "attempt_count",
+                                "retry_count",
+                                "refusal_kind",
+                                "refusal_operation",
+                                "refusal_command",
+                                "refusal_missing_list",
+                                "cancel_requested_at",
+                                "deciding_observation_id",
+                                "attempts",
+                                "observations"
+                              ]
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "step_id",
+                          "ordinal",
+                          "name",
+                          "state",
+                          "depends_on",
+                          "intents"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "progress": {
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "counts": {
+                          "additionalProperties": {
+                            "type": "integer"
+                          },
+                          "type": "object"
+                        },
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "step_id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "total": {
+                                "type": "integer"
+                              },
+                              "counts": {
+                                "additionalProperties": {
+                                  "type": "integer"
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "step_id",
+                              "name",
+                              "total",
+                              "counts"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "total",
+                        "counts",
+                        "steps"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation_id",
+                    "scope",
+                    "kind",
+                    "state",
+                    "plan_digest",
+                    "request_digest",
+                    "plan",
+                    "requested_by",
+                    "approved_by",
+                    "approved_at",
+                    "created_at",
+                    "controller_epoch",
+                    "steps",
+                    "progress"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/delivery/install/execution": {
+      "post": {
+        "operationId": "runHostOfflineInstall",
+        "summary": "Execute the approved offline install operation of one inventory host over the verified SSH route",
+        "tags": [
+          "delivery"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "operation_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "operation_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "step": {
+                            "type": "string"
+                          },
+                          "target_ref": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string"
+                          },
+                          "refusal_kind": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "probe": {
+                            "type": "string"
+                          },
+                          "observed_state": {
+                            "type": "string"
+                          },
+                          "missing_privileges": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "step",
+                          "target_ref",
+                          "outcome",
+                          "refusal_kind",
+                          "reason",
+                          "probe",
+                          "observed_state",
+                          "missing_privileges"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "refused": {
+                      "type": "string"
+                    },
+                    "missing_privileges": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation_id",
+                    "host",
+                    "state",
+                    "steps",
+                    "refused",
+                    "missing_privileges"
                   ]
                 }
               }
@@ -867,6 +3715,209 @@ var documentJSON = []byte(`{
         }
       }
     },
+    "/api/v1/clusters/{cluster}/hosts/{host}/privilege-preflight": {
+      "get": {
+        "operationId": "getClusterHostPrivilegePreflight",
+        "summary": "Read the effective privileges recorded for one inventory host and the entries its intended roles are missing",
+        "tags": [
+          "privilege"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "host": {
+                      "type": "string"
+                    },
+                    "cluster": {
+                      "type": "string"
+                    },
+                    "account": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "granted": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "placements": {
+                      "items": {
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "instance": {
+                            "type": "string"
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "principal": {
+                            "type": "string"
+                          },
+                          "account": {
+                            "type": "string"
+                          },
+                          "hosts": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "entries": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "role",
+                          "instance",
+                          "unit",
+                          "principal",
+                          "account",
+                          "hosts",
+                          "entries"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "missing": {
+                      "items": {
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "instance": {
+                            "type": "string"
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "principal": {
+                            "type": "string"
+                          },
+                          "account": {
+                            "type": "string"
+                          },
+                          "hosts": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "entry": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "role",
+                          "instance",
+                          "unit",
+                          "principal",
+                          "account",
+                          "hosts",
+                          "reason",
+                          "entry"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "recorded_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "host",
+                    "cluster",
+                    "account",
+                    "state",
+                    "granted",
+                    "placements",
+                    "missing",
+                    "recorded_at"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/clusters/{cluster}/hosts/{host}/revocation": {
       "post": {
         "operationId": "revokeHost",
@@ -920,6 +3971,1212 @@ var documentJSON = []byte(`{
                     "state",
                     "revoked_at",
                     "already_revoked"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/role-data-paths": {
+      "get": {
+        "operationId": "listHostRoleDataPaths",
+        "summary": "Read the confirmed role data paths of one inventory host",
+        "tags": [
+          "role-preparation"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "paths": {
+                      "items": {
+                        "properties": {
+                          "host_id": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "instance": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "mount_point": {
+                            "type": "string"
+                          },
+                          "system_disk": {
+                            "type": "boolean"
+                          },
+                          "risk": {
+                            "type": "string"
+                          },
+                          "confirmed_by": {
+                            "type": "string"
+                          },
+                          "confirmed_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "host_id",
+                          "role",
+                          "instance",
+                          "path",
+                          "mount_point",
+                          "system_disk",
+                          "risk",
+                          "confirmed_by",
+                          "confirmed_at"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "paths"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "confirmHostRoleDataPath",
+        "summary": "Confirm the role data path of one role instance on one inventory host",
+        "tags": [
+          "role-preparation"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "role": {
+                    "type": "string"
+                  },
+                  "instance": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "admit_system_disk": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "role",
+                  "instance",
+                  "path",
+                  "admit_system_disk"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "host_id": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "mount_point": {
+                      "type": "string"
+                    },
+                    "system_disk": {
+                      "type": "boolean"
+                    },
+                    "risk": {
+                      "type": "string"
+                    },
+                    "confirmed_by": {
+                      "type": "string"
+                    },
+                    "confirmed_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "host_id",
+                    "role",
+                    "instance",
+                    "path",
+                    "mount_point",
+                    "system_disk",
+                    "risk",
+                    "confirmed_by",
+                    "confirmed_at"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/role-data-paths/proposals": {
+      "get": {
+        "operationId": "listHostRoleDataPathProposals",
+        "summary": "Read the role data path candidates the mounts of one inventory host actually offer",
+        "tags": [
+          "role-preparation"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "host": {
+                      "type": "string"
+                    },
+                    "mounts": {
+                      "items": {
+                        "properties": {
+                          "target": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "fs_type": {
+                            "type": "string"
+                          },
+                          "available_kb": {
+                            "type": "integer"
+                          },
+                          "system_disk": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "target",
+                          "source",
+                          "fs_type",
+                          "available_kb",
+                          "system_disk"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "proposals": {
+                      "items": {
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "instance": {
+                            "type": "string"
+                          },
+                          "role_instance_id": {
+                            "type": "string"
+                          },
+                          "candidates": {
+                            "items": {
+                              "properties": {
+                                "path": {
+                                  "type": "string"
+                                },
+                                "mount_point": {
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "type": "string"
+                                },
+                                "fs_type": {
+                                  "type": "string"
+                                },
+                                "available_kb": {
+                                  "type": "integer"
+                                },
+                                "system_disk": {
+                                  "type": "boolean"
+                                },
+                                "risk": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "path",
+                                "mount_point",
+                                "source",
+                                "fs_type",
+                                "available_kb",
+                                "system_disk",
+                                "risk"
+                              ]
+                            },
+                            "type": "array"
+                          },
+                          "confirmed": {
+                            "oneOf": [
+                              {
+                                "properties": {
+                                  "host_id": {
+                                    "type": "string"
+                                  },
+                                  "role": {
+                                    "type": "string"
+                                  },
+                                  "instance": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "mount_point": {
+                                    "type": "string"
+                                  },
+                                  "system_disk": {
+                                    "type": "boolean"
+                                  },
+                                  "risk": {
+                                    "type": "string"
+                                  },
+                                  "confirmed_by": {
+                                    "type": "string"
+                                  },
+                                  "confirmed_at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "host_id",
+                                  "role",
+                                  "instance",
+                                  "path",
+                                  "mount_point",
+                                  "system_disk",
+                                  "risk",
+                                  "confirmed_by",
+                                  "confirmed_at"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "role",
+                          "instance",
+                          "role_instance_id",
+                          "candidates",
+                          "confirmed"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "host",
+                    "mounts",
+                    "proposals"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/role-preparation": {
+      "post": {
+        "operationId": "createHostRolePreparation",
+        "summary": "Submit the approved operation that prepares the role accounts, homes and declared role paths of one inventory host",
+        "tags": [
+          "role-preparation"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "idempotency_key"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operations": {
+                      "items": {
+                        "properties": {
+                          "operation_id": {
+                            "type": "string"
+                          },
+                          "scope": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "plan_digest": {
+                            "type": "string"
+                          },
+                          "request_digest": {
+                            "type": "string"
+                          },
+                          "plan": {
+                            "properties": {
+                              "steps": {
+                                "items": {
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "depends_on": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "targets": {
+                                      "items": {
+                                        "properties": {
+                                          "ref": {
+                                            "type": "string"
+                                          },
+                                          "desired_state": {
+                                            "type": "string"
+                                          },
+                                          "probe": {
+                                            "type": "string"
+                                          },
+                                          "effect_class": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "ref",
+                                          "desired_state",
+                                          "probe",
+                                          "effect_class"
+                                        ]
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "name",
+                                    "targets"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "steps"
+                            ]
+                          },
+                          "requested_by": {
+                            "type": "string"
+                          },
+                          "approved_by": {
+                            "type": "string"
+                          },
+                          "approved_at": {
+                            "oneOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "controller_epoch": {
+                            "type": "integer"
+                          },
+                          "steps": {
+                            "items": {
+                              "properties": {
+                                "step_id": {
+                                  "type": "string"
+                                },
+                                "ordinal": {
+                                  "type": "integer"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string"
+                                },
+                                "depends_on": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "intents": {
+                                  "items": {
+                                    "properties": {
+                                      "intent_id": {
+                                        "type": "string"
+                                      },
+                                      "ref": {
+                                        "type": "string"
+                                      },
+                                      "service": {
+                                        "type": "string"
+                                      },
+                                      "host": {
+                                        "type": "string"
+                                      },
+                                      "desired_state": {
+                                        "type": "string"
+                                      },
+                                      "probe": {
+                                        "type": "string"
+                                      },
+                                      "effect_class": {
+                                        "type": "string"
+                                      },
+                                      "state": {
+                                        "type": "string"
+                                      },
+                                      "preflight_refusal": {
+                                        "type": "string"
+                                      },
+                                      "fence": {
+                                        "type": "integer"
+                                      },
+                                      "attempt_count": {
+                                        "type": "integer"
+                                      },
+                                      "retry_count": {
+                                        "type": "integer"
+                                      },
+                                      "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "refusal_operation": {
+                                        "type": "string"
+                                      },
+                                      "refusal_command": {
+                                        "type": "string"
+                                      },
+                                      "refusal_missing_list": {
+                                        "type": "string"
+                                      },
+                                      "cancel_requested_at": {
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "deciding_observation_id": {
+                                        "type": "string"
+                                      },
+                                      "attempts": {
+                                        "items": {
+                                          "properties": {
+                                            "attempt_id": {
+                                              "type": "string"
+                                            },
+                                            "fence": {
+                                              "type": "integer"
+                                            },
+                                            "state": {
+                                              "type": "string"
+                                            },
+                                            "refusal_kind": {
+                                              "type": "string"
+                                            },
+                                            "refusal_operation": {
+                                              "type": "string"
+                                            },
+                                            "refusal_command": {
+                                              "type": "string"
+                                            },
+                                            "refusal_missing_list": {
+                                              "type": "string"
+                                            },
+                                            "issued_at": {
+                                              "type": "string",
+                                              "format": "date-time"
+                                            },
+                                            "acked_at": {
+                                              "oneOf": [
+                                                {
+                                                  "type": "string",
+                                                  "format": "date-time"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "result_at": {
+                                              "oneOf": [
+                                                {
+                                                  "type": "string",
+                                                  "format": "date-time"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "attempt_id",
+                                            "fence",
+                                            "state",
+                                            "refusal_kind",
+                                            "refusal_operation",
+                                            "refusal_command",
+                                            "refusal_missing_list",
+                                            "issued_at",
+                                            "acked_at",
+                                            "result_at"
+                                          ]
+                                        },
+                                        "type": "array"
+                                      },
+                                      "observations": {
+                                        "items": {
+                                          "properties": {
+                                            "observation_id": {
+                                              "type": "string"
+                                            },
+                                            "attempt_id": {
+                                              "type": "string"
+                                            },
+                                            "probe": {
+                                              "type": "string"
+                                            },
+                                            "observed_state": {
+                                              "type": "string"
+                                            },
+                                            "satisfies_success": {
+                                              "type": "boolean"
+                                            },
+                                            "terminal": {
+                                              "type": "boolean"
+                                            },
+                                            "observed_at": {
+                                              "type": "string",
+                                              "format": "date-time"
+                                            }
+                                          },
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "observation_id",
+                                            "attempt_id",
+                                            "probe",
+                                            "observed_state",
+                                            "satisfies_success",
+                                            "terminal",
+                                            "observed_at"
+                                          ]
+                                        },
+                                        "type": "array"
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "intent_id",
+                                      "ref",
+                                      "service",
+                                      "host",
+                                      "desired_state",
+                                      "probe",
+                                      "effect_class",
+                                      "state",
+                                      "preflight_refusal",
+                                      "fence",
+                                      "attempt_count",
+                                      "retry_count",
+                                      "refusal_kind",
+                                      "refusal_operation",
+                                      "refusal_command",
+                                      "refusal_missing_list",
+                                      "cancel_requested_at",
+                                      "deciding_observation_id",
+                                      "attempts",
+                                      "observations"
+                                    ]
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "step_id",
+                                "ordinal",
+                                "name",
+                                "state",
+                                "depends_on",
+                                "intents"
+                              ]
+                            },
+                            "type": "array"
+                          },
+                          "progress": {
+                            "properties": {
+                              "total": {
+                                "type": "integer"
+                              },
+                              "counts": {
+                                "additionalProperties": {
+                                  "type": "integer"
+                                },
+                                "type": "object"
+                              },
+                              "steps": {
+                                "items": {
+                                  "properties": {
+                                    "step_id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "total": {
+                                      "type": "integer"
+                                    },
+                                    "counts": {
+                                      "additionalProperties": {
+                                        "type": "integer"
+                                      },
+                                      "type": "object"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "step_id",
+                                    "name",
+                                    "total",
+                                    "counts"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "total",
+                              "counts",
+                              "steps"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "operation_id",
+                          "scope",
+                          "kind",
+                          "state",
+                          "plan_digest",
+                          "request_digest",
+                          "plan",
+                          "requested_by",
+                          "approved_by",
+                          "approved_at",
+                          "created_at",
+                          "controller_epoch",
+                          "steps",
+                          "progress"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operations"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/role-preparation/execution": {
+      "post": {
+        "operationId": "runHostRolePreparation",
+        "summary": "Execute the approved role preparation operation of one inventory host over the verified SSH route",
+        "tags": [
+          "role-preparation"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "operation_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "operation_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "step": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "instance": {
+                            "type": "string"
+                          },
+                          "target_ref": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string"
+                          },
+                          "refusal_kind": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "probe": {
+                            "type": "string"
+                          },
+                          "observed_state": {
+                            "type": "string"
+                          },
+                          "missing_privileges": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "step",
+                          "role",
+                          "instance",
+                          "target_ref",
+                          "outcome",
+                          "refusal_kind",
+                          "reason",
+                          "probe",
+                          "observed_state",
+                          "missing_privileges"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "refused": {
+                      "type": "string"
+                    },
+                    "missing_privileges": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation_id",
+                    "host",
+                    "state",
+                    "steps",
+                    "refused",
+                    "missing_privileges"
                   ]
                 }
               }
@@ -1483,6 +5740,9 @@ var documentJSON = []byte(`{
                                 "state": {
                                   "type": "string"
                                 },
+                                "preflight_refusal": {
+                                  "type": "string"
+                                },
                                 "fence": {
                                   "type": "integer"
                                 },
@@ -1493,6 +5753,15 @@ var documentJSON = []byte(`{
                                   "type": "integer"
                                 },
                                 "refusal_kind": {
+                                  "type": "string"
+                                },
+                                "refusal_operation": {
+                                  "type": "string"
+                                },
+                                "refusal_command": {
+                                  "type": "string"
+                                },
+                                "refusal_missing_list": {
                                   "type": "string"
                                 },
                                 "cancel_requested_at": {
@@ -1522,6 +5791,15 @@ var documentJSON = []byte(`{
                                         "type": "string"
                                       },
                                       "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "refusal_operation": {
+                                        "type": "string"
+                                      },
+                                      "refusal_command": {
+                                        "type": "string"
+                                      },
+                                      "refusal_missing_list": {
                                         "type": "string"
                                       },
                                       "issued_at": {
@@ -1558,6 +5836,9 @@ var documentJSON = []byte(`{
                                       "fence",
                                       "state",
                                       "refusal_kind",
+                                      "refusal_operation",
+                                      "refusal_command",
+                                      "refusal_missing_list",
                                       "issued_at",
                                       "acked_at",
                                       "result_at"
@@ -1617,10 +5898,14 @@ var documentJSON = []byte(`{
                                 "probe",
                                 "effect_class",
                                 "state",
+                                "preflight_refusal",
                                 "fence",
                                 "attempt_count",
                                 "retry_count",
                                 "refusal_kind",
+                                "refusal_operation",
+                                "refusal_command",
+                                "refusal_missing_list",
                                 "cancel_requested_at",
                                 "deciding_observation_id",
                                 "attempts",
@@ -1937,6 +6222,9 @@ var documentJSON = []byte(`{
                                 "state": {
                                   "type": "string"
                                 },
+                                "preflight_refusal": {
+                                  "type": "string"
+                                },
                                 "fence": {
                                   "type": "integer"
                                 },
@@ -1947,6 +6235,15 @@ var documentJSON = []byte(`{
                                   "type": "integer"
                                 },
                                 "refusal_kind": {
+                                  "type": "string"
+                                },
+                                "refusal_operation": {
+                                  "type": "string"
+                                },
+                                "refusal_command": {
+                                  "type": "string"
+                                },
+                                "refusal_missing_list": {
                                   "type": "string"
                                 },
                                 "cancel_requested_at": {
@@ -1976,6 +6273,15 @@ var documentJSON = []byte(`{
                                         "type": "string"
                                       },
                                       "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "refusal_operation": {
+                                        "type": "string"
+                                      },
+                                      "refusal_command": {
+                                        "type": "string"
+                                      },
+                                      "refusal_missing_list": {
                                         "type": "string"
                                       },
                                       "issued_at": {
@@ -2012,6 +6318,9 @@ var documentJSON = []byte(`{
                                       "fence",
                                       "state",
                                       "refusal_kind",
+                                      "refusal_operation",
+                                      "refusal_command",
+                                      "refusal_missing_list",
                                       "issued_at",
                                       "acked_at",
                                       "result_at"
@@ -2071,10 +6380,14 @@ var documentJSON = []byte(`{
                                 "probe",
                                 "effect_class",
                                 "state",
+                                "preflight_refusal",
                                 "fence",
                                 "attempt_count",
                                 "retry_count",
                                 "refusal_kind",
+                                "refusal_operation",
+                                "refusal_command",
+                                "refusal_missing_list",
                                 "cancel_requested_at",
                                 "deciding_observation_id",
                                 "attempts",
@@ -2418,6 +6731,9 @@ var documentJSON = []byte(`{
                                 "state": {
                                   "type": "string"
                                 },
+                                "preflight_refusal": {
+                                  "type": "string"
+                                },
                                 "fence": {
                                   "type": "integer"
                                 },
@@ -2428,6 +6744,15 @@ var documentJSON = []byte(`{
                                   "type": "integer"
                                 },
                                 "refusal_kind": {
+                                  "type": "string"
+                                },
+                                "refusal_operation": {
+                                  "type": "string"
+                                },
+                                "refusal_command": {
+                                  "type": "string"
+                                },
+                                "refusal_missing_list": {
                                   "type": "string"
                                 },
                                 "cancel_requested_at": {
@@ -2457,6 +6782,15 @@ var documentJSON = []byte(`{
                                         "type": "string"
                                       },
                                       "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "refusal_operation": {
+                                        "type": "string"
+                                      },
+                                      "refusal_command": {
+                                        "type": "string"
+                                      },
+                                      "refusal_missing_list": {
                                         "type": "string"
                                       },
                                       "issued_at": {
@@ -2493,6 +6827,9 @@ var documentJSON = []byte(`{
                                       "fence",
                                       "state",
                                       "refusal_kind",
+                                      "refusal_operation",
+                                      "refusal_command",
+                                      "refusal_missing_list",
                                       "issued_at",
                                       "acked_at",
                                       "result_at"
@@ -2552,10 +6889,14 @@ var documentJSON = []byte(`{
                                 "probe",
                                 "effect_class",
                                 "state",
+                                "preflight_refusal",
                                 "fence",
                                 "attempt_count",
                                 "retry_count",
                                 "refusal_kind",
+                                "refusal_operation",
+                                "refusal_command",
+                                "refusal_missing_list",
                                 "cancel_requested_at",
                                 "deciding_observation_id",
                                 "attempts",
@@ -2646,6 +6987,197 @@ var documentJSON = []byte(`{
                     "controller_epoch",
                     "steps",
                     "progress"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/privilege-coverage": {
+      "get": {
+        "operationId": "getClusterPrivilegeCoverage",
+        "summary": "Read the privilege coverage of every role instance a Managed Cluster intends to place",
+        "tags": [
+          "privilege"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "placements": {
+                      "items": {
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "instance": {
+                            "type": "string"
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "principal": {
+                            "type": "string"
+                          },
+                          "account": {
+                            "type": "string"
+                          },
+                          "hosts": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "entries": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "role",
+                          "instance",
+                          "unit",
+                          "principal",
+                          "account",
+                          "hosts",
+                          "entries"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "uncovered": {
+                      "items": {
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "instance": {
+                            "type": "string"
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "principal": {
+                            "type": "string"
+                          },
+                          "account": {
+                            "type": "string"
+                          },
+                          "hosts": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "entry": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "role",
+                          "instance",
+                          "unit",
+                          "principal",
+                          "account",
+                          "hosts",
+                          "reason",
+                          "entry"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "lists": {
+                      "items": {
+                        "properties": {
+                          "principal": {
+                            "type": "string"
+                          },
+                          "account": {
+                            "type": "string"
+                          },
+                          "entries": {
+                            "type": "integer"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "principal",
+                          "account",
+                          "entries"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "placements",
+                    "uncovered",
+                    "lists"
                   ]
                 }
               }
@@ -3107,6 +7639,9 @@ var documentJSON = []byte(`{
                                 "state": {
                                   "type": "string"
                                 },
+                                "preflight_refusal": {
+                                  "type": "string"
+                                },
                                 "fence": {
                                   "type": "integer"
                                 },
@@ -3117,6 +7652,15 @@ var documentJSON = []byte(`{
                                   "type": "integer"
                                 },
                                 "refusal_kind": {
+                                  "type": "string"
+                                },
+                                "refusal_operation": {
+                                  "type": "string"
+                                },
+                                "refusal_command": {
+                                  "type": "string"
+                                },
+                                "refusal_missing_list": {
                                   "type": "string"
                                 },
                                 "cancel_requested_at": {
@@ -3146,6 +7690,15 @@ var documentJSON = []byte(`{
                                         "type": "string"
                                       },
                                       "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "refusal_operation": {
+                                        "type": "string"
+                                      },
+                                      "refusal_command": {
+                                        "type": "string"
+                                      },
+                                      "refusal_missing_list": {
                                         "type": "string"
                                       },
                                       "issued_at": {
@@ -3182,6 +7735,9 @@ var documentJSON = []byte(`{
                                       "fence",
                                       "state",
                                       "refusal_kind",
+                                      "refusal_operation",
+                                      "refusal_command",
+                                      "refusal_missing_list",
                                       "issued_at",
                                       "acked_at",
                                       "result_at"
@@ -3241,10 +7797,14 @@ var documentJSON = []byte(`{
                                 "probe",
                                 "effect_class",
                                 "state",
+                                "preflight_refusal",
                                 "fence",
                                 "attempt_count",
                                 "retry_count",
                                 "refusal_kind",
+                                "refusal_operation",
+                                "refusal_command",
+                                "refusal_missing_list",
                                 "cancel_requested_at",
                                 "deciding_observation_id",
                                 "attempts",
@@ -3553,6 +8113,9 @@ var documentJSON = []byte(`{
                                 "state": {
                                   "type": "string"
                                 },
+                                "preflight_refusal": {
+                                  "type": "string"
+                                },
                                 "fence": {
                                   "type": "integer"
                                 },
@@ -3563,6 +8126,15 @@ var documentJSON = []byte(`{
                                   "type": "integer"
                                 },
                                 "refusal_kind": {
+                                  "type": "string"
+                                },
+                                "refusal_operation": {
+                                  "type": "string"
+                                },
+                                "refusal_command": {
+                                  "type": "string"
+                                },
+                                "refusal_missing_list": {
                                   "type": "string"
                                 },
                                 "cancel_requested_at": {
@@ -3592,6 +8164,15 @@ var documentJSON = []byte(`{
                                         "type": "string"
                                       },
                                       "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "refusal_operation": {
+                                        "type": "string"
+                                      },
+                                      "refusal_command": {
+                                        "type": "string"
+                                      },
+                                      "refusal_missing_list": {
                                         "type": "string"
                                       },
                                       "issued_at": {
@@ -3628,6 +8209,9 @@ var documentJSON = []byte(`{
                                       "fence",
                                       "state",
                                       "refusal_kind",
+                                      "refusal_operation",
+                                      "refusal_command",
+                                      "refusal_missing_list",
                                       "issued_at",
                                       "acked_at",
                                       "result_at"
@@ -3687,10 +8271,14 @@ var documentJSON = []byte(`{
                                 "probe",
                                 "effect_class",
                                 "state",
+                                "preflight_refusal",
                                 "fence",
                                 "attempt_count",
                                 "retry_count",
                                 "refusal_kind",
+                                "refusal_operation",
+                                "refusal_command",
+                                "refusal_missing_list",
                                 "cancel_requested_at",
                                 "deciding_observation_id",
                                 "attempts",

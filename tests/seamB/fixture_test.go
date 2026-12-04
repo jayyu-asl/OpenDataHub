@@ -119,7 +119,17 @@ controller:
   dns_name: %q
 agent:
   listen: %q
-`, f.httpAddress, f.stateDir, f.dsn, f.manifestPath, f.keystorePath, dnsName, f.agentAddress)
+role_manifest:
+  path: %q
+  schema_path: %q
+distribution_manifest:
+  path: %q
+  schema_path: %q
+`, f.httpAddress, f.stateDir, f.dsn, f.manifestPath, f.keystorePath, dnsName, f.agentAddress,
+		filepath.Join(repositoryRoot(t), "contracts", "roles", "starter-set.json"),
+		filepath.Join(repositoryRoot(t), "contracts", "roles", "role-manifest.schema.json"),
+		filepath.Join(repositoryRoot(t), "contracts", "distribution", "distribution-manifest.json"),
+		filepath.Join(repositoryRoot(t), "contracts", "distribution", "distribution-manifest.schema.json"))
 	path := filepath.Join(f.root, "odh.yaml")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatalf("write the manager config: %v", err)
@@ -136,8 +146,12 @@ ca_path: %q
 state_dir: %q
 hostname: %q
 ssh_host_key: %q
+role_manifest: %q
+role_manifest_schema: %q
 heartbeat: 200ms
-`, f.managerURL, f.rootPEMPath, stateDir, hostname, publicKeyPath)
+`, f.managerURL, f.rootPEMPath, stateDir, hostname, publicKeyPath,
+		filepath.Join(repositoryRoot(t), "contracts", "roles", "starter-set.json"),
+		filepath.Join(repositoryRoot(t), "contracts", "roles", "role-manifest.schema.json"))
 	path := filepath.Join(f.root, "agent.yaml")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatalf("write the agent config: %v", err)

@@ -118,15 +118,19 @@ func (s *Server) Result(ctx context.Context, request *agentv1.ResultRequest) (*a
 	s.recordCompatibilityUse(ctx, record, handshake, pairing)
 
 	decision, err := s.attempts.Result(ctx, attempt.ResultInput{
-		AgentID:           record.agentID,
-		AttemptID:         request.GetAttemptId(),
-		Fence:             request.GetFence(),
-		Outcome:           request.GetOutcome(),
-		RefusalKind:       request.GetRefusalKind(),
-		Probe:             request.GetProbe(),
-		ObservedState:     request.GetObservedState(),
-		MissingPrivileges: request.GetMissingPrivileges(),
-		EvictedThroughSeq: request.GetEvictedThroughSeq(),
+		AgentID:             record.agentID,
+		AttemptID:           request.GetAttemptId(),
+		Fence:               request.GetFence(),
+		Outcome:             request.GetOutcome(),
+		RefusalKind:         request.GetRefusalKind(),
+		Probe:               request.GetProbe(),
+		ObservedState:       request.GetObservedState(),
+		MissingPrivileges:   request.GetMissingPrivileges(),
+		EffectivePrivileges: request.GetEffectivePrivileges(),
+		Operation:           request.GetOperation(),
+		Command:             request.GetCommand(),
+		MissingList:         request.GetMissingList(),
+		EvictedThroughSeq:   request.GetEvictedThroughSeq(),
 	})
 	if err != nil {
 		return nil, err

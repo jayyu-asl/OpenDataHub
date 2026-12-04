@@ -31,7 +31,7 @@ func newUpgradeFixture(t *testing.T, db *store.DB) (*channelFixture, *compat.Ser
 	identity, root, intermediate := channelIdentity(t, now)
 	epoch := staticEpoch{value: testEpoch, holds: true}
 
-	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: epoch, Lease: time.Minute})
+	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: epoch, Lease: time.Minute, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the attempt manager: %v", err)
 	}
@@ -58,7 +58,7 @@ func issueWork(t *testing.T, db *store.DB, f *channelFixture, attempts *attempt.
 	t.Helper()
 
 	ctx := context.Background()
-	operations, err := operation.New(operation.Options{DB: db, Epoch: f.epoch, Attempts: attempts})
+	operations, err := operation.New(operation.Options{DB: db, Epoch: f.epoch, Attempts: attempts, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}
@@ -69,7 +69,7 @@ func issueWork(t *testing.T, db *store.DB, f *channelFixture, attempts *attempt.
 		Plan: operation.Plan{Steps: []operation.Step{{
 			Name: "start-datanode",
 			Targets: []operation.Target{{
-				Ref:          "hdfs/" + upgradeHostName + "/datanode",
+				Ref:          "datanode/" + upgradeHostName + "/dn7",
 				DesiredState: "running",
 				Probe:        effect.ProbeUnitActive,
 				EffectClass:  operation.EffectObserveFirst,

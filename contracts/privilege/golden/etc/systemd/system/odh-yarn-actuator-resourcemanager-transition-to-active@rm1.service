@@ -1,0 +1,7 @@
+[Unit]
+Description=OpenDataHub actuator resourcemanager-transition-to-active on rm1
+
+[Service]
+Type=oneshot
+User=odh-yarn
+ExecStart=/opt/odh/bundles/hadoop-3.5.0/bin/yarn rmadmin -transitionToActive rm1

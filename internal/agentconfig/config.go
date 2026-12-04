@@ -22,14 +22,16 @@ type Manager struct {
 }
 
 type Config struct {
-	Manager       Manager        `yaml:"manager"`
-	CAPath        string         `yaml:"ca_path"`
-	StateDir      string         `yaml:"state_dir"`
-	Hostname      string         `yaml:"hostname"`
-	SSHHostKey    string         `yaml:"ssh_host_key"`
-	Heartbeat     *time.Duration `yaml:"heartbeat"`
-	Claim         *time.Duration `yaml:"claim"`
-	BufferEntries *int           `yaml:"buffer_entries"`
+	Manager            Manager        `yaml:"manager"`
+	CAPath             string         `yaml:"ca_path"`
+	StateDir           string         `yaml:"state_dir"`
+	Hostname           string         `yaml:"hostname"`
+	SSHHostKey         string         `yaml:"ssh_host_key"`
+	RoleManifest       string         `yaml:"role_manifest"`
+	RoleManifestSchema string         `yaml:"role_manifest_schema"`
+	Heartbeat          *time.Duration `yaml:"heartbeat"`
+	Claim              *time.Duration `yaml:"claim"`
+	BufferEntries      *int           `yaml:"buffer_entries"`
 }
 
 func Load(path string) (Config, error) {
@@ -85,6 +87,18 @@ func (c Config) validate() error {
 	}
 	if !filepath.IsAbs(c.StateDir) {
 		return fmt.Errorf("agent config: invalid value for state_dir")
+	}
+	if c.RoleManifest == "" {
+		return fmt.Errorf("agent config: missing required field role_manifest")
+	}
+	if !filepath.IsAbs(c.RoleManifest) {
+		return fmt.Errorf("agent config: invalid value for role_manifest")
+	}
+	if c.RoleManifestSchema == "" {
+		return fmt.Errorf("agent config: missing required field role_manifest_schema")
+	}
+	if !filepath.IsAbs(c.RoleManifestSchema) {
+		return fmt.Errorf("agent config: invalid value for role_manifest_schema")
 	}
 	if c.Heartbeat == nil || *c.Heartbeat <= 0 {
 		return fmt.Errorf("agent config: invalid value for heartbeat")

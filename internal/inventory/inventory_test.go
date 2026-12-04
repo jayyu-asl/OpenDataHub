@@ -53,7 +53,7 @@ func TestInventoryCreatesClustersHostsAndTokens(t *testing.T) {
 			t.Fatalf("duplicate cluster = %v, want conflict", err)
 		}
 
-		host, err := service.CreateHost(ctx, administrator(), "cluster-a", "node-a.example.test", "SHA256:abc")
+		host, err := service.CreateHost(ctx, administrator(), "cluster-a", "node-a.example.test", "SHA256:abc", nil)
 		if err != nil {
 			t.Fatalf("create the host: %v", err)
 		}
@@ -63,10 +63,10 @@ func TestInventoryCreatesClustersHostsAndTokens(t *testing.T) {
 		if host.AgentID != nil || host.EnrolledAt != nil || host.LastSeenAt != nil {
 			t.Fatalf("a fresh host carries agent facts: %+v", host)
 		}
-		if _, err := service.CreateHost(ctx, administrator(), "cluster-a", "node-a.example.test", "SHA256:abc"); !isDenial(err, api.CodeConflict) {
+		if _, err := service.CreateHost(ctx, administrator(), "cluster-a", "node-a.example.test", "SHA256:abc", nil); !isDenial(err, api.CodeConflict) {
 			t.Fatalf("duplicate host = %v, want conflict", err)
 		}
-		if _, err := service.CreateHost(ctx, administrator(), "absent", "node-b.example.test", "SHA256:def"); !isDenial(err, api.CodeNotFound) {
+		if _, err := service.CreateHost(ctx, administrator(), "absent", "node-b.example.test", "SHA256:def", nil); !isDenial(err, api.CodeNotFound) {
 			t.Fatalf("host in an absent cluster = %v, want not found", err)
 		}
 
