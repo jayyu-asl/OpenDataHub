@@ -544,6 +544,7 @@ func TestLoadReadsTheManifestSectionsTogether(t *testing.T) {
 distribution_manifest:
   path: "/etc/odh/distribution-manifest.json"
   schema_path: "/etc/odh/distribution-manifest.schema.json"
+  media_root: "/var/lib/odh/media"
 `))
 	if err != nil {
 		t.Fatalf("load: %v", err)
@@ -553,6 +554,9 @@ distribution_manifest:
 	}
 	if cfg.DistributionManifest.Path != "/etc/odh/distribution-manifest.json" || cfg.DistributionManifest.SchemaPath != "/etc/odh/distribution-manifest.schema.json" {
 		t.Fatalf("distribution manifest = %+v", cfg.DistributionManifest)
+	}
+	if cfg.DistributionManifest.MediaRoot != "/var/lib/odh/media" {
+		t.Fatalf("distribution media root = %q", cfg.DistributionManifest.MediaRoot)
 	}
 }
 
@@ -579,6 +583,18 @@ distribution_manifest:
   schema_path: "distribution-manifest.schema.json"
 `,
 			want: "config: invalid value for distribution_manifest.schema_path",
+		},
+		{
+			name: "relative distribution media root",
+			body: validConfig + `role_manifest:
+  path: "/etc/odh/role-manifest.json"
+  schema_path: "/etc/odh/role-manifest.schema.json"
+distribution_manifest:
+  path: "/etc/odh/distribution-manifest.json"
+  schema_path: "/etc/odh/distribution-manifest.schema.json"
+  media_root: "media"
+`,
+			want: "config: invalid value for distribution_manifest.media_root",
 		},
 		{
 			name: "role manifest without a distribution manifest",

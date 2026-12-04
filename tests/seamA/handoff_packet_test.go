@@ -926,6 +926,24 @@ func statementOf(t *testing.T, statements []any, id string) string {
 	return ""
 }
 
+func TestTheArtifactsSectionStopsReportingThatNoRuntimeWasRecorded(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		env := newHandoffEnvironment(t, db)
+		token := operatorToken(t, env.fixture)
+		seedHandoffHost(t, env, token, "localhost", roleReference("namenode", "nn1"))
+
+		packet := readPacket(t, env, token)
+		hosts := items(t, object(t, packet["artifacts"])["hosts"])
+		if len(hosts) != 1 {
+			t.Fatalf("artifact hosts = %v, want the one seeded host", hosts)
+		}
+		host := object(t, hosts[0])
+		if host["state"] != handoff.StateRecorded {
+			t.Fatalf("the artifact runtime of %v = %v, want %q", host["host"], host["state"], handoff.StateRecorded)
+		}
+	})
+}
+
 func TestThePacketCarriesAllFiveGeneratedSections(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
