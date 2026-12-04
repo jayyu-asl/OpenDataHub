@@ -163,3 +163,27 @@ _Avoid_: component command repertoire, privileged helper
 **Actuator Unit**:
 A systemd unit that runs one native action with a literal `ExecStart` as the role's own account. The Agent may only start or stop it, passing no argument, name or path.
 _Avoid_: privileged helper binary, sudo entry for a component command
+
+**Principal A**:
+The installation principal on a host: the account the Manager runs as and executes approved installation and declared change with, over the verified SSH route. Its privilege list carries package, account, directory, payload, configuration and unit installation, and the unit control of management roles.
+_Avoid_: root, installer account (when implying a second installation identity)
+
+**Principal B**:
+The non-root system account the Agent runs as on every managed host. Its privilege list carries routine unit control of data-plane and foundation roles and of the admitted actuator units, and never inherits Principal A's installation authority or the unit of a management role.
+_Avoid_: Agent root, per-family principal
+
+**List A**:
+The single privilege list of Principal A, generated from the role manifest and identical on every host of a Customer Deployment, granting installation, declared change and the unit control of management roles.
+_Avoid_: per-host list, installer sudoers
+
+**List B**:
+The single privilege list of Principal B, generated from the role manifest and identical on every host of a Customer Deployment, granting routine unit control of data-plane and foundation roles and of the admitted actuator units.
+_Avoid_: per-host list, agent sudoers
+
+**Privilege Entry**:
+One literal command and argument vector a principal may run as root without a password, emitted from the role manifest into that principal's list. The command the Agent executes is this entry, character for character.
+_Avoid_: sudo rule, template, privileged helper
+
+**Effect Note**:
+The one-line statement of what a privilege entry does, shipped beside the list in a reviewed companion file so that approval does not require reading sudoers syntax.
+_Avoid_: comment inside the sudoers file
