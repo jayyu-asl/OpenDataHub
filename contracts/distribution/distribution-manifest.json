@@ -355,5 +355,15 @@
         }
       ]
     }
+  ],
+  "placed_documents": [
+    {
+      "id": "role-manifest",
+      "digest": "sha256:4a9584dc9977a89d2143bdcab45058d661f4e7c089d81230f031a213c221a082"
+    },
+    {
+      "id": "role-manifest-schema",
+      "digest": "sha256:6fb29d5bc55f51257f023ff89ce918115b8264c62d459a7e782d68e744feecf5"
+    }
   ]
 }

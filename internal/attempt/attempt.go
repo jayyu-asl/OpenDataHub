@@ -55,8 +55,9 @@ const (
 	ReasonStopNotObserved = "stop_not_observed"
 	ReasonEvidenceEvicted = "evidence_evicted"
 
-	KindHostBootstrap = "host_bootstrap"
-	HolderManager     = "manager"
+	KindHostBootstrap  = "host_bootstrap"
+	KindOfflineInstall = "offline_install"
+	HolderManager      = "manager"
 
 	SourceAgent   = "agent"
 	SourceManager = "manager"
@@ -228,6 +229,12 @@ type claimOutcome struct {
 	leaseExpiresAt time.Time
 }
 
+const managedKinds = "'" + KindHostBootstrap + "', '" + KindOfflineInstall + "'"
+
+func ManagedKind(kind string) bool {
+	return kind == KindHostBootstrap || kind == KindOfflineInstall
+}
+
 const claimableSelect = `SELECT t.intent_id, t.step_id, s.operation_id, o.scope, o.state, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence, t.retry_count, t.cancel_requested_at,
        CASE WHEN t.state = 'unresolved' AND t.effect_class = 'observe_first' AND t.retry_count = 0 THEN 1 ELSE 0 END AS probe_only
 FROM target_intent t
@@ -279,13 +286,13 @@ func New(opts Options) (*Manager, error) {
 
 	manager := &Manager{db: opts.DB, engine: opts.DB.Engine(), epoch: opts.Epoch, lease: lease, retryMax: retryMax, derivation: opts.Derivation, privileges: opts.Privileges}
 	manager.selectClaimable = store.Bind(manager.engine, claimableSelect+`
-  AND o.kind <> '`+KindHostBootstrap+`'
+  AND o.kind NOT IN (`+managedKinds+`)
 ORDER BY t.intent_id
 LIMIT 1
 FOR UPDATE OF t SKIP LOCKED`)
 	manager.selectManaged = store.Bind(manager.engine, claimableSelect+`
   AND o.operation_id = ?
-  AND o.kind = '`+KindHostBootstrap+`'
+  AND o.kind IN (`+managedKinds+`)
 ORDER BY s.ordinal, t.intent_id
 LIMIT 1
 FOR UPDATE OF t SKIP LOCKED`)
