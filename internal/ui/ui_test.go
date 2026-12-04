@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/ui"
 )
 
@@ -301,23 +302,7 @@ func TestShellCataloguesCarryEveryStableCode(t *testing.T) {
 	english := catalogue(t, "en")
 	chinese := catalogue(t, "zh")
 
-	codes := []string{
-		"unauthorized",
-		"forbidden",
-		"not_found",
-		"conflict",
-		"invalid_request",
-		"precondition_failed",
-		"unavailable",
-		"internal",
-		"bootstrap_required",
-		"session_locked",
-		"session_expired",
-		"csrf_invalid",
-		"token_revoked",
-	}
-
-	for _, code := range codes {
+	for _, code := range api.StableCodes {
 		if english[code] == "" {
 			t.Fatalf("the English catalogue carries no copy for the stable code %q", code)
 		}
