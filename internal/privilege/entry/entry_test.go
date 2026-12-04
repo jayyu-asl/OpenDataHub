@@ -66,3 +66,16 @@ func TestAnEntryWithoutArgumentsCarriesNoTrailingSpace(t *testing.T) {
 		t.Fatalf("entry text carries a trailing space: %q", reload.Text())
 	}
 }
+
+func TestThePermitProbeChecksTheAttemptedEntryWithoutChangingTheExecutedCommandLine(t *testing.T) {
+	systemctl := entry.Systemctl("restart", "odh-namenode-nn1.service")
+
+	probe := strings.Join(systemctl.PermitProbeArgv(), " ")
+	want := "/usr/bin/sudo -n -l -- /usr/bin/systemctl restart odh-namenode-nn1.service"
+	if probe != want {
+		t.Fatalf("probe argv = %q, want %q", probe, want)
+	}
+	if got := strings.Join(systemctl.SudoArgv(), " "); got != "/usr/bin/sudo -n /usr/bin/systemctl restart odh-namenode-nn1.service" {
+		t.Fatalf("the executed command line changed: %q", got)
+	}
+}
