@@ -191,3 +191,81 @@ func TestTheManagerRecordsItsOwnObservationSource(t *testing.T) {
 		}
 	})
 }
+
+const rolePreparationKind = operation.Kind(attempt.KindHostRolePreparation)
+
+func rolePreparationPlan() operation.Plan {
+	return operation.Plan{Steps: []operation.Step{
+		{
+			Name: "accounts/namenode/cluster-a-namenode-nn1",
+			Targets: []operation.Target{{
+				Ref:          "namenode/" + testHost + "/cluster-a-namenode-nn1",
+				DesiredState: "present",
+				Probe:        "account_present",
+				EffectClass:  operation.EffectNonRetryable,
+			}},
+		},
+		{
+			Name:      "paths/namenode/cluster-a-namenode-nn1",
+			DependsOn: []string{"accounts/namenode/cluster-a-namenode-nn1"},
+			Targets: []operation.Target{{
+				Ref:          "namenode/" + testHost + "/cluster-a-namenode-nn1",
+				DesiredState: "present",
+				Probe:        "path_present",
+				EffectClass:  operation.EffectNonRetryable,
+			}},
+		},
+	}}
+}
+
+func (f *fixture) submitRolePreparation(t *testing.T, key string) operation.Operation {
+	t.Helper()
+
+	result, err := f.operations.Submit(context.Background(), operation.Submission{
+		Scope:          testScope,
+		IdempotencyKey: key,
+		Kind:           rolePreparationKind,
+		Plan:           rolePreparationPlan(),
+		Actor:          "operator@example",
+		Effective:      "operator@example",
+	})
+	if err != nil {
+		t.Fatalf("submit the role preparation operation: %v", err)
+	}
+	return result.Operation
+}
+
+func TestTheManagerHoldsARolePreparationAttemptAndNamesItsStep(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		f := newBootstrapFixture(t, db)
+		record := f.submitRolePreparation(t, "role-preparation-1")
+
+		claimed := f.claimManaged(t, testHost, record.ID)
+		if !claimed.HasWork {
+			t.Fatalf("the manager received no work: %+v", claimed)
+		}
+		if claimed.Step != "accounts/namenode/cluster-a-namenode-nn1" {
+			t.Fatalf("claimed step = %q, want the accounts step of the placed role", claimed.Step)
+		}
+		if claimed.Service != "namenode" || claimed.Instance != "cluster-a-namenode-nn1" {
+			t.Fatalf("claimed target = %+v, want the placed role and its role instance id", claimed)
+		}
+	})
+}
+
+func TestAnAgentIsNeverGivenARolePreparationIntent(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		f := newBootstrapFixture(t, db)
+		record := f.submitRolePreparation(t, "role-preparation-2")
+
+		if claimed := f.claim(t, testAgentA, testHost); claimed.HasWork {
+			t.Fatalf("an agent claimed the role preparation intent: %+v", claimed)
+		}
+		if n := f.count(t, "SELECT count(*) FROM attempt"); n != 0 {
+			t.Fatalf("attempts = %d, want none for an agent", n)
+		}
+		if claimed := f.claimManaged(t, testHost, record.ID); !claimed.HasWork {
+			t.Fatal("the manager did not receive the role preparation intent an agent was refused")
+		}
+	})
+}
