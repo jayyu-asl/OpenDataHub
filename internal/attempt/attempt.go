@@ -55,9 +55,10 @@ const (
 	ReasonStopNotObserved = "stop_not_observed"
 	ReasonEvidenceEvicted = "evidence_evicted"
 
-	KindHostBootstrap  = "host_bootstrap"
-	KindOfflineInstall = "offline_install"
-	HolderManager      = "manager"
+	KindHostBootstrap       = "host_bootstrap"
+	KindHostRolePreparation = "host_role_preparation"
+	KindOfflineInstall      = "offline_install"
+	HolderManager           = "manager"
 
 	SourceAgent   = "agent"
 	SourceManager = "manager"
@@ -140,6 +141,7 @@ type ManagedClaimed struct {
 	AttemptID       string
 	IntentID        string
 	OperationID     string
+	Step            string
 	TargetRef       string
 	Service         string
 	Host            string
@@ -226,13 +228,7 @@ type claimOutcome struct {
 	leaseExpiresAt time.Time
 }
 
-const managedKinds = "'" + KindHostBootstrap + "', '" + KindOfflineInstall + "'"
-
-func ManagedKind(kind string) bool {
-	return kind == KindHostBootstrap || kind == KindOfflineInstall
-}
-
-const claimableSelect = `SELECT t.intent_id, t.step_id, s.operation_id, o.scope, o.state, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence, t.retry_count, t.cancel_requested_at,
+const claimableSelect = `SELECT t.intent_id, t.step_id, s.operation_id, s.name, o.scope, o.state, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence, t.retry_count, t.cancel_requested_at,
        CASE WHEN t.state = 'unresolved' AND t.effect_class = 'observe_first' AND t.retry_count = 0 THEN 1 ELSE 0 END AS probe_only
 FROM target_intent t
 JOIN operation_step s ON s.step_id = t.step_id
@@ -245,10 +241,19 @@ WHERE (t.state = 'not_run'
   AND t.host = ?
   AND o.state IN ('approved', 'running', 'unresolved')`
 
+func ManagedKind(kind string) bool {
+	return kind == KindHostBootstrap || kind == KindHostRolePreparation || kind == KindOfflineInstall
+}
+
+func managedKinds() string {
+	return "'" + KindHostBootstrap + "', '" + KindHostRolePreparation + "', '" + KindOfflineInstall + "'"
+}
+
 type intentRow struct {
 	intentID        string
 	stepID          string
 	operationID     string
+	stepName        string
 	scope           string
 	operationState  string
 	targetRef       string
@@ -283,13 +288,13 @@ func New(opts Options) (*Manager, error) {
 
 	manager := &Manager{db: opts.DB, engine: opts.DB.Engine(), epoch: opts.Epoch, lease: lease, retryMax: retryMax, derivation: opts.Derivation, privileges: opts.Privileges}
 	manager.selectClaimable = store.Bind(manager.engine, claimableSelect+`
-  AND o.kind NOT IN (`+managedKinds+`)
+  AND o.kind NOT IN (`+managedKinds()+`)
 ORDER BY t.intent_id
 LIMIT 1
 FOR UPDATE OF t SKIP LOCKED`)
 	manager.selectManaged = store.Bind(manager.engine, claimableSelect+`
   AND o.operation_id = ?
-  AND o.kind IN (`+managedKinds+`)
+  AND o.kind IN (`+managedKinds()+`)
 ORDER BY s.ordinal, t.intent_id
 LIMIT 1
 FOR UPDATE OF t SKIP LOCKED`)
@@ -388,6 +393,7 @@ func (m *Manager) ClaimManaged(ctx context.Context, input ManagedClaimInput) (Ma
 		AttemptID:       outcome.attemptID,
 		IntentID:        intent.intentID,
 		OperationID:     intent.operationID,
+		Step:            intent.stepName,
 		TargetRef:       intent.targetRef,
 		Service:         intent.service,
 		Host:            intent.host,
@@ -500,7 +506,7 @@ func (m *Manager) claim(ctx context.Context, request claimRequest) (claimOutcome
 func (m *Manager) readClaimable(ctx context.Context, tx *sql.Tx, query string, args []any) (intentRow, bool, error) {
 	var row intentRow
 	err := tx.QueryRowContext(ctx, query, args...).Scan(
-		&row.intentID, &row.stepID, &row.operationID, &row.scope, &row.operationState, &row.targetRef,
+		&row.intentID, &row.stepID, &row.operationID, &row.stepName, &row.scope, &row.operationState, &row.targetRef,
 		&row.service, &row.host, &row.desiredState, &row.probe, &row.effectClass, &row.state, &row.fence,
 		&row.retryCount, &row.cancelRequested, &row.probeOnly,
 	)
