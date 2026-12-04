@@ -350,6 +350,21 @@ ALTER TABLE attempt ADD COLUMN IF NOT EXISTS refusal_command varchar(512) NOT NU
 
 ALTER TABLE attempt ADD COLUMN IF NOT EXISTS refusal_missing_list varchar(255) NOT NULL DEFAULT '';
 `},
+		{Version: "1500", Name: "host_role_data_path", SQL: `CREATE TABLE IF NOT EXISTS host_role_data_path (
+    host_id      varchar(64)  NOT NULL,
+    role         varchar(255) NOT NULL,
+    instance     varchar(255) NOT NULL DEFAULT '',
+    path         varchar(512) NOT NULL,
+    mount_point  varchar(512) NOT NULL,
+    system_disk  integer      NOT NULL DEFAULT 0,
+    risk         varchar(512) NOT NULL DEFAULT '',
+    confirmed_by varchar(255) NOT NULL,
+    confirmed_at timestamptz  NOT NULL DEFAULT now(),
+    PRIMARY KEY (host_id, role, instance),
+    CONSTRAINT host_role_data_path_present CHECK (path <> '' AND mount_point <> ''),
+    CONSTRAINT host_role_data_path_host FOREIGN KEY (host_id) REFERENCES host (host_id)
+);
+`},
 	},
 	EngineMySQL: {
 		{Version: "0001", Name: "core_records", SQL: `CREATE TABLE IF NOT EXISTS operation (
@@ -741,6 +756,21 @@ SET @odh_attempt_refusal_missing_list = (SELECT IF(COUNT(*) = 0, CONCAT('ALTER T
 PREPARE odh_attempt_refusal_missing_list_stmt FROM @odh_attempt_refusal_missing_list;
 EXECUTE odh_attempt_refusal_missing_list_stmt;
 DEALLOCATE PREPARE odh_attempt_refusal_missing_list_stmt;
+`},
+		{Version: "1500", Name: "host_role_data_path", SQL: `CREATE TABLE IF NOT EXISTS host_role_data_path (
+    host_id      varchar(64)  NOT NULL,
+    role         varchar(255) NOT NULL,
+    instance     varchar(255) NOT NULL DEFAULT '',
+    path         varchar(512) NOT NULL,
+    mount_point  varchar(512) NOT NULL,
+    system_disk  int          NOT NULL DEFAULT 0,
+    risk         varchar(512) NOT NULL DEFAULT '',
+    confirmed_by varchar(255) NOT NULL,
+    confirmed_at datetime(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (host_id, role, instance),
+    CONSTRAINT host_role_data_path_present CHECK (path <> '' AND mount_point <> ''),
+    CONSTRAINT host_role_data_path_host_reference FOREIGN KEY (host_id) REFERENCES host (host_id)
+) ENGINE = InnoDB;
 `},
 	},
 }

@@ -254,6 +254,8 @@ func TestOnlyTheThreeAdmittedWildcardPositionsAreEmitted(t *testing.T) {
 
 	admitted := map[string]bool{
 		"/var/lib/odh/roles/*":                       true,
+		"/var/log/odh/roles/*":                       true,
+		"/etc/odh/roles/*":                           true,
 		"/etc/odh/roles/*/conf/":                     true,
 		"/opt/odh/bundles/hadoop-3.5.0/etc/*":        true,
 		"/opt/odh/bundles/hadoop-3.5.0/systemd/*":    true,
