@@ -1,6 +1,7 @@
 package seama_test
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
@@ -837,6 +838,44 @@ func TestAFailureThatMerelyResemblesADenialIsACommandFailure(t *testing.T) {
 		accounts := stepReportOf(t, report, "accounts/namenode/"+clusterA+"-namenode-nn1")
 		if accounts["refusal_kind"] != "command_failed" || accounts["reason"] != roleprep.ReasonCommandFailed {
 			t.Fatalf("a failure sudo did not write was recorded as %v: %v", accounts["refusal_kind"], accounts)
+		}
+	})
+}
+
+func TestAManagerPolicyRefusalNamesTheOperationTheCommandAndTheMissingList(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		emitted := deploymentEmitted(t)
+		key := writePrincipalKey(t)
+		host := newRoleHost(t, principalPublicKey(t, key), listingOf(emitted))
+		host.failOn(entry.GroupaddPath, "sudo: a password is required\n")
+		f := newRolePreparationFixture(t, db, host, emitted, key)
+
+		token := operatorToken(t, f.fixture)
+		hostID := seedRoleHost(t, f, token, "localhost", host.fingerprint, []map[string]any{
+			{"role": "namenode", "instance": "nn1"},
+		})
+
+		submitted := submitRolePreparation(t, f, token, hostID, "role-preparation-sudo-denial")
+		report := runRole(t, f, token, hostID, submitted, "namenode")
+
+		accounts := stepReportOf(t, report, "accounts/namenode/"+clusterA+"-namenode-nn1")
+		if accounts["refusal_kind"] != "policy_refused" {
+			t.Fatalf("a denial sudo wrote was recorded as %v: %v", accounts["refusal_kind"], accounts)
+		}
+
+		var operation, command, missingList string
+		query := "SELECT refusal_operation, refusal_command, refusal_missing_list FROM attempt WHERE refusal_kind = 'policy_refused'"
+		if err := db.SQL().QueryRowContext(context.Background(), db.Rebind(query)).Scan(&operation, &command, &missingList); err != nil {
+			t.Fatalf("read the recorded refusal: %v", err)
+		}
+		if operation != "accounts/namenode/"+clusterA+"-namenode-nn1" {
+			t.Fatalf("refusal operation = %q, want the step that was refused", operation)
+		}
+		if command != entry.GroupaddPath+" --system odh-hdfs" {
+			t.Fatalf("refusal command = %q, want the literal command line", command)
+		}
+		if missingList != "odh-manager" {
+			t.Fatalf("refusal missing list = %q, want the list the entry belongs to", missingList)
 		}
 	})
 }
