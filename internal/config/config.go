@@ -16,7 +16,7 @@ import (
 
 const (
 	DefaultBasePath         = "/"
-	DefaultHostContractPath = "/etc/odh/host-contract.json"
+	DefaultHostContractPath = "/etc/odh-manager/conf/host-contract.json"
 	EnvDatabaseDSN          = "ODH_DATABASE_DSN"
 	EnvKeystorePassphrase   = "ODH_KEYSTORE_PASSPHRASE"
 

@@ -22,14 +22,17 @@ const (
 	InstancesVariable  = "variable"
 	InstancesSingleton = "singleton"
 
-	PositionVariableCountRoleUnit        = "variable_count_role_unit"
-	PositionBundleSubtreeInstall         = "bundle_subtree_install"
-	PositionOfflineRepositoryInstall     = "offline_repository_install"
-	PositionRoleDirectoryCreation        = "role_directory_creation"
-	PositionRoleConfigurationDestination = "role_configuration_destination"
-)
+	PositionVariableCountRoleUnit    = "variable_count_role_unit"
+	PositionBundleSubtreeInstall     = "bundle_subtree_install"
+	PositionOfflineRepositoryInstall = "offline_repository_install"
 
-var directoryRoots = []string{"state", "log", "config"}
+	DirectoryConfiguration = "config"
+	DirectoryLog           = "log"
+
+	PlaceholderArtifact = "{artifact}"
+	PlaceholderRole     = "{role}"
+	PlaceholderAccount  = "{account}"
+)
 
 const (
 	RuleSchema             = "schema"
@@ -75,7 +78,6 @@ type Principal struct {
 type Roots struct {
 	Payload string `json:"payload"`
 	Config  string `json:"config"`
-	State   string `json:"state"`
 	Log     string `json:"log"`
 	Units   string `json:"units"`
 	Home    string `json:"home"`
@@ -85,12 +87,6 @@ func (r Roots) Get(name string) (string, bool) {
 	switch name {
 	case "payload":
 		return r.Payload, true
-	case "config":
-		return r.Config, true
-	case "state":
-		return r.State, true
-	case "log":
-		return r.Log, true
 	case "units":
 		return r.Units, true
 	case "home":
@@ -113,7 +109,6 @@ type Role struct {
 	Role      string    `json:"role"`
 	Authority string    `json:"authority"`
 	Instances Instances `json:"instances"`
-	PathRoots []string  `json:"path_roots"`
 }
 
 type Family struct {
@@ -135,7 +130,7 @@ type ManagementRole struct {
 	Artifact     string    `json:"artifact"`
 	Packages     []string  `json:"packages"`
 	Instances    Instances `json:"instances"`
-	Paths        []string  `json:"paths"`
+	Directories  []string  `json:"directories"`
 }
 
 type NativeAction struct {
@@ -170,7 +165,6 @@ type Wildcard struct {
 	Position  string `json:"position"`
 	Role      string `json:"role,omitempty"`
 	Principal string `json:"principal,omitempty"`
-	Root      string `json:"root,omitempty"`
 }
 
 type BootstrapDirectory struct {
@@ -222,6 +216,11 @@ type Manifest struct {
 	Bootstrap          Bootstrap            `json:"bootstrap"`
 }
 
+type Directory struct {
+	Path string
+	Kind string
+}
+
 type RoleInstance struct {
 	Family       string
 	Role         string
@@ -229,11 +228,11 @@ type RoleInstance struct {
 	Authority    string
 	Account      string
 	Group        string
+	Artifact     string
 	HomeRequired bool
 	Management   bool
 	Unit         string
-	PathRoots    []string
-	Paths        []string
+	Directories  []Directory
 }
 
 type VariableRole struct {
@@ -242,8 +241,9 @@ type VariableRole struct {
 	Authority    string
 	Account      string
 	Group        string
+	Artifact     string
 	HomeRequired bool
-	PathRoots    []string
+	Directories  []Directory
 	UnitPattern  string
 }
 
@@ -439,7 +439,10 @@ func (m Manifest) check() error {
 		}
 	}
 
-	return m.checkWildcards(roles)
+	if err := m.checkWildcards(roles); err != nil {
+		return err
+	}
+	return m.checkDirectories()
 }
 
 func (m Manifest) checkPrincipals() error {
@@ -469,6 +472,10 @@ func (m Manifest) checkBootstrap() error {
 		if err := m.checkBootstrapDirectory(directory, directories, false); err != nil {
 			return err
 		}
+	}
+
+	for _, path := range m.ConfigurationDirectories() {
+		directories[path] = "root"
 	}
 
 	names := make(map[string]bool, len(bootstrap.Placements))
@@ -529,8 +536,8 @@ func (m Manifest) checkBootstrapDirectory(directory BootstrapDirectory, declared
 		declared[directory.Path] = directory.Principal
 		return nil
 	}
-	if !m.declaredManagementPath(directory.Path, directory.Principal) {
-		return refuse(RuleBootstrapPath, "no management role of principal %s declares the path %s", directory.Principal, directory.Path)
+	if directory.Path != m.Principals[directory.Principal].Home {
+		return refuse(RuleBootstrapPath, "the bootstrap directory %s is neither the staging directory nor the home of principal %s", directory.Path, directory.Principal)
 	}
 	declared[directory.Path] = directory.Principal
 	return nil
@@ -541,21 +548,6 @@ func (m Manifest) checkBootstrapPrincipal(principal string) error {
 		return refuse(RuleBootstrapPrincipal, "a bootstrap declaration names the principal %q", principal)
 	}
 	return nil
-}
-
-func (m Manifest) declaredManagementPath(path, principal string) bool {
-	account := m.Principals[principal].Account
-	for _, management := range m.ManagementRoles {
-		if management.Account != account {
-			continue
-		}
-		for _, declared := range management.Paths {
-			if declared == path {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func (m Manifest) declaredPrincipalPackage(principal, id string) bool {
@@ -611,44 +603,58 @@ func (m Manifest) PrincipalRole(principal string) (RoleInstance, bool) {
 }
 
 func (m Manifest) checkRoots() error {
-	seen := make(map[string]string, 6)
-	for _, name := range []string{"payload", "config", "state", "log", "units", "home"} {
+	seen := make(map[string]string, 3)
+	for _, name := range []string{"payload", "units", "home"} {
 		root, _ := m.Roots.Get(name)
+		if !literalAbsolutePath(root) {
+			return refuse(RuleSchema, "the %s root is not a literal absolute path: %s", name, root)
+		}
 		if previous, declared := seen[root]; declared {
 			return refuse(RuleDuplicate, "roots %s and %s share one path: %s", previous, name, root)
 		}
 		seen[root] = name
 	}
-	return m.Separation()
+	return nil
 }
 
 func (m Manifest) Separation() error {
-	separated := []string{"payload", "config", "state", "log"}
-	for outer, name := range separated {
-		root, _ := m.Roots.Get(name)
-		for inner, other := range separated {
-			if inner <= outer {
-				continue
-			}
-			candidate, _ := m.Roots.Get(other)
-			if strings.HasPrefix(candidate, root+"/") {
-				return refuse(RuleRootNesting, "the %s root %s lies inside the %s root %s", other, candidate, name, root)
-			}
-			if strings.HasPrefix(root, candidate+"/") {
-				return refuse(RuleRootNesting, "the %s root %s lies inside the %s root %s", name, root, other, candidate)
+	declared := []struct {
+		name  string
+		paths []string
+	}{
+		{name: "configuration", paths: m.ConfigurationDirectories()},
+		{name: "log", paths: m.LogDirectories()},
+	}
+	for _, directories := range declared {
+		for _, path := range directories.paths {
+			for _, outer := range []string{"payload", "units"} {
+				root, _ := m.Roots.Get(outer)
+				if path == root || strings.HasPrefix(path, root+"/") {
+					return refuse(RuleRootNesting, "the %s directory %s lies inside the %s root %s", directories.name, path, outer, root)
+				}
 			}
 		}
 	}
 	return nil
 }
 
-func contains(values []string, candidate string) bool {
-	for _, value := range values {
-		if value == candidate {
-			return true
+func (m Manifest) checkDirectories() error {
+	seen := make(map[string]bool, len(m.Families)+len(m.ManagementRoles))
+	for _, path := range m.ConfigurationDirectories() {
+		if !literalAbsolutePath(path) {
+			return refuse(RuleSchema, "the rendered configuration directory %s is not a literal absolute path", path)
+		}
+		if seen[path] {
+			return refuse(RuleDuplicate, "two roles share one configuration directory: %s", path)
+		}
+		seen[path] = true
+	}
+	for _, path := range m.LogDirectories() {
+		if !literalAbsolutePath(path) {
+			return refuse(RuleSchema, "the rendered log directory %s is not a literal absolute path", path)
 		}
 	}
-	return false
+	return m.Separation()
 }
 
 func checkInstances(instances Instances, vocabulary map[string]bool) error {
@@ -672,7 +678,6 @@ func checkInstances(instances Instances, vocabulary map[string]bool) error {
 func (m Manifest) checkWildcards(roles map[string]roleEntry) error {
 	declared := make(map[string]bool, len(m.Wildcards))
 	positions := make(map[string]bool, len(m.Wildcards))
-	roots := make(map[string]bool, len(m.Wildcards))
 	for _, wildcard := range m.Wildcards {
 		switch wildcard.Position {
 		case PositionVariableCountRoleUnit:
@@ -688,25 +693,6 @@ func (m Manifest) checkWildcards(roles map[string]roleEntry) error {
 			}
 			declared[wildcard.Role] = true
 		case PositionBundleSubtreeInstall, PositionOfflineRepositoryInstall:
-			if positions[wildcard.Position] {
-				return refuse(RuleDuplicate, "wildcard position declared twice: %s", wildcard.Position)
-			}
-			positions[wildcard.Position] = true
-		case PositionRoleDirectoryCreation:
-			if wildcard.Role != "" || wildcard.Principal != "" {
-				return refuse(RuleForbiddenWildcard, "the directory-creation wildcard of the %s root names a role or a principal", wildcard.Root)
-			}
-			if !contains(directoryRoots, wildcard.Root) {
-				return refuse(RuleForbiddenWildcard, "the directory-creation wildcard names the root %q, which carries no role directory", wildcard.Root)
-			}
-			if roots[wildcard.Root] {
-				return refuse(RuleDuplicate, "directory-creation wildcard declared twice for root: %s", wildcard.Root)
-			}
-			roots[wildcard.Root] = true
-		case PositionRoleConfigurationDestination:
-			if wildcard.Role != "" || wildcard.Principal != "" || wildcard.Root != "" {
-				return refuse(RuleForbiddenWildcard, "the role configuration destination names a role, a principal or a root")
-			}
 			if positions[wildcard.Position] {
 				return refuse(RuleDuplicate, "wildcard position declared twice: %s", wildcard.Position)
 			}
@@ -742,15 +728,21 @@ func (m Manifest) RoleInstances() []RoleInstance {
 		}
 	}
 	for _, management := range m.ManagementRoles {
+		directories := make([]Directory, 0, len(management.Directories)+1)
+		for _, path := range management.Directories {
+			directories = append(directories, Directory{Path: path, Kind: DirectoryConfiguration})
+		}
+		directories = append(directories, Directory{Path: m.LogPath(management.Account), Kind: DirectoryLog})
 		instances = append(instances, RoleInstance{
 			Role:         management.Role,
 			Authority:    management.Authority,
 			Account:      management.Account,
 			Group:        management.Group,
+			Artifact:     management.Artifact,
 			HomeRequired: management.HomeRequired,
 			Management:   true,
 			Unit:         effect.SingletonUnitName(management.Role),
-			Paths:        management.Paths,
+			Directories:  directories,
 		})
 	}
 	return instances
@@ -768,9 +760,10 @@ func (m Manifest) roleInstance(family Family, role Role, instance string) RoleIn
 		Authority:    role.Authority,
 		Account:      family.Account,
 		Group:        family.Group,
+		Artifact:     family.Artifact,
 		HomeRequired: family.HomeRequired,
 		Unit:         unit,
-		PathRoots:    role.PathRoots,
+		Directories:  m.roleDirectories(family.Artifact, role.Role, family.Account),
 	}
 }
 
@@ -796,8 +789,9 @@ func (m Manifest) VariableCountRoles() []VariableRole {
 				Authority:    role.Authority,
 				Account:      family.Account,
 				Group:        family.Group,
+				Artifact:     family.Artifact,
 				HomeRequired: family.HomeRequired,
-				PathRoots:    role.PathRoots,
+				Directories:  m.roleDirectories(family.Artifact, role.Role, family.Account),
 				UnitPattern:  effect.RoleUnitName(role.Role, "*"),
 			})
 		}
@@ -831,10 +825,80 @@ func (m Manifest) InstanceID(cluster string, instance RoleInstance) string {
 	return strings.Join(segments, "-")
 }
 
-func (m Manifest) PathFor(root, instanceID string) (string, bool) {
-	base, declared := m.Roots.Get(root)
-	if !declared {
-		return "", false
+func (m Manifest) ConfigurationPath(artifact, role string) string {
+	return render(m.Roots.Config, map[string]string{
+		PlaceholderArtifact: artifact,
+		PlaceholderRole:     role,
+	})
+}
+
+func (m Manifest) LogPath(account string) string {
+	return render(m.Roots.Log, map[string]string{PlaceholderAccount: account})
+}
+
+func (m Manifest) roleDirectories(artifact, role, account string) []Directory {
+	return []Directory{
+		{Path: m.ConfigurationPath(artifact, role), Kind: DirectoryConfiguration},
+		{Path: m.LogPath(account), Kind: DirectoryLog},
 	}
-	return base + "/" + instanceID, true
+}
+
+func (m Manifest) ConfigurationDirectories() []string {
+	directories := make([]string, 0, len(m.Families)+len(m.ManagementRoles))
+	for _, family := range m.Families {
+		for _, role := range family.Roles {
+			directories = append(directories, m.ConfigurationPath(family.Artifact, role.Role))
+		}
+	}
+	for _, management := range m.ManagementRoles {
+		directories = append(directories, management.Directories...)
+	}
+	return directories
+}
+
+func (m Manifest) LogDirectories() []string {
+	directories := make([]string, 0, len(m.Families)+len(m.ManagementRoles))
+	for _, family := range m.Families {
+		directories = append(directories, m.LogPath(family.Account))
+	}
+	for _, management := range m.ManagementRoles {
+		directories = append(directories, m.LogPath(management.Account))
+	}
+	return directories
+}
+
+func (m Manifest) ArtifactRoles(artifact string) []string {
+	roles := make([]string, 0, len(m.Families))
+	for _, family := range m.Families {
+		if family.Artifact != artifact {
+			continue
+		}
+		for _, role := range family.Roles {
+			roles = append(roles, role.Role)
+		}
+	}
+	return roles
+}
+
+func render(template string, values map[string]string) string {
+	rendered := template
+	for placeholder, value := range values {
+		rendered = strings.ReplaceAll(rendered, placeholder, value)
+	}
+	return rendered
+}
+
+func literalAbsolutePath(path string) bool {
+	if !strings.HasPrefix(path, "/") || path == "/" {
+		return false
+	}
+	if strings.Contains(path, "..") {
+		return false
+	}
+	for _, segment := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
+		if !effect.Literal(segment) {
+			return false
+		}
+	}
+	return true
 }

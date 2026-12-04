@@ -463,16 +463,11 @@ func (r *runner) homes(ctx context.Context, placement Placement) outcome {
 }
 
 func (r *runner) paths(ctx context.Context, placement Placement) outcome {
-	for _, root := range placement.PathRoots {
-		base, declared := r.manifest.Roots.Get(root)
-		if !declared {
-			continue
-		}
-		path := base + "/" + placement.ID
-		placementOf := privilege.PlacementOf(root, placement.Account, placement.Group)
+	for _, directory := range placement.Directories {
+		placementOf := privilege.PlacementOf(directory.Kind, placement.Account, placement.Group)
 		expected := privilege.DirectoryState(placementOf)
 
-		state, present, err := r.pathState(ctx, path)
+		state, present, err := r.pathState(ctx, directory.Path)
 		if err != nil {
 			return failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 		}
@@ -489,10 +484,10 @@ func (r *runner) paths(ctx context.Context, placement Placement) outcome {
 			continue
 		}
 
-		if _, refusal := r.privileged(ctx, privilege.DirectoryEntry(placementOf, path)); refusal != nil {
+		if _, refusal := r.privileged(ctx, privilege.DirectoryEntry(placementOf, directory.Path)); refusal != nil {
 			return *refusal
 		}
-		state, present, err = r.pathState(ctx, path)
+		state, present, err = r.pathState(ctx, directory.Path)
 		if err != nil || !present || state != expected {
 			return outcome{
 				outcome:     effect.OutcomeFailed,

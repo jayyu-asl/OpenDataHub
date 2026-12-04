@@ -23,8 +23,8 @@ func agentConfig(t *testing.T) string {
 		"state_dir: " + filepath.Join(root, "state"),
 		"hostname: node-a.example.test",
 		"ssh_host_key: /etc/ssh/ssh_host_ed25519_key.pub",
-		"role_manifest: /etc/odh/role-manifest.json",
-		"role_manifest_schema: /etc/odh/role-manifest.schema.json",
+		"role_manifest: /etc/odh-agent/conf/role-manifest.json",
+		"role_manifest_schema: /etc/odh-agent/conf/role-manifest.schema.json",
 		"",
 	}, "\n")
 

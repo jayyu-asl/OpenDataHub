@@ -103,8 +103,8 @@ func newDeliveryEnvironment(t *testing.T, db *store.DB, bundles map[string]map[s
 
 	key := writePrincipalKey(t)
 	host := newDeliveryHost(t, principalPublicKey(t, key))
-	host.placeDocument("/etc/odh/role-manifest.json", roleSource)
-	host.placeDocument("/etc/odh/role-manifest.schema.json", schemaSource)
+	host.placeDocument("/etc/odh-agent/conf/role-manifest.json", roleSource)
+	host.placeDocument("/etc/odh-agent/conf/role-manifest.schema.json", schemaSource)
 
 	mediaRoot := t.TempDir()
 	verification, pinned := signedTestDistribution(t, mediaRoot, bundles, documentPins(t, roleSource, schemaSource))
@@ -269,7 +269,7 @@ func TestAnInstallIsRefusedWhenTheHostCarriesADocumentTheDistributionDidNotPin(t
 			"hadoop": {"bin/hdfs": "#!/bin/sh\n"},
 		})
 		_, roleSource, _ := deliverySources(t)
-		f.host.placeDocument("/etc/odh/role-manifest.json", append(append([]byte{}, roleSource...), ' '))
+		f.host.placeDocument("/etc/odh-agent/conf/role-manifest.json", append(append([]byte{}, roleSource...), ' '))
 
 		token := operatorToken(t, f.fixture)
 		hostID := seedDeliveryHost(t, f.deliveryFixture, token, "localhost", f.host.fingerprint, roleReference("namenode", "nn1"))
@@ -312,8 +312,8 @@ func TestAnInstallWhoseEntryTheEmittedListDoesNotCarryIsRefusedBeforeAnythingRun
 
 		key := writePrincipalKey(t)
 		host := newDeliveryHost(t, principalPublicKey(t, key))
-		host.placeDocument("/etc/odh/role-manifest.json", roleSource)
-		host.placeDocument("/etc/odh/role-manifest.schema.json", schemaSource)
+		host.placeDocument("/etc/odh-agent/conf/role-manifest.json", roleSource)
+		host.placeDocument("/etc/odh-agent/conf/role-manifest.schema.json", schemaSource)
 
 		mediaRoot := t.TempDir()
 		verification, _ := signedTestDistribution(t, mediaRoot, map[string]map[string]string{

@@ -370,9 +370,8 @@ func (r *runner) principals(ctx context.Context) outcome {
 }
 
 func (r *runner) directories(ctx context.Context) outcome {
-	directories := append([]rolemanifest.BootstrapDirectory{r.manifest.Bootstrap.Staging}, r.manifest.Bootstrap.Directories...)
-	for _, directory := range directories {
-		owner := ownerOf(r.manifest, directory.Principal)
+	for _, directory := range ownedDirectories(r.manifest) {
+		owner := directory.Owner
 		declared := owner.Account + ":" + owner.Group + ":" + trimMode(directory.Mode)
 
 		state, present, err := r.pathState(ctx, directory.Path)

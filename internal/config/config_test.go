@@ -58,7 +58,7 @@ func TestLoadReadsAStrictConfigAndAppliesDefaults(t *testing.T) {
 	if cfg.BasePath != "/" {
 		t.Errorf("base path = %q, want /", cfg.BasePath)
 	}
-	if cfg.HostContract.Path != "/etc/odh/host-contract.json" {
+	if cfg.HostContract.Path != "/etc/odh-manager/conf/host-contract.json" {
 		t.Errorf("host contract path = %q, want the default", cfg.HostContract.Path)
 	}
 }
@@ -73,7 +73,7 @@ func TestLoadRefusesAnUnknownKeyByName(t *testing.T) {
 	}{
 		{
 			name: "top level",
-			body: validConfig + "tls:\n  cert: /etc/odh/tls.crt\n",
+			body: validConfig + "tls:\n  cert: /etc/odh-manager/ca/tls.crt\n",
 			want: "config: unknown key tls",
 		},
 		{
@@ -539,20 +539,20 @@ func TestLoadReadsTheManifestSectionsTogether(t *testing.T) {
 	t.Setenv(config.EnvDatabaseDSN, "")
 
 	cfg, err := config.Load(writeConfig(t, validConfig+`role_manifest:
-  path: "/etc/odh/role-manifest.json"
-  schema_path: "/etc/odh/role-manifest.schema.json"
+  path: "/etc/odh-agent/conf/role-manifest.json"
+  schema_path: "/etc/odh-agent/conf/role-manifest.schema.json"
 distribution_manifest:
-  path: "/etc/odh/distribution-manifest.json"
-  schema_path: "/etc/odh/distribution-manifest.schema.json"
+  path: "/etc/odh-manager/conf/distribution-manifest.json"
+  schema_path: "/etc/odh-manager/conf/distribution-manifest.schema.json"
   media_root: "/var/lib/odh/media"
 `))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if cfg.RoleManifest.Path != "/etc/odh/role-manifest.json" || cfg.RoleManifest.SchemaPath != "/etc/odh/role-manifest.schema.json" {
+	if cfg.RoleManifest.Path != "/etc/odh-agent/conf/role-manifest.json" || cfg.RoleManifest.SchemaPath != "/etc/odh-agent/conf/role-manifest.schema.json" {
 		t.Fatalf("role manifest = %+v", cfg.RoleManifest)
 	}
-	if cfg.DistributionManifest.Path != "/etc/odh/distribution-manifest.json" || cfg.DistributionManifest.SchemaPath != "/etc/odh/distribution-manifest.schema.json" {
+	if cfg.DistributionManifest.Path != "/etc/odh-manager/conf/distribution-manifest.json" || cfg.DistributionManifest.SchemaPath != "/etc/odh-manager/conf/distribution-manifest.schema.json" {
 		t.Fatalf("distribution manifest = %+v", cfg.DistributionManifest)
 	}
 	if cfg.DistributionManifest.MediaRoot != "/var/lib/odh/media" {
@@ -570,16 +570,16 @@ func TestLoadRefusesAHalfConfiguredManifestSectionByName(t *testing.T) {
 	}{
 		{
 			name: "role manifest without its schema",
-			body: validConfig + "role_manifest:\n  path: \"/etc/odh/role-manifest.json\"\n",
+			body: validConfig + "role_manifest:\n  path: \"/etc/odh-agent/conf/role-manifest.json\"\n",
 			want: "config: role_manifest needs both path and schema_path",
 		},
 		{
 			name: "relative distribution schema",
 			body: validConfig + `role_manifest:
-  path: "/etc/odh/role-manifest.json"
-  schema_path: "/etc/odh/role-manifest.schema.json"
+  path: "/etc/odh-agent/conf/role-manifest.json"
+  schema_path: "/etc/odh-agent/conf/role-manifest.schema.json"
 distribution_manifest:
-  path: "/etc/odh/distribution-manifest.json"
+  path: "/etc/odh-manager/conf/distribution-manifest.json"
   schema_path: "distribution-manifest.schema.json"
 `,
 			want: "config: invalid value for distribution_manifest.schema_path",
@@ -587,11 +587,11 @@ distribution_manifest:
 		{
 			name: "relative distribution media root",
 			body: validConfig + `role_manifest:
-  path: "/etc/odh/role-manifest.json"
-  schema_path: "/etc/odh/role-manifest.schema.json"
+  path: "/etc/odh-agent/conf/role-manifest.json"
+  schema_path: "/etc/odh-agent/conf/role-manifest.schema.json"
 distribution_manifest:
-  path: "/etc/odh/distribution-manifest.json"
-  schema_path: "/etc/odh/distribution-manifest.schema.json"
+  path: "/etc/odh-manager/conf/distribution-manifest.json"
+  schema_path: "/etc/odh-manager/conf/distribution-manifest.schema.json"
   media_root: "media"
 `,
 			want: "config: invalid value for distribution_manifest.media_root",
@@ -599,8 +599,8 @@ distribution_manifest:
 		{
 			name: "role manifest without a distribution manifest",
 			body: validConfig + `role_manifest:
-  path: "/etc/odh/role-manifest.json"
-  schema_path: "/etc/odh/role-manifest.schema.json"
+  path: "/etc/odh-agent/conf/role-manifest.json"
+  schema_path: "/etc/odh-agent/conf/role-manifest.schema.json"
 `,
 			want: "config: role_manifest and distribution_manifest are configured together or not at all",
 		},

@@ -67,13 +67,18 @@ func (b *builder) audit() error {
 }
 
 func (b *builder) auditManifest() error {
-	for _, name := range []string{"payload", "config", "state", "log", "units", "home"} {
+	for _, name := range []string{"payload", "units", "home"} {
 		root, err := b.root(name)
 		if err != nil {
 			return err
 		}
 		if !literalAbsolutePath(root) {
 			return refuse(RuleForbiddenDestination, "the %s root is not a literal absolute path: %s", name, root)
+		}
+	}
+	for _, directory := range append(b.manifest.ConfigurationDirectories(), b.manifest.LogDirectories()...) {
+		if !literalAbsolutePath(directory) {
+			return refuse(RuleForbiddenDestination, "the declared directory %s is not a literal absolute path", directory)
 		}
 	}
 
@@ -190,7 +195,7 @@ func (b *builder) auditWildcard(item Entry, argument string) error {
 			return nil
 		}
 	case entry.InstallPath:
-		if b.declaredBundleSubtree(argument) || b.declaredDestinationLeaf(argument) {
+		if b.declaredBundleSubtree(argument) {
 			return nil
 		}
 	case entry.DnfPath:
@@ -213,15 +218,6 @@ func (b *builder) declares(position string) bool {
 func (b *builder) declaresRole(position, role string) bool {
 	for _, wildcard := range b.manifest.Wildcards {
 		if wildcard.Position == position && wildcard.Role == role {
-			return true
-		}
-	}
-	return false
-}
-
-func (b *builder) declaresRoot(position, root string) bool {
-	for _, wildcard := range b.manifest.Wildcards {
-		if wildcard.Position == position && wildcard.Root == root {
 			return true
 		}
 	}
@@ -252,22 +248,6 @@ func (b *builder) declaredBundleSubtree(argument string) bool {
 		}
 		subtree := strings.TrimPrefix(prefix, base+"/")
 		if effect.Literal(subtree) {
-			return true
-		}
-	}
-	return false
-}
-
-func (b *builder) declaredDestinationLeaf(argument string) bool {
-	for _, name := range []string{"config", "state", "log"} {
-		root, declared := b.manifest.Roots.Get(name)
-		if !declared {
-			continue
-		}
-		if argument == root+"/*" && b.declaresRoot(rolemanifest.PositionRoleDirectoryCreation, name) {
-			return true
-		}
-		if argument == root+"/*/conf/" && b.declares(rolemanifest.PositionRoleConfigurationDestination) {
 			return true
 		}
 	}

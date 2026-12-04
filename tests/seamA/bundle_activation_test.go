@@ -299,14 +299,30 @@ func TestThePayloadRootHoldsNoMutableStatePathAndNoRollbackIsClaimed(t *testing.
 		if payloadRoot != env.pinned.PayloadRoot {
 			t.Fatalf("payload root = %v, want %s", boundary["payload_root"], env.pinned.PayloadRoot)
 		}
-		for _, name := range []string{"configuration_root", "state_root", "log_root", "home_root"} {
-			root, ok := boundary[name].(string)
-			if !ok || root == "" {
+		for _, name := range []string{"configuration_directories", "log_directories"} {
+			directories, ok := boundary[name].([]any)
+			if !ok || len(directories) == 0 {
 				t.Fatalf("the boundary carries no %s: %v", name, boundary)
 			}
-			if root == payloadRoot || strings.HasPrefix(root, payloadRoot+"/") {
-				t.Fatalf("%s = %s lies inside the immutable payload %s", name, root, payloadRoot)
+			for _, item := range directories {
+				directory, ok := item.(string)
+				if !ok || directory == "" {
+					t.Fatalf("the boundary carries the %s entry %v", name, item)
+				}
+				if strings.ContainsAny(directory, "*?[]{}") {
+					t.Fatalf("the %s entry %s is not literal", name, directory)
+				}
+				if directory == payloadRoot || strings.HasPrefix(directory, payloadRoot+"/") {
+					t.Fatalf("%s = %s lies inside the immutable payload %s", name, directory, payloadRoot)
+				}
 			}
+		}
+		if _, carried := boundary["state_root"]; carried {
+			t.Fatalf("the boundary still carries a state root: %v", boundary)
+		}
+		homeRoot, ok := boundary["home_root"].(string)
+		if !ok || homeRoot == "" || homeRoot == payloadRoot || strings.HasPrefix(homeRoot, payloadRoot+"/") {
+			t.Fatalf("the boundary carries the home root %v", boundary["home_root"])
 		}
 		placed, ok := boundary["placed_paths"].([]any)
 		if !ok || len(placed) == 0 {
@@ -326,8 +342,8 @@ func TestThePayloadRootHoldsNoMutableStatePathAndNoRollbackIsClaimed(t *testing.
 		if err != nil {
 			t.Fatalf("resolve the hadoop bundle: %v", err)
 		}
-		env.host.runUnit("odh-namenode-nn1.service", "active", "4242", "/var/lib/odh/roles/cluster-a-namenode-nn1/bin/hdfs")
-		env.host.digestOfPath("/var/lib/odh/roles/cluster-a-namenode-nn1/bin/hdfs", pinnedDigest([]byte(hdfsBinary)))
+		env.host.runUnit("odh-namenode-nn1.service", "active", "4242", env.pinned.PayloadRoot+"/bin/hdfs")
+		env.host.digestOfPath(env.pinned.PayloadRoot+"/bin/hdfs", pinnedDigest([]byte(hdfsBinary)))
 
 		refused := transition(t, env.deliveryFixture, token, hostID, "hadoop", delivery.StateActuallyRunning, nil)
 		if refused.Status != http.StatusOK {

@@ -1,6 +1,6 @@
 # The directory-creation leaf wildcard stays on List A, and every emitted wildcard shape is declared in the role manifest
 
-- Status: accepted
+- Status: superseded by ADR-0018
 - Date: 2026-12-05
 
 The spec admits three wildcard positions: the variable-count role unit, the bundle subtree install and the offline repository install. The host contract's own List A carries a fourth shape — `install -d` with a wildcard on the leaf below a literal declared root, `/var/lib/odh/roles/*`, `/var/log/odh/roles/*` and `/etc/odh/roles/*` — from ADR-0013, plus the `/etc/odh/roles/*/conf/` destination the bundle configuration entry installs into. A review found the gap between the two: the shape was emitted and audited but absent from the role manifest's `wildcards[]`, so the declaration did not match the emission and a generator change that added a shape would have been invisible.
@@ -17,6 +17,10 @@ What changes is that declaration and emission are the same set. The role manifes
 A test in `internal/privilege` pins the set of emitted shapes as a literal in the test rather than deriving it from the generator, so a generator change that adds a shape fails even after the goldens are regenerated.
 
 Nothing here is executed evidence. This records which shapes the shared list carries and why; every statement about behaviour stays a plan until a ledger row carries an executed run.
+
+## Superseded
+
+ADR-0018 retires the fourth position. The platform now creates a native, fully literal layout — `/etc/<artifact>/<role>/conf`, `/var/log/<account>` and the four management directories — so no emitted directory entry carries a wildcard and no entry installs into a destination with a wildcard above the leaf. The requirement this ADR established survives: the role manifest declares every wildcard shape the generator emits, and an undeclared shape is refused.
 
 ## Considered options
 

@@ -6,7 +6,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
 
-func TestTheDeclaredRootsKeepPayloadConfigurationStateAndLogsApart(t *testing.T) {
+func TestTheDeclaredRootsKeepPayloadUnitsAndDirectoriesApart(t *testing.T) {
 	manifest, err := rolemanifest.Load(starterSetPath, schemaPath)
 	if err != nil {
 		t.Fatalf("load the declared starter set: %v", err)
@@ -20,24 +20,35 @@ func TestARootThatLiesInsideAnotherIsRefused(t *testing.T) {
 	cases := []struct {
 		name   string
 		mutate func(t *testing.T, document map[string]any)
+		rule   string
 	}{
 		{
-			name: "state inside the payload root",
+			name: "configuration directories inside the payload root",
 			mutate: func(t *testing.T, document map[string]any) {
-				document["roots"].(map[string]any)["state"] = "/opt/odh/bundles/state"
+				document["roots"].(map[string]any)["config"] = "/opt/odh/bundles/{artifact}/{role}/conf"
 			},
+			rule: rolemanifest.RuleRootNesting,
 		},
 		{
-			name: "local logs inside the persistent state root",
+			name: "log directories inside the units root",
 			mutate: func(t *testing.T, document map[string]any) {
-				document["roots"].(map[string]any)["log"] = "/var/lib/odh/roles/log"
+				document["roots"].(map[string]any)["log"] = "/etc/systemd/system/{account}"
 			},
+			rule: rolemanifest.RuleRootNesting,
 		},
 		{
-			name: "role configuration inside the payload root",
+			name: "a configuration template that names no role",
 			mutate: func(t *testing.T, document map[string]any) {
-				document["roots"].(map[string]any)["config"] = "/opt/odh/bundles/conf"
+				document["roots"].(map[string]any)["config"] = "/etc/{artifact}/conf"
 			},
+			rule: rolemanifest.RuleDuplicate,
+		},
+		{
+			name: "a template that renders a path carrying a placeholder",
+			mutate: func(t *testing.T, document map[string]any) {
+				document["roots"].(map[string]any)["log"] = "/var/log/{cluster}"
+			},
+			rule: rolemanifest.RuleSchema,
 		},
 	}
 
@@ -46,7 +57,7 @@ func TestARootThatLiesInsideAnotherIsRefused(t *testing.T) {
 			document := starterSet(t)
 			tc.mutate(t, document)
 			_, err := parse(t, document)
-			requireRefusal(t, err, rolemanifest.RuleRootNesting)
+			requireRefusal(t, err, tc.rule)
 		})
 	}
 }

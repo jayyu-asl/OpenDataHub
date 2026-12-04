@@ -216,6 +216,10 @@ func (h *fakeHost) answer(command string, input []byte) (string, string, int) {
 		return "", "", 0
 	}
 
+	if len(argv) > 3 && argv[0] == entry.SudoPath && argv[1] == entry.NonInteractive && argv[2] == "-l" && argv[3] == "--" {
+		return strings.Join(argv[4:], " ") + "\n", "", 0
+	}
+
 	if argv[0] == entry.SudoPath && argv[1] == entry.NonInteractive {
 		return h.privileged(argv[2:])
 	}
@@ -276,9 +280,13 @@ func (h *fakeHost) executed() []string {
 func (h *fakeHost) privilegedCommands() []string {
 	found := make([]string, 0, len(h.commands))
 	for _, command := range h.executed() {
-		if strings.HasPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" ") && !strings.HasSuffix(command, " --list") {
-			found = append(found, command)
+		if !strings.HasPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" ") {
+			continue
 		}
+		if strings.HasSuffix(command, " --list") || strings.Contains(command, " -l -- ") {
+			continue
+		}
+		found = append(found, command)
 	}
 	return found
 }
@@ -564,7 +572,10 @@ func TestBootstrapPreparesAHostAndEnrollsItsAgentThroughTheApi(t *testing.T) {
 			entry.SudoPath + " " + entry.NonInteractive + " " + entry.GroupaddPath + " --system odh-agent",
 			entry.SudoPath + " " + entry.NonInteractive + " " + entry.UseraddPath + " --system --no-create-home --gid odh-agent --home-dir /var/lib/odh-agent --shell " + entry.NologinShell + " odh-agent",
 			entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -d -m 0700 -o odh-manager -g odh-manager /var/lib/odh-manager/bootstrap",
-			entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh/agent/enrollment-token",
+			entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -d -m 0755 -o root -g root /etc/odh-agent/conf",
+			entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -d -m 0755 -o root -g root /etc/odh-agent/ca",
+			entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -d -m 0750 -o odh-agent -g odh-agent /var/lib/odh-agent",
+			entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh-agent/enrollment-token",
 			entry.SudoPath + " " + entry.NonInteractive + " " + entry.SystemctlPath + " start odh-agent-enroll.service",
 			entry.SudoPath + " " + entry.NonInteractive + " " + entry.SystemctlPath + " start odh-agent.service",
 		}
@@ -588,7 +599,7 @@ func TestBootstrapPreparesAHostAndEnrollsItsAgentThroughTheApi(t *testing.T) {
 		}
 
 		configuration := host.staged("/usr/bin/dd of=/var/lib/odh-manager/bootstrap/agent.yaml status=none")
-		for _, needle := range []string{"hostname: localhost", "role_manifest: /etc/odh/role-manifest.json", "ca_path: /etc/odh/ca.pem", "state_dir: /var/lib/odh/agent"} {
+		for _, needle := range []string{"hostname: localhost", "role_manifest: /etc/odh-agent/conf/role-manifest.json", "ca_path: /etc/odh-agent/ca/ca.pem", "state_dir: /var/lib/odh-agent"} {
 			if !strings.Contains(configuration, needle) {
 				t.Fatalf("the staged Agent configuration carries no %q:\n%s", needle, configuration)
 			}
@@ -649,7 +660,7 @@ func TestAHostKeyThatDoesNotMatchTheInventoryFingerprintIsRefusedBeforeAnyEffect
 func TestAnEffectivePrivilegeGapStopsTheBootstrapBeforeTheFirstChange(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
-		missing := entry.InstallPath + " -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh/agent/enrollment-token"
+		missing := entry.InstallPath + " -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh-agent/enrollment-token"
 		key := writePrincipalKey(t)
 		host := newFakeHost(t, principalPublicKey(t, key), listingOf(emitted, missing))
 		f := newBootstrapFixture(t, db, host, emitted, nil, key)
@@ -857,7 +868,7 @@ func TestAnExpiredEnrollmentTokenIsReissuedAndNeverExtended(t *testing.T) {
 
 		placements := 0
 		for _, command := range host.executed() {
-			if strings.HasSuffix(command, "/var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh/agent/enrollment-token") {
+			if strings.HasSuffix(command, "/var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh-agent/enrollment-token") {
 				placements++
 			}
 		}

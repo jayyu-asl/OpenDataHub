@@ -56,6 +56,7 @@ type roleHost struct {
 	listing   string
 	onListing func() string
 	failures  map[string]string
+	refusals  map[string]bool
 }
 
 func newRoleHost(t *testing.T, authorized ssh.PublicKey, listing string) *roleHost {
@@ -86,6 +87,7 @@ func newRoleHost(t *testing.T, authorized ssh.PublicKey, listing string) *roleHo
 		groups:   map[string]string{"odh-manager": "odh-manager:x:1000:"},
 		paths:    map[string]string{},
 		exists:   map[string]bool{},
+		refusals: map[string]bool{},
 		mounts:   []fakeMount{{target: "/", source: "/dev/sda1", fstype: "xfs", availableKB: 20480000}},
 		listing:  listing,
 		failures: map[string]string{},
@@ -190,10 +192,24 @@ func (h *roleHost) answer(command string, input []byte) (string, string, int) {
 	if argv[0] == "/usr/bin/df" {
 		return h.df(), "", 0
 	}
+	if h.probing(argv) {
+		return h.probe(argv)
+	}
 	if argv[0] == entry.SudoPath && len(argv) > 2 && argv[1] == entry.NonInteractive {
 		return h.privileged(argv[2:])
 	}
 	return "", "bash: " + argv[0] + ": command not found\n", 127
+}
+
+func (h *roleHost) probing(argv []string) bool {
+	return len(argv) > 3 && argv[0] == entry.SudoPath && argv[1] == entry.NonInteractive && argv[2] == "-l" && argv[3] == "--"
+}
+
+func (h *roleHost) probe(argv []string) (string, string, int) {
+	if refused := h.refusals[argv[4]]; refused {
+		return "", "sudo: a password is required\n", 1
+	}
+	return strings.Join(argv[4:], " ") + "\n", "", 0
 }
 
 func (h *roleHost) getent(argv []string) (string, string, int) {
@@ -320,9 +336,13 @@ func (h *roleHost) executed() []string {
 func (h *roleHost) privilegedCommands() []string {
 	found := make([]string, 0, len(h.commands))
 	for _, command := range h.executed() {
-		if strings.HasPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" ") && !strings.HasSuffix(command, " --list") {
-			found = append(found, command)
+		if !strings.HasPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" ") {
+			continue
 		}
+		if strings.HasSuffix(command, " --list") || strings.Contains(command, " -l -- ") {
+			continue
+		}
+		found = append(found, command)
 	}
 	return found
 }
@@ -346,10 +366,22 @@ func (h *roleHost) path(path, state string) {
 	h.exists[path] = true
 }
 
+func (h *roleHost) state(path string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.paths[path]
+}
+
 func (h *roleHost) failOn(command, stderr string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.failures[command] = stderr
+}
+
+func (h *roleHost) refuseOn(command string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.refusals[command] = true
 }
 
 func (h *roleHost) directory(path string) {
@@ -626,12 +658,12 @@ func TestRolePreparationCreatesAccountsHomesAndDeclaredPathsOnlyWhenAbsent(t *te
 			sudoLine(entry.GroupaddPath, "--system", "odh-hdfs"),
 			sudoLine(entry.UseraddPath, "--system", "--no-create-home", "--gid", "odh-hdfs", "--home-dir", "/var/lib/odh-hdfs", "--shell", entry.NologinShell, "odh-hdfs"),
 			sudoLine(entry.InstallPath, "-d", "-m", "0750", "-o", "odh-hdfs", "-g", "odh-hdfs", "/var/lib/odh-hdfs"),
-			sudoLine(entry.InstallPath, "-d", "-m", "0755", "-o", "root", "-g", "root", "/etc/odh/roles/"+clusterA+"-namenode-nn1"),
-			sudoLine(entry.InstallPath, "-d", "-m", "0750", "-o", "odh-hdfs", "-g", "odh-hdfs", "/var/lib/odh/roles/"+clusterA+"-namenode-nn1"),
-			sudoLine(entry.InstallPath, "-d", "-m", "0750", "-o", "odh-hdfs", "-g", "odh-hdfs", "/var/log/odh/roles/"+clusterA+"-namenode-nn1"),
+			sudoLine(entry.InstallPath, "-d", "-m", "0755", "-o", "root", "-g", "root", "/etc/hadoop/namenode/conf"),
+			sudoLine(entry.InstallPath, "-d", "-m", "0750", "-o", "odh-hdfs", "-g", "odh-hdfs", "/var/log/odh-hdfs"),
 			sudoLine(entry.GroupaddPath, "--system", "odh-zookeeper"),
 			sudoLine(entry.UseraddPath, "--system", "--no-create-home", "--gid", "odh-zookeeper", "--home-dir", "/var/lib/odh-zookeeper", "--shell", entry.NologinShell, "odh-zookeeper"),
-			sudoLine(entry.InstallPath, "-d", "-m", "0750", "-o", "odh-zookeeper", "-g", "odh-zookeeper", "/var/lib/odh/roles/"+clusterA+"-zookeeper-voter-zk1"),
+			sudoLine(entry.InstallPath, "-d", "-m", "0755", "-o", "root", "-g", "root", "/etc/zookeeper/zookeeper-voter/conf"),
+			sudoLine(entry.InstallPath, "-d", "-m", "0750", "-o", "odh-zookeeper", "-g", "odh-zookeeper", "/var/log/odh-zookeeper"),
 		}
 		executed := strings.Join(privileged, "\n")
 		for _, command := range wanted {
@@ -764,41 +796,59 @@ func TestAUidAnotherAccountAlreadyHoldsIsRefused(t *testing.T) {
 	})
 }
 
-func TestAPathOwnedBySomethingElseIsRefusedAndNeverTakenOver(t *testing.T) {
-	storetest.Both(t, func(t *testing.T, db *store.DB) {
-		emitted := deploymentEmitted(t)
-		key := writePrincipalKey(t)
-		host := newRoleHost(t, principalPublicKey(t, key), listingOf(emitted))
-		host.path("/var/lib/odh/roles/"+clusterA+"-namenode-nn1", "root:root:755")
-		f := newRolePreparationFixture(t, db, host, emitted, key)
+func TestAnExistingConfigurationDirectoryThatDiffersIsRefusedAndNeverRepaired(t *testing.T) {
+	cases := []struct {
+		name  string
+		state string
+	}{
+		{name: "another owner and group", state: "odh-hdfs:odh-hdfs:755"},
+		{name: "another mode", state: "root:root:700"},
+	}
 
-		token := operatorToken(t, f.fixture)
-		hostID := seedRoleHost(t, f, token, "localhost", host.fingerprint, []map[string]any{
-			{"role": "namenode", "instance": "nn1"},
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			storetest.Both(t, func(t *testing.T, db *store.DB) {
+				emitted := deploymentEmitted(t)
+				key := writePrincipalKey(t)
+				host := newRoleHost(t, principalPublicKey(t, key), listingOf(emitted))
+				host.path("/etc/hadoop/namenode/conf", tc.state)
+				f := newRolePreparationFixture(t, db, host, emitted, key)
+
+				token := operatorToken(t, f.fixture)
+				hostID := seedRoleHost(t, f, token, "localhost", host.fingerprint, []map[string]any{
+					{"role": "namenode", "instance": "nn1"},
+				})
+
+				submitted := submitRolePreparation(t, f, token, hostID, "role-preparation-owned")
+				response := apiResponse{Body: runRole(t, f, token, hostID, submitted, "namenode")}
+
+				paths := stepReportOf(t, response.Body, "paths/namenode/"+clusterA+"-namenode-nn1")
+				if paths["outcome"] != "failed" || paths["reason"] != roleprep.ReasonPathConflict {
+					t.Fatalf("the configuration directory that differs was not refused: %v", paths)
+				}
+				if paths["observed_state"] != "present" {
+					t.Fatalf("the refused step reports %v, want the directory it found", paths["observed_state"])
+				}
+				for _, command := range host.privilegedCommands() {
+					if strings.Contains(command, "/etc/hadoop/namenode/conf") {
+						t.Fatalf("the host wrote onto a configuration directory it does not own: %q", command)
+					}
+				}
+				if host.state("/etc/hadoop/namenode/conf") != tc.state {
+					t.Fatalf("the configuration directory is now %q, want it left as %q", host.state("/etc/hadoop/namenode/conf"), tc.state)
+				}
+				if repairs := forbiddenRepairs(host.executed()); len(repairs) != 0 {
+					t.Fatalf("the host ran a repair command: %v", repairs)
+				}
+			})
 		})
-
-		submitted := submitRolePreparation(t, f, token, hostID, "role-preparation-owned")
-		response := apiResponse{Body: runRole(t, f, token, hostID, submitted, "namenode")}
-
-		paths := stepReportOf(t, response.Body, "paths/namenode/"+clusterA+"-namenode-nn1")
-		if paths["outcome"] != "failed" || paths["reason"] != roleprep.ReasonPathConflict {
-			t.Fatalf("the previously owned path was not refused: %v", paths)
-		}
-		for _, command := range host.privilegedCommands() {
-			if strings.Contains(command, "/var/lib/odh/roles/"+clusterA+"-namenode-nn1") {
-				t.Fatalf("the host wrote onto a path it does not own: %q", command)
-			}
-		}
-		if repairs := forbiddenRepairs(host.executed()); len(repairs) != 0 {
-			t.Fatalf("the host ran a repair command: %v", repairs)
-		}
-	})
+	}
 }
 
 func TestAnEffectivePrivilegeGapStopsRolePreparationBeforeTheFirstChange(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
-		missing := entry.InstallPath + " -d -m 0750 -o odh-hdfs -g odh-hdfs /var/log/odh/roles/*"
+		missing := entry.InstallPath + " -d -m 0750 -o odh-hdfs -g odh-hdfs /var/log/odh-hdfs"
 		key := writePrincipalKey(t)
 		host := newRoleHost(t, principalPublicKey(t, key), listingOf(emitted, missing))
 		f := newRolePreparationFixture(t, db, host, emitted, key)
@@ -826,7 +876,7 @@ func TestAnEffectivePrivilegeGapStopsRolePreparationBeforeTheFirstChange(t *test
 func TestARoleHostWhoseListLosesAnEntryBetweenTwoStepsIsRefusedBeforeTheSecondStepRuns(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
-		lost := entry.InstallPath + " -d -m 0750 -o odh-zookeeper -g odh-zookeeper /var/lib/odh/roles/*"
+		lost := entry.InstallPath + " -d -m 0750 -o odh-zookeeper -g odh-zookeeper /var/log/odh-zookeeper"
 		key := writePrincipalKey(t)
 		host := newRoleHost(t, principalPublicKey(t, key), listingOf(emitted))
 		reads := 0
@@ -863,7 +913,7 @@ func TestARoleHostWhoseListLosesAnEntryBetweenTwoStepsIsRefusedBeforeTheSecondSt
 			t.Fatalf("missing privileges = %v, want the entry the host lost", reported)
 		}
 		for _, command := range host.privilegedCommands() {
-			if strings.Contains(command, "/var/lib/odh/roles/") {
+			if strings.Contains(command, "/var/log/odh-zookeeper") {
 				t.Fatalf("the host executed %q although the listing no longer covers it", command)
 			}
 		}
@@ -899,6 +949,7 @@ func TestAManagerPolicyRefusalNamesTheOperationTheCommandAndTheMissingList(t *te
 		key := writePrincipalKey(t)
 		host := newRoleHost(t, principalPublicKey(t, key), listingOf(emitted))
 		host.failOn(entry.GroupaddPath, "sudo: a password is required\n")
+		host.refuseOn(entry.GroupaddPath)
 		f := newRolePreparationFixture(t, db, host, emitted, key)
 
 		token := operatorToken(t, f.fixture)
@@ -1165,7 +1216,7 @@ func TestAMountThatDisappearsRefusesOnlyTheDependentRole(t *testing.T) {
 	})
 }
 
-func TestTheFourRootsStaySeparateAndNoDaemonWritablePathLiesInsideThePayloadRoot(t *testing.T) {
+func TestEveryDeclaredDirectoryStaysOutsideThePayloadRootAndNoDaemonWritablePathLiesInsideIt(t *testing.T) {
 	manifest, err := rolemanifest.Load(roleManifestPath, roleSchemaPath)
 	if err != nil {
 		t.Fatalf("load the role manifest: %v", err)
@@ -1174,22 +1225,13 @@ func TestTheFourRootsStaySeparateAndNoDaemonWritablePathLiesInsideThePayloadRoot
 		t.Fatalf("the declared roots are not separate: %v", err)
 	}
 
-	roots := map[string]string{
-		"payload": manifest.Roots.Payload,
-		"config":  manifest.Roots.Config,
-		"state":   manifest.Roots.State,
-		"log":     manifest.Roots.Log,
-	}
-	names := make([]string, 0, len(roots))
-	for name := range roots {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for outer, name := range names {
-		for _, other := range names[outer+1:] {
-			if strings.HasPrefix(roots[other], roots[name]+"/") || strings.HasPrefix(roots[name], roots[other]+"/") {
-				t.Fatalf("the %s root %s and the %s root %s are nested", name, roots[name], other, roots[other])
-			}
+	declared := append(manifest.ConfigurationDirectories(), manifest.LogDirectories()...)
+	for _, path := range declared {
+		if strings.ContainsAny(path, "{}*?[]") {
+			t.Fatalf("the declared directory %s is not literal", path)
+		}
+		if strings.HasPrefix(path, manifest.Roots.Payload+"/") || path == manifest.Roots.Payload {
+			t.Fatalf("the declared directory %s lies inside the payload root", path)
 		}
 	}
 

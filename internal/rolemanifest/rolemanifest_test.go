@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
@@ -316,7 +317,7 @@ func TestAnActuatorCarriesALiteralCommandPerInstance(t *testing.T) {
 	}
 }
 
-func TestTheRoleInstanceIdAndPathsComeFromTheDeclaredRoots(t *testing.T) {
+func TestTheRoleInstanceIdStaysAnIdentityAndCarriesNoPath(t *testing.T) {
 	manifest, err := rolemanifest.Load(starterSetPath, schemaPath)
 	if err != nil {
 		t.Fatalf("load the declared starter set: %v", err)
@@ -330,12 +331,79 @@ func TestTheRoleInstanceIdAndPathsComeFromTheDeclaredRoots(t *testing.T) {
 	if id != "cluster-a-namenode-nn1" {
 		t.Fatalf("role instance id = %q, want cluster-a-namenode-nn1", id)
 	}
-	path, declared := manifest.PathFor("state", id)
-	if !declared || path != "/var/lib/odh/roles/cluster-a-namenode-nn1" {
-		t.Fatalf("state path = %q (declared %v)", path, declared)
+	want := []rolemanifest.Directory{
+		{Path: "/etc/hadoop/namenode/conf", Kind: rolemanifest.DirectoryConfiguration},
+		{Path: "/var/log/odh-hdfs", Kind: rolemanifest.DirectoryLog},
+	}
+	if len(instance.Directories) != len(want) {
+		t.Fatalf("namenode nn1 directories = %+v", instance.Directories)
+	}
+	for index, directory := range want {
+		if instance.Directories[index] != directory {
+			t.Fatalf("directory %d = %+v, want %+v", index, instance.Directories[index], directory)
+		}
+		if strings.Contains(directory.Path, id) || strings.ContainsAny(directory.Path, "*?[]") {
+			t.Fatalf("the directory %s is not a literal path free of the instance identity", directory.Path)
+		}
+	}
+}
+
+func TestAManagementRoleCarriesItsConfigurationDirectoriesAndItsLogDirectory(t *testing.T) {
+	manifest, err := rolemanifest.Load(starterSetPath, schemaPath)
+	if err != nil {
+		t.Fatalf("load the declared starter set: %v", err)
+	}
+
+	agent, found := manifest.RoleInstance("agent", "")
+	if !found {
+		t.Fatal("the declared starter set places no agent singleton")
+	}
+	want := []rolemanifest.Directory{
+		{Path: "/etc/odh-agent/conf", Kind: rolemanifest.DirectoryConfiguration},
+		{Path: "/etc/odh-agent/ca", Kind: rolemanifest.DirectoryConfiguration},
+		{Path: "/var/log/odh-agent", Kind: rolemanifest.DirectoryLog},
+	}
+	if len(agent.Directories) != len(want) {
+		t.Fatalf("agent directories = %+v", agent.Directories)
+	}
+	for index, directory := range want {
+		if agent.Directories[index] != directory {
+			t.Fatalf("directory %d = %+v, want %+v", index, agent.Directories[index], directory)
+		}
+	}
+}
+
+func TestTheDeclaredDirectoriesAreRenderedLiterallyFromTheTemplates(t *testing.T) {
+	manifest, err := rolemanifest.Load(starterSetPath, schemaPath)
+	if err != nil {
+		t.Fatalf("load the declared starter set: %v", err)
+	}
+
+	if path := manifest.ConfigurationPath("hadoop", "namenode"); path != "/etc/hadoop/namenode/conf" {
+		t.Fatalf("hadoop namenode configuration path = %q", path)
+	}
+	if path := manifest.ConfigurationPath("hive", "hive-metastore"); path != "/etc/hive/hive-metastore/conf" {
+		t.Fatalf("hive metastore configuration path = %q", path)
+	}
+	if path := manifest.LogPath("odh-manager"); path != "/var/log/odh-manager" {
+		t.Fatalf("manager log path = %q", path)
+	}
+	if directories := manifest.ConfigurationDirectories(); len(directories) != 14 {
+		t.Fatalf("configuration directories = %v, want the ten component roles and the four management directories", directories)
+	}
+	if directories := manifest.LogDirectories(); len(directories) != 9 {
+		t.Fatalf("log directories = %v, want one per account", directories)
+	}
+	for _, directory := range append(manifest.ConfigurationDirectories(), manifest.LogDirectories()...) {
+		if strings.ContainsAny(directory, "{}*?[]") {
+			t.Fatalf("the declared directory %s is not literal", directory)
+		}
 	}
 	if _, ok := manifest.Roots.Get("payload"); !ok {
 		t.Fatal("the declared starter set has no payload root")
+	}
+	if _, ok := manifest.Roots.Get("config"); ok {
+		t.Fatal("roots admitted a template as a literal root")
 	}
 	if _, ok := manifest.Roots.Get("nowhere"); ok {
 		t.Fatal("roots admitted an undeclared root name")
