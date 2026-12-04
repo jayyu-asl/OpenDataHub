@@ -240,7 +240,7 @@ func (s *Service) checkDataPath(path string) error {
 		}
 	}
 
-	payload, declared := s.manifest.Roots.Get(privilege.RootPayload)
+	payload, declared := s.manifest.Roots.Get("payload")
 	if declared && (path == payload || strings.HasPrefix(path, payload+"/")) {
 		return api.Deny(api.CodeConflict, map[string]string{"reason": ReasonInsidePayloadRoot, "path": path})
 	}

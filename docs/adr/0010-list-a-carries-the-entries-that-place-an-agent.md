@@ -1,6 +1,6 @@
 # List A carries the literal entries that place an Agent, and principal A's own account is a customer-prepared precondition
 
-- Status: partially superseded (ADR-0021)
+- Status: partially superseded (ADR-0018, ADR-0021)
 - Date: 2026-12-04
 
 The declared starter set could not reach an enrolled Agent. It had no account entries for the two privileged principals, no directory entries for the paths the Manager and Agent management roles declare, no way to place the Agent's per-host configuration or its enrollment token, no placement for the role manifest the Agent now requires at start-up, and no entry to start an enrollment unit. Closing that gap is a reviewed change to the one shared List A, expressed through the role manifest so that the generator, the coverage check, privilege preflight and the handoff packet all read the same declaration, and reviewed as the golden diff of the emitted file.
@@ -19,6 +19,10 @@ Principal A's own account is not created by this route. Bootstrap authenticates 
 The enrollment token never appears on a command line. Principal A writes the issued token into its own staging directory over the SSH route with the value on standard input, the literal placement entry moves it to `/var/lib/odh/agent/enrollment-token` readable only by the Agent account, and the enrollment unit runs `odh-agent enroll --config /etc/odh/agent.yaml --token-file /var/lib/odh/agent/enrollment-token`. The enrolling process deletes the token file once the attempt is made, so a retry always needs a freshly issued token; expiry reissues a new token row and no token row is ever updated.
 
 Nothing here is executed evidence. This records which entries the shared list carries and why; every statement about behaviour stays a plan until a ledger row carries an executed run.
+
+## Superseded
+
+ADR-0018 replaced the destinations this decision lists with the native, fully literal layout: the Agent's configuration and trust documents live under `/etc/odh-agent/conf` and `/etc/odh-agent/ca`, the roles' `config` and `log` directories are one literal entry per rendered path, and `/etc/odh`, `/var/lib/odh/manager` and `/var/lib/odh/agent` are no longer created. ADR-0021 amends the consequence on principal A's own account: the `odh-manager` package's sysusers declaration creates it only when absent. The decision this ADR records stands: List A carries the literal entries that place an Agent, expressed through the role manifest and reviewed as the golden diff of the emitted file.
 
 Decided on [Spec ② — Manager-led bootstrap over the verified SSH route as an approved operation](https://github.com/jayyu-asl/OpenDataHub/issues/112), under the [R1 implementation tracker](https://github.com/jayyu-asl/OpenDataHub/issues/76).
 

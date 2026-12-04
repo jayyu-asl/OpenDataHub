@@ -270,8 +270,8 @@ func runDELIVOFF(t *testing.T) {
 		if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {
 			t.Fatalf("visudo refused the emitted lists: %d (%s%s)", code, stdout, stderr)
 		}
-		container.installFile("role-manifest.json", "/etc/odh/role-manifest.json", roleSource, "0644")
-		container.installFile("role-manifest.schema.json", "/etc/odh/role-manifest.schema.json", schemaSource, "0644")
+		container.installFile("role-manifest.json", "/etc/odh-agent/conf/role-manifest.json", roleSource, "0644")
+		container.installFile("role-manifest.schema.json", "/etc/odh-agent/conf/role-manifest.schema.json", schemaSource, "0644")
 		if _, stderr, code := container.root("install", "-d", "-m", "0755", reference.PayloadRoot); code != 0 {
 			t.Fatalf("stage the payload root %s: %d (%s)", reference.PayloadRoot, code, stderr)
 		}

@@ -95,12 +95,8 @@ func TestEveryEntryOnePlacementRequiresIsCarriedByTheEmittedListA(t *testing.T) 
 	}
 
 	for _, placement := range placements {
-		for _, root := range placement.PathRoots {
-			base, declared := manifest.Roots.Get(root)
-			if !declared {
-				t.Fatalf("the manifest declares no %s root", root)
-			}
-			command := privilege.DirectoryEntry(privilege.PlacementOf(root, placement.Account, placement.Group), base+"/"+placement.ID)
+		for _, directory := range placement.Directories {
+			command := privilege.DirectoryEntry(privilege.PlacementOf(directory.Kind, placement.Account, placement.Group), directory.Path)
 			if !list.Admits(command.Text()) {
 				t.Fatalf("the emitted List A does not admit %q", command.Text())
 			}
@@ -112,22 +108,41 @@ func TestEveryEntryOnePlacementRequiresIsCarriedByTheEmittedListA(t *testing.T) 
 	}
 }
 
-func TestTheConfigurationRootIsNeverOwnedByARoleAccount(t *testing.T) {
+func TestTheConfigurationDirectoryOfAPlacementIsNeverOwnedByARoleAccount(t *testing.T) {
 	manifest, emitted := deployment(t)
 	list, _ := emitted.List(privilege.PrincipalA)
 
-	configuration := manifest.Roots.Config + "/*"
-	found := false
-	for _, item := range list.Entries {
-		if !strings.HasSuffix(item.Text(), configuration) {
-			continue
-		}
-		found = true
-		if !strings.Contains(item.Text(), "-o root -g root") {
-			t.Fatalf("the configuration root entry %q is not root-owned", item.Text())
+	placements, err := roleprep.Placements(manifest, cluster, []inventory.IntendedRole{
+		{Role: "namenode", Instance: "nn1"},
+		{Role: "zookeeper-voter", Instance: "zk1"},
+	})
+	if err != nil {
+		t.Fatalf("resolve the placements: %v", err)
+	}
+
+	paths := make([]string, 0, len(placements))
+	for _, placement := range placements {
+		for _, directory := range placement.Directories {
+			if directory.Kind != rolemanifest.DirectoryConfiguration {
+				continue
+			}
+			paths = append(paths, directory.Path)
+			found := false
+			for _, item := range list.Entries {
+				if !strings.HasSuffix(item.Text(), " "+directory.Path) {
+					continue
+				}
+				found = true
+				if !strings.Contains(item.Text(), "-o root -g root") {
+					t.Fatalf("the configuration directory entry %q is not root-owned", item.Text())
+				}
+			}
+			if !found {
+				t.Fatalf("the emitted List A carries no entry for the configuration directory %s", directory.Path)
+			}
 		}
 	}
-	if !found {
-		t.Fatalf("the emitted List A carries no entry for the configuration root %q", configuration)
+	if len(paths) != 2 {
+		t.Fatalf("configuration directories = %v, want one per placement", paths)
 	}
 }

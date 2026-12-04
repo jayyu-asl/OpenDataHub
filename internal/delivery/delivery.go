@@ -172,27 +172,33 @@ func New(opts Options) (*Service, error) {
 }
 
 func boundaryViolation(manifest rolemanifest.Manifest, payloadRoot string) (string, bool) {
-	declared := map[string]string{}
-	for _, name := range []string{"config", "state", "log", "units", "home"} {
-		if root, found := manifest.Roots.Get(name); found {
-			declared[name+" root"] = root
-		}
-	}
-	for _, directory := range manifest.Bootstrap.Directories {
-		declared["bootstrap directory"] = directory.Path
-	}
-	for _, placement := range manifest.Bootstrap.Placements {
-		declared["placed "+placement.Name] = placement.Destination
-	}
-	for _, management := range manifest.ManagementRoles {
-		for _, path := range management.Paths {
-			declared["declared path"] = path
-		}
+	type declaredPath struct {
+		label string
+		path  string
 	}
 
-	for label, path := range declared {
-		if path == payloadRoot || strings.HasPrefix(path, payloadRoot+"/") {
-			return label + " " + path, true
+	declared := make([]declaredPath, 0, len(manifest.Families)*3+len(manifest.Bootstrap.Placements))
+	for _, name := range []string{"units", "home"} {
+		if root, found := manifest.Roots.Get(name); found {
+			declared = append(declared, declaredPath{label: name + " root", path: root})
+		}
+	}
+	for _, path := range manifest.ConfigurationDirectories() {
+		declared = append(declared, declaredPath{label: "configuration directory", path: path})
+	}
+	for _, path := range manifest.LogDirectories() {
+		declared = append(declared, declaredPath{label: "log directory", path: path})
+	}
+	for _, directory := range manifest.Bootstrap.Directories {
+		declared = append(declared, declaredPath{label: "bootstrap directory", path: directory.Path})
+	}
+	for _, placement := range manifest.Bootstrap.Placements {
+		declared = append(declared, declaredPath{label: "placed " + placement.Name, path: placement.Destination})
+	}
+
+	for _, entry := range declared {
+		if entry.path == payloadRoot || strings.HasPrefix(entry.path, payloadRoot+"/") {
+			return entry.label + " " + entry.path, true
 		}
 	}
 	return "", false

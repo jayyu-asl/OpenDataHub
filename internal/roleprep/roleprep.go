@@ -108,7 +108,7 @@ type Placement struct {
 	Group        string
 	Home         string
 	HomeRequired bool
-	PathRoots    []string
+	Directories  []rolemanifest.Directory
 }
 
 func (p Placement) Key() string {
@@ -227,8 +227,9 @@ func placementOf(manifest rolemanifest.Manifest, cluster string, intended invent
 					Instance:     intended.Instance,
 					Account:      variable.Account,
 					Group:        variable.Group,
+					Artifact:     variable.Artifact,
 					HomeRequired: variable.HomeRequired,
-					PathRoots:    variable.PathRoots,
+					Directories:  variable.Directories,
 				}
 				found = true
 				break
@@ -256,7 +257,7 @@ func placementOf(manifest rolemanifest.Manifest, cluster string, intended invent
 		Group:        declared.Group,
 		Home:         manifest.Roots.Home + "/" + declared.Account,
 		HomeRequired: declared.HomeRequired,
-		PathRoots:    declared.PathRoots,
+		Directories:  declared.Directories,
 	}, true, nil
 }
 
@@ -333,15 +334,11 @@ func requiredEntries(manifest rolemanifest.Manifest, placements []Placement) []s
 			"--system", "--no-create-home", "--gid", placement.Group,
 			"--home-dir", placement.Home, "--shell", entry.NologinShell, placement.Account,
 		}})
+		for _, directory := range placement.Directories {
+			appendEntry(privilege.DirectoryEntry(privilege.PlacementOf(directory.Kind, placement.Account, placement.Group), directory.Path))
+		}
 		if placement.HomeRequired {
 			appendEntry(privilege.HomeEntry(placement.Account, placement.Group, placement.Home))
-		}
-		for _, root := range placement.PathRoots {
-			path, declared := manifest.Roots.Get(root)
-			if !declared {
-				continue
-			}
-			appendEntry(privilege.DirectoryEntry(privilege.PlacementOf(root, placement.Account, placement.Group), path+"/*"))
 		}
 	}
 

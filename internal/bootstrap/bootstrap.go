@@ -414,6 +414,48 @@ func ownerOf(manifest rolemanifest.Manifest, principal string) rolemanifest.Prin
 	return manifest.Principals[principal]
 }
 
+type ownedDirectory struct {
+	Path  string
+	Mode  string
+	Owner rolemanifest.Principal
+}
+
+func ownedDirectories(manifest rolemanifest.Manifest) []ownedDirectory {
+	bootstrap := manifest.Bootstrap
+	directories := []ownedDirectory{{
+		Path:  bootstrap.Staging.Path,
+		Mode:  bootstrap.Staging.Mode,
+		Owner: ownerOf(manifest, bootstrap.Staging.Principal),
+	}}
+	for _, directory := range manifest.Bootstrap.Directories {
+		directories = append(directories, ownedDirectory{
+			Path:  directory.Path,
+			Mode:  directory.Mode,
+			Owner: ownerOf(manifest, directory.Principal),
+		})
+	}
+	for _, directory := range manifest.ConfigurationDirectories() {
+		if !holdsPlacement(manifest, directory) {
+			continue
+		}
+		directories = append(directories, ownedDirectory{
+			Path:  directory,
+			Mode:  privilege.ConfigurationDirectoryMode,
+			Owner: rolemanifest.Principal{Account: privilege.ConfigurationOwner, Group: privilege.ConfigurationGroup},
+		})
+	}
+	return directories
+}
+
+func holdsPlacement(manifest rolemanifest.Manifest, directory string) bool {
+	for _, placement := range manifest.Bootstrap.Placements {
+		if strings.HasPrefix(placement.Destination, directory+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 func requiredEntries(manifest rolemanifest.Manifest) []string {
 	agent := manifest.Principals[privilege.PrincipalB]
 	bootstrap := manifest.Bootstrap
@@ -425,12 +467,11 @@ func requiredEntries(manifest rolemanifest.Manifest) []string {
 			"--home-dir", agent.Home, "--shell", entry.NologinShell, agent.Account,
 		}},
 	}
-	for _, directory := range append([]rolemanifest.BootstrapDirectory{bootstrap.Staging}, bootstrap.Directories...) {
-		owner := ownerOf(manifest, directory.Principal)
+	for _, directory := range ownedDirectories(manifest) {
 		entries = append(entries, entry.Entry{
 			Command: entry.InstallPath,
 			Arguments: []string{
-				"-d", "-m", directory.Mode, "-o", owner.Account, "-g", owner.Group, directory.Path,
+				"-d", "-m", directory.Mode, "-o", directory.Owner.Account, "-g", directory.Owner.Group, directory.Path,
 			},
 		})
 	}

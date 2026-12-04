@@ -185,23 +185,16 @@ func runACCT(t *testing.T) {
 			t.Fatalf("reusing the existing account read the effective privileges %d times, want one per step", len(added))
 		}
 
-		state, declared := manifest.Roots.Get(privilege.RootState)
-		if !declared {
-			t.Fatal("the role manifest declares no state root")
-		}
-		owned := state + "/" + primaryID
-		if _, _, code := container.root("chown", "root:root", owned); code != 0 {
-			t.Fatalf("prepare the previously owned path %s: %d", owned, code)
-		}
+		owned := manifest.ConfigurationPath(primaryFamily.Artifact, primary.Role)
 		if _, _, code := container.root("chmod", "0700", owned); code != 0 {
-			t.Fatalf("prepare the previously owned path %s: %d", owned, code)
+			t.Fatalf("prepare the previously owned configuration directory %s: %d", owned, code)
 		}
 		before = len(container.privileged())
 		operations = t0RolePreparationOperations(t, f, token, host.HostID, "acct-path")
 		t0Refused(t, t0RunRolePreparation(t, f, token, host.HostID, operations[primaryRef]), roleprep.ReasonPathConflict)
 		t0OnlyListingReads(t, container.privileged()[before:])
 		if container.state(owned) != "root:root:700" {
-			t.Fatalf("the previously owned path %s is %q, want it left untouched", owned, container.state(owned))
+			t.Fatalf("the previously owned configuration directory %s is %q, want it left untouched", owned, container.state(owned))
 		}
 
 		if _, _, code := container.root("rm", "-rf", primaryHome); code != 0 {
@@ -295,8 +288,8 @@ func runACCT(t *testing.T) {
 		container.assertCarried(t)
 
 		observed = append(observed,
-			engine+": as "+accountA+" in a container with real sudo the admitted List A entries created the "+primaryFamily.Account+" account, its home "+primaryHome+" and the declared role paths, and created no home for "+otherFamily.Account+", whose family declares none",
-			engine+": an existing account was reused untouched with no privileged command but the reads of the effective privileges, a previously owned path was refused with "+roleprep.ReasonPathConflict+" and left as it was, and a missing required home was reported as "+roleprep.ReasonHomeAbsent+" and never repaired",
+			engine+": as "+accountA+" in a container with real sudo the admitted List A entries created the "+primaryFamily.Account+" account, its home "+primaryHome+" and the literal configuration directory of "+primary.Role+" and log directory of "+primaryFamily.Account+", and created no home for "+otherFamily.Account+", whose family declares none",
+			engine+": an existing account was reused untouched with no privileged command but the reads of the effective privileges, an existing configuration directory with another mode was refused with "+roleprep.ReasonPathConflict+" and left as it was, and a missing required home was reported as "+roleprep.ReasonHomeAbsent+" and never repaired",
 			engine+": a UID held by another account was refused with "+roleprep.ReasonUIDConflict+" and a GID held by another declared group with "+roleprep.ReasonGIDConflict+", while the independent role instance on the same host completed",
 			engine+": the data path confirmed on the mount the host actually has was verified before any change, a mount dropped after enrollment refused only the dependent role with "+roleprep.ReasonMountAbsent+" while the pathname stayed present, and a removed data path was refused with "+roleprep.ReasonDataPathAbsent+" without the platform creating it",
 		)
