@@ -72,3 +72,15 @@
 - `/usr/bin/systemctl stop odh-agent.service` — Stops odh-agent.service, a management role unit that only principal A moves.
 - `/usr/bin/systemctl restart odh-agent.service` — Restarts odh-agent.service, a management role unit that only principal A moves.
 - `/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *` — Installs packages from the signed offline repository odh-offline with every other repository disabled.
+- `/usr/sbin/groupadd --system odh-agent` — Creates the odh-agent system group when it is absent.
+- `/usr/sbin/useradd --system --no-create-home --gid odh-agent --home-dir /var/lib/odh-agent --shell /sbin/nologin odh-agent` — Creates the non-root odh-agent system account with home /var/lib/odh-agent and no login shell when it is absent.
+- `/usr/bin/install -d -m 0700 -o odh-manager -g odh-manager /var/lib/odh-manager/bootstrap` — Creates /var/lib/odh-manager/bootstrap, owned by odh-manager, once, when it is absent.
+- `/usr/bin/install -d -m 0755 -o odh-manager -g odh-manager /etc/odh` — Creates /etc/odh, owned by odh-manager, once, when it is absent.
+- `/usr/bin/install -d -m 0750 -o odh-manager -g odh-manager /var/lib/odh/manager` — Creates /var/lib/odh/manager, owned by odh-manager, once, when it is absent.
+- `/usr/bin/install -d -m 0750 -o odh-agent -g odh-agent /var/lib/odh/agent` — Creates /var/lib/odh/agent, owned by odh-agent, once, when it is absent.
+- `/usr/bin/install -m 0640 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/agent.yaml /etc/odh/agent.yaml` — Places agent.yaml, staged by principal A in its own home, at /etc/odh/agent.yaml for odh-agent.
+- `/usr/bin/install -m 0644 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/ca.pem /etc/odh/ca.pem` — Places ca.pem, staged by principal A in its own home, at /etc/odh/ca.pem for odh-agent.
+- `/usr/bin/install -m 0644 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/role-manifest.json /etc/odh/role-manifest.json` — Places role-manifest.json, staged by principal A in its own home, at /etc/odh/role-manifest.json for odh-agent.
+- `/usr/bin/install -m 0644 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/role-manifest.schema.json /etc/odh/role-manifest.schema.json` — Places role-manifest.schema.json, staged by principal A in its own home, at /etc/odh/role-manifest.schema.json for odh-agent.
+- `/usr/bin/install -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh/agent/enrollment-token` — Places enrollment-token, staged by principal A in its own home, at /var/lib/odh/agent/enrollment-token for odh-agent.
+- `/usr/bin/systemctl start odh-agent-enroll.service` — Starts the enrollment unit odh-agent-enroll.service, whose own User=odh-agent carries the identity, so the Agent enrolls from the placed token file.

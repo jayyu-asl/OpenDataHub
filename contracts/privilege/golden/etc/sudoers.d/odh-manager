@@ -69,3 +69,15 @@ odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-agent.service
 odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-agent.service
 odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-agent.service
 odh-manager ALL=(root) NOPASSWD: /usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *
+odh-manager ALL=(root) NOPASSWD: /usr/sbin/groupadd --system odh-agent
+odh-manager ALL=(root) NOPASSWD: /usr/sbin/useradd --system --no-create-home --gid odh-agent --home-dir /var/lib/odh-agent --shell /sbin/nologin odh-agent
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0700 -o odh-manager -g odh-manager /var/lib/odh-manager/bootstrap
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o odh-manager -g odh-manager /etc/odh
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-manager -g odh-manager /var/lib/odh/manager
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-agent -g odh-agent /var/lib/odh/agent
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0640 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/agent.yaml /etc/odh/agent.yaml
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/ca.pem /etc/odh/ca.pem
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/role-manifest.json /etc/odh/role-manifest.json
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/role-manifest.schema.json /etc/odh/role-manifest.schema.json
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh/agent/enrollment-token
+odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-agent-enroll.service

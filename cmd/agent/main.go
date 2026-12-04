@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
@@ -22,7 +23,7 @@ func run(args []string) int {
 	flags := flag.NewFlagSet("agent", flag.ContinueOnError)
 	showVersion := flags.Bool("version", false, "print the version and exit")
 	flags.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: agent [--version] enroll --config <path> --token <token> [--key <path> --cert <path>] | run --config <path>")
+		fmt.Fprintln(os.Stderr, "usage: agent [--version] enroll --config <path> (--token <token> | --token-file <path>) [--key <path> --cert <path>] | run --config <path>")
 	}
 	if err := flags.Parse(args); err != nil {
 		return 2
@@ -54,13 +55,14 @@ func enroll(args []string) int {
 	flags := flag.NewFlagSet("agent enroll", flag.ContinueOnError)
 	configPath := flags.String("config", "", "path to the Agent configuration file")
 	token := flags.String("token", "", "single-use enrollment token")
+	tokenFile := flags.String("token-file", "", "path to a file holding the single-use enrollment token")
 	keyPath := flags.String("key", "", "pre-signed private key held on this host")
 	certificatePath := flags.String("cert", "", "pre-signed client certificate for the private key")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
-	if *configPath == "" || *token == "" {
-		fmt.Fprintln(os.Stderr, "usage: agent enroll --config <path> --token <token> [--key <path> --cert <path>]")
+	if *configPath == "" || (*token == "") == (*tokenFile == "") {
+		fmt.Fprintln(os.Stderr, "usage: agent enroll --config <path> (--token <token> | --token-file <path>) [--key <path> --cert <path>]")
 		return 2
 	}
 	if (*keyPath == "") != (*certificatePath == "") {
@@ -74,19 +76,38 @@ func enroll(args []string) int {
 		return 2
 	}
 
+	value := *token
+	if *tokenFile != "" {
+		source, readErr := os.ReadFile(*tokenFile)
+		if readErr != nil {
+			fmt.Fprintf(os.Stderr, "agent: cannot read the enrollment token at %s\n", *tokenFile)
+			return 2
+		}
+		value = strings.TrimSpace(string(source))
+		if value == "" {
+			fmt.Fprintf(os.Stderr, "agent: the enrollment token at %s is empty\n", *tokenFile)
+			return 2
+		}
+		defer func() {
+			if err := os.Remove(*tokenFile); err != nil && !os.IsNotExist(err) {
+				fmt.Fprintf(os.Stderr, "agent: cannot consume the enrollment token at %s\n", *tokenFile)
+			}
+		}()
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	var state agentclient.State
 	if *keyPath == "" {
-		state, err = agentclient.Enroll(ctx, cfg, *token)
+		state, err = agentclient.Enroll(ctx, cfg, value)
 	} else {
 		credential, credentialErr := readCredential(*keyPath, *certificatePath)
 		if credentialErr != nil {
 			fmt.Fprintf(os.Stderr, "agent: %s\n", credentialErr)
 			return 1
 		}
-		state, err = agentclient.EnrollWithCredential(ctx, cfg, *token, credential)
+		state, err = agentclient.EnrollWithCredential(ctx, cfg, value, credential)
 	}
 	if err != nil {
 		return report("enroll", err)
