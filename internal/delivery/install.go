@@ -15,6 +15,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/sudoers"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
+	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
 )
 
 const (
@@ -360,7 +361,8 @@ func (r *session) packages(ctx context.Context) outcome {
 	}
 	if result.ExitCode != 0 {
 		refusal := failed(ReasonCommandFailed, effect.RefusalCommandFailed)
-		if sudoers.Refused(result.Stderr) {
+		probe, probeErr := r.route.Run(ctx, command.PermitProbeArgv(), nil)
+		if sshroute.PermitOf(probe, probeErr) == sshroute.PermitDenied {
 			refusal.refusalKind = effect.RefusalPolicyRefused
 			refusal.reason = ReasonPrivilegesMissing
 			refusal.missing = []string{text}
