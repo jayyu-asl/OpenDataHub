@@ -53,6 +53,11 @@ type Keystore struct {
 	Path string `yaml:"path"`
 }
 
+type Bootstrap struct {
+	SSHKeyPath string `yaml:"ssh_key_path"`
+	Port       *int   `yaml:"port"`
+}
+
 type Controller struct {
 	DNSName string `yaml:"dns_name"`
 }
@@ -107,6 +112,7 @@ type Config struct {
 	Auth                 Auth                 `yaml:"auth"`
 	Epoch                Epoch                `yaml:"epoch"`
 	Retry                Retry                `yaml:"retry"`
+	Bootstrap            Bootstrap            `yaml:"bootstrap"`
 }
 
 type keys map[string]keys
@@ -120,6 +126,7 @@ var knownKeys = keys{
 	"role_manifest":         keys{"path": {}, "schema_path": {}},
 	"distribution_manifest": keys{"path": {}, "schema_path": {}},
 	"keystore":              keys{"path": {}},
+	"bootstrap":             keys{"ssh_key_path": {}, "port": {}},
 	"controller":            keys{"dns_name": {}},
 	"agent":                 keys{"listen": {}},
 	"auth": keys{
@@ -259,6 +266,13 @@ func (c Config) validate() error {
 	}
 	if !filepath.IsAbs(c.Keystore.Path) {
 		return fmt.Errorf("config: invalid value for keystore.path")
+	}
+
+	if c.Bootstrap.SSHKeyPath != "" && !filepath.IsAbs(c.Bootstrap.SSHKeyPath) {
+		return fmt.Errorf("config: invalid value for bootstrap.ssh_key_path")
+	}
+	if c.Bootstrap.Port != nil && (*c.Bootstrap.Port < 1 || *c.Bootstrap.Port > 65535) {
+		return fmt.Errorf("config: invalid value for bootstrap.port")
 	}
 
 	if c.Controller.DNSName == "" {

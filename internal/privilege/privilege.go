@@ -217,7 +217,58 @@ func (b *builder) listA() error {
 	if err := b.unitInstallation(); err != nil {
 		return err
 	}
-	return b.packageInstallation()
+	if err := b.packageInstallation(); err != nil {
+		return err
+	}
+	return b.bootstrapInstallation()
+}
+
+func (b *builder) bootstrapInstallation() error {
+	bootstrap := b.manifest.Bootstrap
+	agent := b.manifest.Principals[PrincipalB]
+
+	b.add(PrincipalA, entry.Entry{
+		Command:   entry.GroupaddPath,
+		Arguments: []string{"--system", agent.Group},
+		Note:      fmt.Sprintf("Creates the %s system group when it is absent.", agent.Group),
+	})
+	b.add(PrincipalA, entry.Entry{
+		Command: entry.UseraddPath,
+		Arguments: []string{
+			"--system", "--no-create-home", "--gid", agent.Group,
+			"--home-dir", agent.Home, "--shell", entry.NologinShell, agent.Account,
+		},
+		Note: fmt.Sprintf("Creates the non-root %s system account with home %s and no login shell when it is absent.", agent.Account, agent.Home),
+	})
+
+	directories := append([]rolemanifest.BootstrapDirectory{bootstrap.Staging}, bootstrap.Directories...)
+	for _, directory := range directories {
+		owner := b.manifest.Principals[directory.Principal]
+		b.add(PrincipalA, entry.Entry{
+			Command: entry.InstallPath,
+			Arguments: []string{
+				"-d", "-m", directory.Mode, "-o", owner.Account, "-g", owner.Group, directory.Path,
+			},
+			Note: fmt.Sprintf("Creates %s, owned by %s, once, when it is absent.", directory.Path, owner.Account),
+		})
+	}
+
+	for _, placement := range bootstrap.Placements {
+		owner := b.manifest.Principals[placement.Principal]
+		b.add(PrincipalA, entry.Entry{
+			Command: entry.InstallPath,
+			Arguments: []string{
+				"-m", placement.Mode, "-o", owner.Account, "-g", owner.Group,
+				bootstrap.Staging.Path + "/" + placement.Name, placement.Destination,
+			},
+			Note: fmt.Sprintf("Places %s, staged by principal A in its own home, at %s for %s.", placement.Name, placement.Destination, owner.Account),
+		})
+	}
+
+	enrollment := entry.Systemctl("start", bootstrap.Agent.EnrollmentUnit)
+	enrollment.Note = fmt.Sprintf("Starts the enrollment unit %s, whose own User=%s carries the identity, so the Agent enrolls from the placed token file.", bootstrap.Agent.EnrollmentUnit, agent.Account)
+	b.add(PrincipalA, enrollment)
+	return nil
 }
 
 func (b *builder) payloadInstallation() error {
