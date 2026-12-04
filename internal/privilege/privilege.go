@@ -274,7 +274,7 @@ func (b *builder) bootstrapInstallation() error {
 }
 
 func (b *builder) payloadInstallation() error {
-	units, err := b.root("units")
+	units, err := b.root(rolemanifest.RootUnits)
 	if err != nil {
 		return err
 	}
@@ -407,7 +407,7 @@ func (b *builder) bundle(artifact string) (Bundle, error) {
 }
 
 func (b *builder) familyInstallation(family rolemanifest.Family) error {
-	home, err := b.root("home")
+	home, err := b.root(rolemanifest.RootHome)
 	if err != nil {
 		return err
 	}
@@ -521,7 +521,7 @@ func (b *builder) roleUnit(role, instance string) (string, error) {
 }
 
 func (b *builder) actuatorUnits() error {
-	units, err := b.root("units")
+	units, err := b.root(rolemanifest.RootUnits)
 	if err != nil {
 		return err
 	}

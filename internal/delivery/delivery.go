@@ -181,7 +181,7 @@ func boundaryViolation(manifest rolemanifest.Manifest, payloadRoot string) (stri
 	}
 
 	declared := make([]declaredPath, 0, len(manifest.Families)*3+len(manifest.Bootstrap.Placements))
-	for _, name := range []string{"units", "home"} {
+	for _, name := range []string{rolemanifest.RootUnits, rolemanifest.RootHome} {
 		if root, found := manifest.Roots.Get(name); found {
 			declared = append(declared, declaredPath{label: name + " root", path: root})
 		}

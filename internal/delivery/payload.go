@@ -93,7 +93,7 @@ func (r *session) payload(ctx context.Context) steprun.Result {
 
 func (r *session) payloadBundles() ([]payloadBundle, error) {
 	bundles := make([]payloadBundle, 0, len(r.host.IntendedRoles))
-	positions := make(map[string]int, len(bundles))
+	positions := make(map[string]int, len(r.host.IntendedRoles))
 	for _, role := range r.host.IntendedRoles {
 		family, declared := familyOf(r.service.manifest, role.Role)
 		if !declared {
@@ -156,7 +156,7 @@ func payloadCommands(manifest rolemanifest.Manifest, bundle payloadBundle, entri
 	if len(sources) == 0 {
 		return commands, nil
 	}
-	units, declared := manifest.Roots.Get("units")
+	units, declared := manifest.Roots.Get(rolemanifest.RootUnits)
 	if !declared {
 		refusal := steprun.Failed(ReasonUnitUndeclared, effect.RefusalWrongTargetState)
 		return nil, &refusal
