@@ -20,6 +20,7 @@ const (
 	ProbeAccountPresent      = "account_present"
 	ProbePathPresent         = "path_present"
 	ProbeAgentEnrolled       = "agent_enrolled"
+	ProbePackageInstalled    = "package_installed"
 
 	PreflightService      = "privilege-preflight"
 	PreflightInstance     = "listing"
@@ -87,6 +88,7 @@ var probes = map[string]struct{}{
 	ProbeAccountPresent:      {},
 	ProbePathPresent:         {},
 	ProbeAgentEnrolled:       {},
+	ProbePackageInstalled:    {},
 }
 
 var effectClasses = map[string]struct{}{

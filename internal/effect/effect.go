@@ -24,6 +24,7 @@ const (
 	ProbeAccountPresent      = "account_present"
 	ProbePathPresent         = "path_present"
 	ProbeAgentEnrolled       = "agent_enrolled"
+	ProbePackageInstalled    = "package_installed"
 )
 
 const (
@@ -78,6 +79,7 @@ var probes = map[string]struct{}{
 	ProbeAccountPresent:      {},
 	ProbePathPresent:         {},
 	ProbeAgentEnrolled:       {},
+	ProbePackageInstalled:    {},
 }
 
 var refusalKinds = map[string]struct{}{
@@ -191,7 +193,7 @@ func Satisfies(probe, desiredState, observedState string) bool {
 		return wantsReplica(desiredState) && observedState == StateReplica
 	case ProbeEffectivePrivileges:
 		return listingRead(observedState)
-	case ProbeAccountPresent, ProbePathPresent:
+	case ProbeAccountPresent, ProbePathPresent, ProbePackageInstalled:
 		if wantsAbsent(desiredState) {
 			return observedState == StateAbsent
 		}
@@ -216,7 +218,7 @@ func ProbeSatisfied(probe, observedState string) bool {
 		return observedState == StateReplica
 	case ProbeEffectivePrivileges:
 		return listingRead(observedState)
-	case ProbeAccountPresent, ProbePathPresent:
+	case ProbeAccountPresent, ProbePathPresent, ProbePackageInstalled:
 		return observedState == StatePresent || observedState == StateAbsent
 	case ProbeAgentEnrolled:
 		return observedState == StateEnrolled || observedState == StatePending

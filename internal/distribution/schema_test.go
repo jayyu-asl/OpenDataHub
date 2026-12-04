@@ -162,6 +162,18 @@ func TestTheSchemaRefusesAShapeItCannotAdmit(t *testing.T) {
 				pinnedArtifact(t, document, "hadoop")["evidence"].([]any)[0].(map[string]any)["kind"] = "legal_opinion"
 			},
 		},
+		{
+			name: "placed document without a pinned digest",
+			mutate: func(t *testing.T, document map[string]any) {
+				document["placed_documents"].([]any)[0].(map[string]any)["digest"] = "role-manifest-1.0.0"
+			},
+		},
+		{
+			name: "placed document that is not declared",
+			mutate: func(t *testing.T, document map[string]any) {
+				delete(document, "placed_documents")
+			},
+		},
 	}
 
 	for _, tc := range cases {
