@@ -68,6 +68,8 @@ func DenialStatus(code string) int {
 		return http.StatusNotFound
 	case CodeConflict, CodeBootstrapRequired:
 		return http.StatusConflict
+	case CodePreconditionFailed:
+		return http.StatusPreconditionFailed
 	case CodeInvalidRequest:
 		return http.StatusBadRequest
 	case CodeUnavailable:
