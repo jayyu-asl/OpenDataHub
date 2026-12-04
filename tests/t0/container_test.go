@@ -327,6 +327,20 @@ func t0Emitted(t *testing.T) (privilege.Emitted, rolemanifest.Manifest, privileg
 	return emitted, manifest, listA, listB
 }
 
+func t0PayloadPath(t *testing.T, artifact string) string {
+	t.Helper()
+
+	pinned, err := distribution.Load(distributionPath, distributionShape)
+	if err != nil {
+		t.Fatalf("load the distribution manifest: %v", err)
+	}
+	reference, err := pinned.Resolve(artifact)
+	if err != nil {
+		t.Fatalf("resolve the artifact %s: %v", artifact, err)
+	}
+	return reference.PayloadRoot
+}
+
 func t0SudoImage(accounts ...string) string {
 	image := "FROM " + preflightBase + "\nRUN dnf install -y -q sudo && dnf clean all"
 	for _, account := range accounts {
