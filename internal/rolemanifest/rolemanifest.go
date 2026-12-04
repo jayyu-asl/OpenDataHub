@@ -614,11 +614,6 @@ func (m Manifest) checkRoots() error {
 		}
 		seen[root] = name
 	}
-	for _, template := range []string{m.Roots.Config, m.Roots.Log} {
-		if !strings.HasPrefix(template, "/") || strings.Count(template, "{") != strings.Count(template, "}") {
-			return refuse(RuleSchema, "the path template %s is not an absolute template", template)
-		}
-	}
 	return nil
 }
 
@@ -660,15 +655,6 @@ func (m Manifest) checkDirectories() error {
 		}
 	}
 	return m.Separation()
-}
-
-func contains(values []string, candidate string) bool {
-	for _, value := range values {
-		if value == candidate {
-			return true
-		}
-	}
-	return false
 }
 
 func checkInstances(instances Instances, vocabulary map[string]bool) error {
