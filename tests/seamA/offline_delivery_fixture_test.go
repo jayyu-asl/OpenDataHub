@@ -498,7 +498,7 @@ func roleReference(role, instance string) map[string]any {
 	return map[string]any{"role": role, "instance": instance}
 }
 
-func transition(t *testing.T, f *deliveryFixture, token, hostID, bundle, state string, extra map[string]any) apiResponse {
+func transition(t *testing.T, f *deliveryFixture, token, hostID, bundle string, state delivery.State, extra map[string]any) apiResponse {
 	t.Helper()
 
 	body := map[string]any{"state": state}
@@ -525,18 +525,22 @@ func bundleStates(t *testing.T, response apiResponse, bundle string) map[string]
 	return nil
 }
 
-func statesOf(t *testing.T, bundle map[string]any) []string {
+func statesOf(t *testing.T, bundle map[string]any) []delivery.State {
 	t.Helper()
 
 	list, ok := bundle["states"].([]any)
 	if !ok {
 		t.Fatalf("states = %v, want a list", bundle["states"])
 	}
-	names := make([]string, 0, len(list))
+	states := make([]delivery.State, 0, len(list))
 	for _, item := range list {
 		record := object(t, item)
 		name, _ := record["state"].(string)
-		names = append(names, name)
+		state, err := delivery.ParseState(name)
+		if err != nil {
+			t.Fatalf("the report carries the state %q: %v", name, err)
+		}
+		states = append(states, state)
 	}
-	return names
+	return states
 }

@@ -771,7 +771,7 @@ func actuatorOf(t *testing.T, packet map[string]any, unit string) map[string]any
 	return nil
 }
 
-func transitionState(t *testing.T, env *handoffEnvironment, token, hostID, bundle, state string) {
+func transitionState(t *testing.T, env *handoffEnvironment, token, hostID, bundle string, state delivery.State) {
 	t.Helper()
 
 	response := submit(t, env.fixture, token, deliveryTransitionPath(clusterA, hostID, bundle), map[string]any{
@@ -798,7 +798,7 @@ func TestTheArtifactAndRuntimeIdentitiesComeFromThePinnedDistributionAndTheRecor
 		env.host.run("odh-namenode-nn1.service", "active", "4242", reference.PayloadRoot+"/bin/hdfs")
 		env.host.digestOfPath(reference.PayloadRoot+"/bin/hdfs", pinnedDigest([]byte(hdfsBinary)))
 
-		for _, state := range []string{
+		for _, state := range []delivery.State{
 			delivery.StateDownloaded,
 			delivery.StateVerified,
 			delivery.StateDistributedStaged,
