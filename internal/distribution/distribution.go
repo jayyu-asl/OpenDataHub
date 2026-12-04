@@ -49,6 +49,7 @@ const (
 	CodeAidClaimsClearance = "aid_claims_clearance"
 	CodeTrustMaterial      = "invalid_trust_material"
 	CodePathTraversal      = "path_traversal"
+	CodeUnknownDocument    = "unknown_document"
 )
 
 type Refusal struct {
@@ -95,12 +96,13 @@ type Artifact struct {
 }
 
 type Manifest struct {
-	SchemaVersion int        `json:"schema_version"`
-	Distribution  Release    `json:"distribution"`
-	MediaRevision string     `json:"media_revision"`
-	PayloadRoot   string     `json:"payload_root"`
-	AdmittedCells []Cell     `json:"admitted_cells"`
-	Artifacts     []Artifact `json:"artifacts"`
+	SchemaVersion   int        `json:"schema_version"`
+	Distribution    Release    `json:"distribution"`
+	MediaRevision   string     `json:"media_revision"`
+	PayloadRoot     string     `json:"payload_root"`
+	AdmittedCells   []Cell     `json:"admitted_cells"`
+	Artifacts       []Artifact `json:"artifacts"`
+	PlacedDocuments []Document `json:"placed_documents"`
 }
 
 type Reference struct {
@@ -339,6 +341,17 @@ func (m Manifest) check() error {
 			if evidence.Scope != ScopeIntegrityAid {
 				return refuse(CodeAidClaimsClearance, "%s carries %s scoped %q; an inventory, a scan or a checksum is an integrity aid and never legal clearance or source fulfilment", artifact.ID, evidence.ID, evidence.Scope)
 			}
+		}
+	}
+
+	documents := make(map[string]bool, len(m.PlacedDocuments))
+	for _, document := range m.PlacedDocuments {
+		if documents[document.ID] {
+			return refuse(CodeIdentityImmutable, "document %s is already pinned and cannot be pinned twice", document.ID)
+		}
+		documents[document.ID] = true
+		if !wellFormedDigest(document.Digest) {
+			return refuse(CodeSchema, "document %s does not pin a sha256 digest: %q", document.ID, document.Digest)
 		}
 	}
 	return nil
