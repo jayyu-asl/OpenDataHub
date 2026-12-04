@@ -226,15 +226,12 @@ func trimMode(mode string) string {
 	return strings.TrimLeft(mode, "0")
 }
 
-func (s *Service) execute(ctx context.Context, session *runner, input RunInput, claimed attempt.ManagedClaimed, checked *bool) outcome {
+func (s *Service) execute(ctx context.Context, session *runner, input RunInput, claimed attempt.ManagedClaimed) outcome {
 	var result outcome
 	decided := false
-	if !*checked {
-		*checked = true
-		if _, refusal := session.listing(ctx); refusal != nil {
-			result = *refusal
-			decided = true
-		}
+	if _, refusal := session.listing(ctx); refusal != nil {
+		result = *refusal
+		decided = true
 	}
 
 	if !decided {
