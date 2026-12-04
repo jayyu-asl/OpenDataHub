@@ -332,7 +332,7 @@ func (s *Service) Submit(ctx context.Context, submission Submission) (Result, er
 		return Result{}, err
 	}
 
-	dispatched := !attempt.ManagerExecuted(string(submission.Kind))
+	dispatched := !attempt.ManagedKind(string(submission.Kind))
 	if dispatched {
 		if err := s.refuseUndeclaredTargets(submission.Plan); err != nil {
 			return Result{}, err
