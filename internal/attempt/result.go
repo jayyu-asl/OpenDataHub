@@ -91,6 +91,10 @@ func (m *Manager) Result(ctx context.Context, input ResultInput) (Decision, erro
 			decision = Decision{Reason: ReasonInvalidResult}
 			return nil
 		}
+		if input.Source != "" && input.Source != SourceAgent && input.Source != SourceManager {
+			decision = Decision{Reason: ReasonInvalidResult}
+			return nil
+		}
 		if _, terminal := terminalIntents[intent.state]; terminal {
 			decision = Decision{Accepted: true, Reason: intent.state}
 			return nil
@@ -250,7 +254,7 @@ func (m *Manager) recordStale(ctx context.Context, tx *sql.Tx, intent intentRow,
 
 func (m *Manager) insertObservation(ctx context.Context, tx *sql.Tx, observationID, intentID, attemptID, probe, observed string, satisfies bool, input ResultInput) error {
 	query := store.Bind(m.engine, "INSERT INTO observation (observation_id, intent_id, attempt_id, source, probe, observed_state, satisfies_success, evidence_digest, observed_at, terminal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(6), ?)")
-	if _, err := tx.ExecContext(ctx, query, observationID, intentID, attemptID, observationSourceAgent, probe, observed, satisfies, evidenceDigest(attemptID, input), false); err != nil {
+	if _, err := tx.ExecContext(ctx, query, observationID, intentID, attemptID, observationSource(input), probe, observed, satisfies, evidenceDigest(attemptID, input), false); err != nil {
 		return fmt.Errorf("attempt: cannot record the observation: %w", err)
 	}
 	return nil
@@ -298,6 +302,9 @@ func (m *Manager) outcomeAudit(ctx context.Context, tx *sql.Tx, intent intentRow
 	}
 	if input.RefusalKind != "" {
 		detail["refusal_kind"] = input.RefusalKind
+	}
+	if input.Reason != "" {
+		detail["reason"] = bounded(input.Reason, maxObservedLength)
 	}
 	if len(input.MissingPrivileges) > 0 {
 		privileges := make([]string, 0, len(input.MissingPrivileges))
@@ -610,6 +617,13 @@ func bounded(value string, limit int) string {
 		return trimmed
 	}
 	return trimmed[:limit]
+}
+
+func observationSource(input ResultInput) string {
+	if input.Source == "" {
+		return SourceAgent
+	}
+	return input.Source
 }
 
 func nullable(value string) any {
