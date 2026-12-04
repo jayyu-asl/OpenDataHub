@@ -99,6 +99,7 @@ func (s *Service) Plan(host inventory.Host) operation.Plan {
 	}{
 		{name: StepDocuments, probe: effect.ProbePathPresent, desired: effect.StatePresent},
 		{name: StepPackages, probe: effect.ProbePackageInstalled, desired: effect.StatePresent, dependsOn: []string{StepDocuments}},
+		{name: StepPayload, probe: effect.ProbePathPresent, desired: effect.StatePresent, dependsOn: []string{StepPackages}},
 	}
 
 	plan := operation.Plan{Steps: make([]operation.Step, 0, len(steps))}
@@ -258,6 +259,8 @@ func (r *session) execute(ctx context.Context, step string) outcome {
 		return r.documents(ctx)
 	case StepPackages:
 		return r.packages(ctx)
+	case StepPayload:
+		return r.payload(ctx)
 	}
 	return outcome{
 		outcome:     effect.OutcomeFailed,
