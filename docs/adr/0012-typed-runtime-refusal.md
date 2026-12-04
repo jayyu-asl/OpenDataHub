@@ -1,13 +1,13 @@
 # A runtime refusal is typed by what the host did, and a policy refusal is terminal
 
-- Status: accepted
+- Status: partially superseded (ADR-0022)
 - Date: 2026-12-04
 
 A refused operation is classified into exactly three kinds, and the kind follows what the host actually did. **Refused by policy** means the host refused the command before it ran: `sudo` itself denied it, or the Agent's admission refused the effect, so nothing was attempted. **Permitted but the command failed** means the host permitted the command and the command itself failed. **Permitted but the target state was wrong** means the command ran and the probe that proves the desired state contradicted it. The three are distinct in the stored record, in the audit detail and in the API and CLI read models, with stable codes and no prose, as ADR-0003 requires.
 
 Only a denial that `sudo` itself wrote is a policy refusal. `sudo` exits with the same status for an authentication failure, a configuration or permission problem and a command it cannot execute, so the exit status cannot separate them; the denial lines `sudo` writes on its own standard error are the discriminator. A failure whose text merely resembles a denial — a service that answered `Permission denied`, a command that wanted another identity, a localized `sudo` message, a command `sudo` could not execute — is recorded as a command failure. An ambiguous failure is never recorded as an authorization gap, because a gap sends an operator to review a privilege list and a broken service sends them to a host.
 
-This English-text rule is the Agent's, for its own invocations, which it runs under `LC_ALL=C`. The Manager does not read `sudo`'s text: ADR-0022 classifies a Manager-side refusal by the exit status of one read-only `sudo -n -l -- <argv>` probe over the same route, so a localized denial on a managed host is a policy refusal there. The three kinds, the record shape and everything below stay as this ADR records them.
+This English-text rule stands for the Agent's own invocations, which it runs under `LC_ALL=C`; the Manager's rule is ADR-0022's.
 
 A policy refusal that the host raised names the operation, the literal command line the Agent attempted and the list the entry belongs to, each as a structured field. The list is the account of the principal whose list the entry is in, derived from the role manifest, never chosen at run time. An effect the Agent's own admission refuses names the operation and nothing else, because nothing was attempted.
 

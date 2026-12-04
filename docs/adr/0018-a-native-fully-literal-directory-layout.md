@@ -48,6 +48,8 @@ The staging directory `/var/lib/odh-manager/bootstrap` is unchanged. The role ma
 
 Nothing here is executed evidence. This records which directories the platform creates and which paths the shared lists carry; every statement about behaviour stays a plan until a ledger row carries an executed run.
 
+Decided on [Spec ② — decide the directory-creation wildcard under the declared role roots](https://github.com/jayyu-asl/OpenDataHub/issues/127), under the [R1 implementation tracker](https://github.com/jayyu-asl/OpenDataHub/issues/76).
+
 ## Considered options
 
 1. **A literal, native layout with template-rendered component directories.** Chosen: every directory entry is literal, so the shared list stays one file for the whole deployment, the wildcard count returns to the spec's three, and configuration can land.
