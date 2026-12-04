@@ -163,3 +163,19 @@ _Avoid_: component command repertoire, privileged helper
 **Actuator Unit**:
 A systemd unit that runs one native action with a literal `ExecStart` as the role's own account. The Agent may only start or stop it, passing no argument, name or path.
 _Avoid_: privileged helper binary, sudo entry for a component command
+
+**Distribution Manifest**:
+The versioned declaration of one Platform Distribution release: the pinned identity, kind and version of every artifact it carries, the admitted operating-system and architecture cells, the payload root and the media revision. It is the only document that pins an artifact identity; every other document names an artifact by id and resolves it through this one.
+_Avoid_: Role Manifest (which names artifacts by reference and never pins an identity), version lock file
+
+**Bundle Identity**:
+The content digest of a Component Bundle's payload, recorded once in the distribution manifest. A published identity is immutable: payload that does not reproduce it is different content and is refused.
+_Avoid_: version string, artifact file name, install path
+
+**Media Revision**:
+The declared revision of a delivered artifact set, compared with the revision the distribution manifest pins. A media set that declares another revision is refused before its content is compared.
+_Avoid_: bundle version, distribution version
+
+**Integrity Aid**:
+An SPDX inventory, a vulnerability check or a checksum set carried with a Component Bundle. It supports integrity and inventory review and never establishes legal clearance, source fulfilment or a certified path.
+_Avoid_: clearance, certification, compliance evidence
