@@ -66,17 +66,17 @@ func (b *builder) audit() error {
 }
 
 func (b *builder) auditManifest() error {
-	for _, name := range []string{"payload", "units", "home"} {
+	for _, name := range []string{rolemanifest.RootPayload, rolemanifest.RootUnits, rolemanifest.RootHome} {
 		root, err := b.root(name)
 		if err != nil {
 			return err
 		}
-		if !literalAbsolutePath(root) {
+		if !effect.LiteralAbsolutePath(root) {
 			return refuse(RuleForbiddenDestination, "the %s root is not a literal absolute path: %s", name, root)
 		}
 	}
 	for _, directory := range append(b.manifest.ConfigurationDirectories(), b.manifest.LogDirectories()...) {
-		if !literalAbsolutePath(directory) {
+		if !effect.LiteralAbsolutePath(directory) {
 			return refuse(RuleForbiddenDestination, "the declared directory %s is not a literal absolute path", directory)
 		}
 	}
@@ -112,7 +112,7 @@ func (b *builder) auditManifest() error {
 		}
 	}
 
-	payload, err := b.root("payload")
+	payload, err := b.root(rolemanifest.RootPayload)
 	if err != nil {
 		return err
 	}
@@ -120,7 +120,7 @@ func (b *builder) auditManifest() error {
 		if !effect.Literal(bundle.Identity) {
 			return refuse(RuleForbiddenBundle, "the resolved identity of artifact %s is not a literal token: %s", artifact, bundle.Identity)
 		}
-		if !literalAbsolutePath(bundle.PayloadRoot) {
+		if !effect.LiteralAbsolutePath(bundle.PayloadRoot) {
 			return refuse(RuleForbiddenBundle, "the resolved payload root of artifact %s is not a literal absolute path: %s", artifact, bundle.PayloadRoot)
 		}
 		if bundle.PayloadRoot != payload {
@@ -306,21 +306,6 @@ func (b *builder) declaredBundleExecutable(command string) bool {
 		}
 	}
 	return false
-}
-
-func literalAbsolutePath(path string) bool {
-	if !strings.HasPrefix(path, "/") || path == "/" {
-		return false
-	}
-	if strings.Contains(path, "..") {
-		return false
-	}
-	for _, segment := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
-		if !effect.Literal(segment) {
-			return false
-		}
-	}
-	return true
 }
 
 func contains(values []string, candidate string) bool {

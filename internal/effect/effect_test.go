@@ -207,3 +207,32 @@ func TestEachProbeCarriesOneVocabularyOfDesiredStates(t *testing.T) {
 		t.Fatal("the enrolled probe refused its own vocabulary")
 	}
 }
+
+func TestALiteralAbsolutePathCarriesNoSegmentAWildcardCouldWiden(t *testing.T) {
+	admitted := []string{
+		"/var/lib/odh-manager/bootstrap",
+		"/etc/hadoop/namenode/conf",
+		"/var/log/odh-hdfs",
+	}
+	for _, path := range admitted {
+		if !effect.LiteralAbsolutePath(path) {
+			t.Fatalf("%s = not a literal absolute path, want admitted", path)
+		}
+	}
+
+	refused := map[string]string{
+		"":                 "an empty path",
+		"/":                "the filesystem root",
+		"etc/odh-agent":    "no leading separator",
+		"/etc/odh/*":       "a wildcard segment",
+		"/etc/odh/bundle?": "a wildcard segment",
+		"/etc/../etc/odh":  "traversal",
+		"/etc//odh":        "an empty segment",
+		"/etc/odh agent":   "a space",
+	}
+	for path, description := range refused {
+		if effect.LiteralAbsolutePath(path) {
+			t.Fatalf("%s (%s) = admitted, want refused", path, description)
+		}
+	}
+}

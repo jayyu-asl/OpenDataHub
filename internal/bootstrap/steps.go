@@ -238,8 +238,7 @@ func (r *runner) principals(ctx context.Context) steprun.Result {
 
 func (r *runner) directories(ctx context.Context) steprun.Result {
 	for _, directory := range ownedDirectories(r.manifest) {
-		owner := directory.Owner
-		declared := owner.Account + ":" + owner.Group + ":" + trimMode(directory.Mode)
+		declared := privilege.DirectoryState(directory.Placement)
 
 		state, present, err := r.PathState(ctx, directory.Path)
 		if err != nil {
@@ -258,12 +257,7 @@ func (r *runner) directories(ctx context.Context) steprun.Result {
 			continue
 		}
 
-		if _, refusal := r.Privileged(ctx, entry.Entry{
-			Command: entry.InstallPath,
-			Arguments: []string{
-				"-d", "-m", directory.Mode, "-o", owner.Account, "-g", owner.Group, directory.Path,
-			},
-		}); refusal != nil {
+		if _, refusal := r.Privileged(ctx, privilege.DirectoryEntry(directory.Placement, directory.Path)); refusal != nil {
 			return *refusal
 		}
 
