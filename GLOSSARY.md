@@ -147,3 +147,19 @@ _Avoid_: Immediate revocation
 **Trusted Privileged Actor**:
 A holder whose declared position grants authority the platform's own controls cannot constrain, such as OS root, the storage superuser, a platform service account, a certification-authority holder or the management-database administrator. Their actions are auditable, not preventable.
 _Avoid_: Superuser (when implying one specific account), administrator
+
+**Role Manifest**:
+The versioned declaration of role families, the fixed instance vocabulary, variable-count roles, paths, package references and native actions, from which the privilege lists, the unit files, the coverage check, privilege preflight and the handoff packet are all derived. It names artifacts by reference and never pins an artifact identity.
+_Avoid_: Host Contract Manifest (the separate prepared-host evidence document), Role Configuration Group
+
+**Instance Vocabulary**:
+The fixed product set of role instance identifiers, so that units and actuator units stay literal in one shared privilege list even though placement is free. A role whose instance count varies with the deployment shape is outside it and is admitted only through a declared family wildcard.
+_Avoid_: host-derived instance name, per-host unit name
+
+**Native Action**:
+An administrative action that a component's own API or SQL cannot express, carried either by an actuator unit running one literal command as the role's own account or by the component's own network interface.
+_Avoid_: component command repertoire, privileged helper
+
+**Actuator Unit**:
+A systemd unit that runs one native action with a literal `ExecStart` as the role's own account. The Agent may only start or stop it, passing no argument, name or path.
+_Avoid_: privileged helper binary, sudo entry for a component command
