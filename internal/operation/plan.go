@@ -17,6 +17,9 @@ const (
 	ProbePatroniLeader       = "patroni_leader"
 	ProbePatroniReplica      = "patroni_replica"
 	ProbeEffectivePrivileges = "effective_privileges"
+	ProbeAccountPresent      = "account_present"
+	ProbePathPresent         = "path_present"
+	ProbeAgentEnrolled       = "agent_enrolled"
 
 	PreflightService      = "privilege-preflight"
 	PreflightInstance     = "listing"
@@ -81,6 +84,9 @@ var probes = map[string]struct{}{
 	ProbePatroniLeader:       {},
 	ProbePatroniReplica:      {},
 	ProbeEffectivePrivileges: {},
+	ProbeAccountPresent:      {},
+	ProbePathPresent:         {},
+	ProbeAgentEnrolled:       {},
 }
 
 var effectClasses = map[string]struct{}{

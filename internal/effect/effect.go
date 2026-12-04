@@ -21,6 +21,9 @@ const (
 	ProbePatroniLeader       = "patroni_leader"
 	ProbePatroniReplica      = "patroni_replica"
 	ProbeEffectivePrivileges = "effective_privileges"
+	ProbeAccountPresent      = "account_present"
+	ProbePathPresent         = "path_present"
+	ProbeAgentEnrolled       = "agent_enrolled"
 )
 
 const (
@@ -41,6 +44,10 @@ const (
 	StateInactive = "inactive"
 	StateLeader   = "leader"
 	StateReplica  = "replica"
+	StatePresent  = "present"
+	StateAbsent   = "absent"
+	StateEnrolled = "enrolled"
+	StatePending  = "pending"
 
 	StateListed                = "listed"
 	StateNoEffectivePrivileges = "no_effective_privileges"
@@ -68,6 +75,9 @@ var probes = map[string]struct{}{
 	ProbePatroniLeader:       {},
 	ProbePatroniReplica:      {},
 	ProbeEffectivePrivileges: {},
+	ProbeAccountPresent:      {},
+	ProbePathPresent:         {},
+	ProbeAgentEnrolled:       {},
 }
 
 var refusalKinds = map[string]struct{}{
@@ -181,6 +191,13 @@ func Satisfies(probe, desiredState, observedState string) bool {
 		return wantsReplica(desiredState) && observedState == StateReplica
 	case ProbeEffectivePrivileges:
 		return listingRead(observedState)
+	case ProbeAccountPresent, ProbePathPresent:
+		if wantsAbsent(desiredState) {
+			return observedState == StateAbsent
+		}
+		return wantsPresent(desiredState) && observedState == StatePresent
+	case ProbeAgentEnrolled:
+		return wantsEnrolled(desiredState) && observedState == StateEnrolled
 	}
 	return false
 }
@@ -199,6 +216,10 @@ func ProbeSatisfied(probe, observedState string) bool {
 		return observedState == StateReplica
 	case ProbeEffectivePrivileges:
 		return listingRead(observedState)
+	case ProbeAccountPresent, ProbePathPresent:
+		return observedState == StatePresent || observedState == StateAbsent
+	case ProbeAgentEnrolled:
+		return observedState == StateEnrolled || observedState == StatePending
 	}
 	return false
 }
@@ -220,7 +241,32 @@ func ObservedNotApplied(probe, desiredState, observedState string) bool {
 
 func measuredState(observedState string) bool {
 	switch observedState {
-	case StateActive, StateInactive, StateLeader, StateReplica:
+	case StateActive, StateInactive, StateLeader, StateReplica, StatePresent, StateAbsent, StateEnrolled, StatePending,
+		StateListed, StateNoEffectivePrivileges, StateListingUnreadable:
+		return true
+	}
+	return false
+}
+
+func wantsPresent(desiredState string) bool {
+	switch desiredState {
+	case "present", "created", "installed", "placed":
+		return true
+	}
+	return false
+}
+
+func wantsAbsent(desiredState string) bool {
+	switch desiredState {
+	case "absent", "removed":
+		return true
+	}
+	return false
+}
+
+func wantsEnrolled(desiredState string) bool {
+	switch desiredState {
+	case "enrolled", "present":
 		return true
 	}
 	return false

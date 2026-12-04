@@ -338,12 +338,15 @@ func (s *Service) Submit(ctx context.Context, submission Submission) (Result, er
 		return Result{}, err
 	}
 
-	if err := s.refuseUndeclaredTargets(submission.Plan); err != nil {
-		return Result{}, err
+	dispatched := string(submission.Kind) != attempt.KindHostBootstrap
+	if dispatched {
+		if err := s.refuseUndeclaredTargets(submission.Plan); err != nil {
+			return Result{}, err
+		}
 	}
 
 	refusals := map[string]PrivilegeRefusal{}
-	if s.privileges != nil {
+	if dispatched && s.privileges != nil {
 		refusals, err = s.privileges.Refuse(ctx, submission.Scope, privilegeTargets(submission.Plan))
 		if err != nil {
 			return Result{}, err
