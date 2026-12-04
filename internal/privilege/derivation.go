@@ -23,6 +23,9 @@ func (d Derivation) Effect(probe, desiredState, service, instance string, probeO
 	if kind == effect.KindPatroniCall {
 		return effect.TypedEffect{Kind: kind, Target: effect.PatroniTarget}, true
 	}
+	if kind == effect.KindPrivilegeList {
+		return effect.TypedEffect{Kind: kind}, true
+	}
 	if probeOnly {
 		kind = effect.KindProbe
 	}

@@ -11,14 +11,16 @@ const (
 	KindActuatorStop  = agentv1.EffectKind_EFFECT_KIND_ACTUATOR_STOP
 	KindProbe         = agentv1.EffectKind_EFFECT_KIND_PROBE
 	KindPatroniCall   = agentv1.EffectKind_EFFECT_KIND_PATRONI_CALL
+	KindPrivilegeList = agentv1.EffectKind_EFFECT_KIND_PRIVILEGE_LIST
 )
 
 const (
-	ProbeUnitActive     = "unit_active"
-	ProbeUnitInactive   = "unit_inactive"
-	ProbeActuatorResult = "actuator_result"
-	ProbePatroniLeader  = "patroni_leader"
-	ProbePatroniReplica = "patroni_replica"
+	ProbeUnitActive          = "unit_active"
+	ProbeUnitInactive        = "unit_inactive"
+	ProbeActuatorResult      = "actuator_result"
+	ProbePatroniLeader       = "patroni_leader"
+	ProbePatroniReplica      = "patroni_replica"
+	ProbeEffectivePrivileges = "effective_privileges"
 )
 
 const (
@@ -39,6 +41,10 @@ const (
 	StateInactive = "inactive"
 	StateLeader   = "leader"
 	StateReplica  = "replica"
+
+	StateListed                = "listed"
+	StateNoEffectivePrivileges = "no_effective_privileges"
+	StateListingUnreadable     = "listing_unreadable"
 )
 
 var Families = []string{
@@ -56,11 +62,12 @@ var Families = []string{
 }
 
 var probes = map[string]struct{}{
-	ProbeUnitActive:     {},
-	ProbeUnitInactive:   {},
-	ProbeActuatorResult: {},
-	ProbePatroniLeader:  {},
-	ProbePatroniReplica: {},
+	ProbeUnitActive:          {},
+	ProbeUnitInactive:        {},
+	ProbeActuatorResult:      {},
+	ProbePatroniLeader:       {},
+	ProbePatroniReplica:      {},
+	ProbeEffectivePrivileges: {},
 }
 
 var refusalKinds = map[string]struct{}{
@@ -120,6 +127,8 @@ func KindName(kind agentv1.EffectKind) string {
 		return "probe"
 	case KindPatroniCall:
 		return "patroni_call"
+	case KindPrivilegeList:
+		return "privilege_list"
 	}
 	return ""
 }
@@ -149,6 +158,8 @@ func Kind(probe, desiredState string) (agentv1.EffectKind, bool) {
 		return KindProbe, true
 	case ProbePatroniLeader, ProbePatroniReplica:
 		return KindPatroniCall, true
+	case ProbeEffectivePrivileges:
+		return KindPrivilegeList, true
 	}
 	return KindUnspecified, false
 }
@@ -168,6 +179,8 @@ func Satisfies(probe, desiredState, observedState string) bool {
 		return wantsLeader(desiredState) && observedState == StateLeader
 	case ProbePatroniReplica:
 		return wantsReplica(desiredState) && observedState == StateReplica
+	case ProbeEffectivePrivileges:
+		return listingRead(observedState)
 	}
 	return false
 }
@@ -184,6 +197,16 @@ func ProbeSatisfied(probe, observedState string) bool {
 		return observedState == StateLeader
 	case ProbePatroniReplica:
 		return observedState == StateReplica
+	case ProbeEffectivePrivileges:
+		return listingRead(observedState)
+	}
+	return false
+}
+
+func listingRead(observedState string) bool {
+	switch observedState {
+	case StateListed, StateNoEffectivePrivileges, StateListingUnreadable:
+		return true
 	}
 	return false
 }
