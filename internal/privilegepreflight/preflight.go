@@ -103,7 +103,7 @@ func Compare(manifest rolemanifest.Manifest, intended []coverage.Intended, read 
 			})
 			continue
 		}
-		placement.Entries = coverage.RequiredEntries(placement.Unit)
+		placement.Entries = coverage.RequiredEntries(manifest, placement)
 
 		missing := []coverage.Gap{}
 		for _, required := range placement.Entries {

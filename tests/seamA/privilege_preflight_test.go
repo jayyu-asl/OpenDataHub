@@ -350,7 +350,7 @@ func TestAPrincipalWithoutEffectivePrivilegesReportsEveryEntryMissing(t *testing
 			t.Fatalf("read the report = %d (%s)", report.Status, report.Raw)
 		}
 		gaps := missingEntries(t, report.Body)
-		if len(gaps) != 3 {
+		if len(gaps) != 13 {
 			t.Fatalf("missing entries = %v, want every required entry", gaps)
 		}
 		for _, gap := range gaps {
