@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
 
 func TestABootstrapProbeProvesTheDeclaredHostState(t *testing.T) {
@@ -33,11 +35,19 @@ func TestABootstrapProbeProvesTheDeclaredHostState(t *testing.T) {
 }
 
 func TestABootstrapProbeNeverDerivesAnEffectForAnAgent(t *testing.T) {
+	manifest, err := rolemanifest.Load("../../contracts/roles/starter-set.json", "../../contracts/roles/role-manifest.schema.json")
+	if err != nil {
+		t.Fatalf("load the declared starter set: %v", err)
+	}
+	derivation := privilege.NewDerivation(manifest)
+
 	probes := []string{effect.ProbeAccountPresent, effect.ProbePathPresent, effect.ProbeAgentEnrolled}
 	for _, probe := range probes {
 		for _, desired := range []string{effect.StatePresent, effect.StateAbsent, effect.StateEnrolled, "running", "stopped"} {
-			if derived, ok := effect.Derive(probe, desired, "agent", "bootstrap"); ok {
-				t.Fatalf("%s/%s derived the effect %s for an Agent", probe, desired, effect.KindName(derived.Kind))
+			for _, probeOnly := range []bool{false, true} {
+				if derived, ok := derivation.Effect(probe, desired, "agent", "bootstrap", probeOnly); ok {
+					t.Fatalf("%s/%s derived the effect %s for an Agent", probe, desired, effect.KindName(derived.Kind))
+				}
 			}
 		}
 	}

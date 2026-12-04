@@ -36,6 +36,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore/keystoretest"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilegepreflight"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
@@ -105,6 +106,16 @@ type fixture struct {
 	guest        *http.Client
 }
 
+func declaredDerivation(t *testing.T) privilege.Derivation {
+	t.Helper()
+
+	manifest, err := rolemanifest.Load(roleManifestPath, roleSchemaPath)
+	if err != nil {
+		t.Fatalf("load the declared role manifest: %v", err)
+	}
+	return privilege.NewDerivation(manifest)
+}
+
 type fixtureOption func(*fixtureOptions)
 
 type fixtureOptions struct {
@@ -158,7 +169,6 @@ agent:
 	if err != nil {
 		t.Fatalf("build the epoch service: %v", err)
 	}
-
 	var preflight *privilegepreflight.Service
 	var recorder attempt.PrivilegeRecorder
 	var gate operation.PrivilegeGate
@@ -175,11 +185,12 @@ agent:
 		gate = preflight
 	}
 
-	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: authority, Lease: t0Lease, Privileges: recorder})
+	derivation := declaredDerivation(t)
+	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: authority, Lease: t0Lease, Derivation: derivation, Privileges: recorder})
 	if err != nil {
 		t.Fatalf("build the attempt manager: %v", err)
 	}
-	operations, err := operation.New(operation.Options{DB: db, Epoch: authority, Attempts: attempts, Privileges: gate})
+	operations, err := operation.New(operation.Options{DB: db, Epoch: authority, Attempts: attempts, Derivation: derivation, Privileges: gate})
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}
@@ -411,7 +422,7 @@ func (f *fixture) seedWork(t *testing.T, agentID string, host string, key string
 		Plan: operation.Plan{Steps: []operation.Step{{
 			Name: "start-datanode",
 			Targets: []operation.Target{{
-				Ref:          "hdfs/" + host + "/datanode",
+				Ref:          "datanode/" + host + "/dn7",
 				DesiredState: "running",
 				Probe:        operation.ProbeUnitActive,
 				EffectClass:  operation.EffectObserveFirst,
