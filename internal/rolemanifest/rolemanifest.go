@@ -22,10 +22,14 @@ const (
 	InstancesVariable  = "variable"
 	InstancesSingleton = "singleton"
 
-	PositionVariableCountRoleUnit    = "variable_count_role_unit"
-	PositionBundleSubtreeInstall     = "bundle_subtree_install"
-	PositionOfflineRepositoryInstall = "offline_repository_install"
+	PositionVariableCountRoleUnit        = "variable_count_role_unit"
+	PositionBundleSubtreeInstall         = "bundle_subtree_install"
+	PositionOfflineRepositoryInstall     = "offline_repository_install"
+	PositionRoleDirectoryCreation        = "role_directory_creation"
+	PositionRoleConfigurationDestination = "role_configuration_destination"
 )
+
+var directoryRoots = []string{"state", "log", "config"}
 
 const (
 	RuleSchema             = "schema"
@@ -164,8 +168,9 @@ func (a NativeAction) ArgumentsFor(instance string) []string {
 
 type Wildcard struct {
 	Position  string `json:"position"`
-	Role      string `json:"role"`
-	Principal string `json:"principal"`
+	Role      string `json:"role,omitempty"`
+	Principal string `json:"principal,omitempty"`
+	Root      string `json:"root,omitempty"`
 }
 
 type BootstrapDirectory struct {
@@ -637,6 +642,15 @@ func (m Manifest) Separation() error {
 	return nil
 }
 
+func contains(values []string, candidate string) bool {
+	for _, value := range values {
+		if value == candidate {
+			return true
+		}
+	}
+	return false
+}
+
 func checkInstances(instances Instances, vocabulary map[string]bool) error {
 	switch instances.Kind {
 	case InstancesFixed:
@@ -658,6 +672,7 @@ func checkInstances(instances Instances, vocabulary map[string]bool) error {
 func (m Manifest) checkWildcards(roles map[string]roleEntry) error {
 	declared := make(map[string]bool, len(m.Wildcards))
 	positions := make(map[string]bool, len(m.Wildcards))
+	roots := make(map[string]bool, len(m.Wildcards))
 	for _, wildcard := range m.Wildcards {
 		switch wildcard.Position {
 		case PositionVariableCountRoleUnit:
@@ -677,8 +692,27 @@ func (m Manifest) checkWildcards(roles map[string]roleEntry) error {
 				return refuse(RuleDuplicate, "wildcard position declared twice: %s", wildcard.Position)
 			}
 			positions[wildcard.Position] = true
+		case PositionRoleDirectoryCreation:
+			if wildcard.Role != "" || wildcard.Principal != "" {
+				return refuse(RuleForbiddenWildcard, "the directory-creation wildcard of the %s root names a role or a principal", wildcard.Root)
+			}
+			if !contains(directoryRoots, wildcard.Root) {
+				return refuse(RuleForbiddenWildcard, "the directory-creation wildcard names the root %q, which carries no role directory", wildcard.Root)
+			}
+			if roots[wildcard.Root] {
+				return refuse(RuleDuplicate, "directory-creation wildcard declared twice for root: %s", wildcard.Root)
+			}
+			roots[wildcard.Root] = true
+		case PositionRoleConfigurationDestination:
+			if wildcard.Role != "" || wildcard.Principal != "" || wildcard.Root != "" {
+				return refuse(RuleForbiddenWildcard, "the role configuration destination names a role, a principal or a root")
+			}
+			if positions[wildcard.Position] {
+				return refuse(RuleDuplicate, "wildcard position declared twice: %s", wildcard.Position)
+			}
+			positions[wildcard.Position] = true
 		default:
-			return refuse(RuleForbiddenWildcard, "wildcard position is not one of the three admitted ones: %s", wildcard.Position)
+			return refuse(RuleForbiddenWildcard, "wildcard position is not an admitted one: %s", wildcard.Position)
 		}
 	}
 
