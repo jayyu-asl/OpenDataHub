@@ -876,3 +876,50 @@ func jsonField(t *testing.T, document, name string) string {
 	value, _ := decoded[name].(string)
 	return value
 }
+
+func TestACallerCannotShapeThePlanOfABootstrapOperation(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		emitted := deploymentEmitted(t)
+		key := writePrincipalKey(t)
+		host := newFakeHost(t, principalPublicKey(t, key), listingOf(emitted))
+		f := newBootstrapFixture(t, db, host, emitted, nil, key)
+
+		token := operatorToken(t, f.fixture)
+		hostID := seedBootstrapHost(t, f, token, "localhost", host.fingerprint)
+
+		plan := map[string]any{
+			"steps": []any{
+				map[string]any{
+					"name": "principals",
+					"targets": []any{map[string]any{
+						"ref":           "agent/localhost/principals",
+						"desired_state": "present",
+						"probe":         "account_present",
+						"effect_class":  "non_retryable",
+					}},
+				},
+			},
+		}
+		submitted := submit(t, f.fixture, token, "/api/v1/clusters/"+clusterA+"/operations", map[string]any{
+			"idempotency_key": "shaped-bootstrap",
+			"kind":            bootstrap.Kind,
+			"plan":            plan,
+		})
+		if submitted.Status != http.StatusCreated {
+			t.Fatalf("submit the shaped operation = %d (%s)", submitted.Status, submitted.Raw)
+		}
+
+		response := runBootstrap(t, f, token, hostID, field(t, submitted, "operation_id"))
+		requireRefusal(t, response, http.StatusConflict, api.CodeConflict)
+		_, params := refusal(t, response)
+		if params["reason"] != bootstrap.ReasonOperationHost {
+			t.Fatalf("reason = %v, want %q", params["reason"], bootstrap.ReasonOperationHost)
+		}
+		if commands := host.executed(); len(commands) != 0 {
+			t.Fatalf("executed commands = %v, want none", commands)
+		}
+		if n := count(t, db, "SELECT count(*) FROM attempt"); n != 0 {
+			t.Fatalf("attempts = %d, want none", n)
+		}
+	})
+}
