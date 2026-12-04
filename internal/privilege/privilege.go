@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
@@ -29,6 +30,16 @@ type Bundle struct {
 }
 
 type Resolver func(artifact string) (Bundle, error)
+
+func DistributionResolver(pinned distribution.Manifest) Resolver {
+	return func(artifact string) (Bundle, error) {
+		reference, err := pinned.Resolve(artifact)
+		if err != nil {
+			return Bundle{}, err
+		}
+		return Bundle{Identity: reference.Directory, PayloadRoot: pinned.PayloadRoot}, nil
+	}
+}
 
 type Entry struct {
 	Principal string

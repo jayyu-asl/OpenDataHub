@@ -143,7 +143,7 @@ func (f *channelFixture) seedHost(t *testing.T, cluster, dnsName, fingerprint st
 			t.Fatalf("create the cluster: %v", err)
 		}
 	}
-	host, err := f.service.CreateHost(ctx, administrator(), cluster, dnsName, fingerprint)
+	host, err := f.service.CreateHost(ctx, administrator(), cluster, dnsName, fingerprint, nil)
 	if err != nil {
 		t.Fatalf("create the host: %v", err)
 	}
