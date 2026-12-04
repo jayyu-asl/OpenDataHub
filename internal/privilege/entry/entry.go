@@ -9,7 +9,6 @@ const (
 	InstallPath    = "/usr/bin/install"
 	GroupaddPath   = "/usr/sbin/groupadd"
 	UseraddPath    = "/usr/sbin/useradd"
-	Sha256sumPath  = "/usr/bin/sha256sum"
 	DnfPath        = "/usr/bin/dnf"
 	NologinShell   = "/sbin/nologin"
 )

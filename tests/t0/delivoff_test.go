@@ -18,10 +18,13 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
+	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
+	"github.com/jayyu-asl/OpenDataHub/internal/roleprep"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
@@ -111,6 +114,21 @@ func delivFiles() map[string]string {
 		"repository.repo": "[" + delivRepository + "]\nname=ODH offline stand-in\nbaseurl=file:///srv/odh-offline\nenabled=1\ngpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-odh-t0\n",
 		"customer.repo":   "[" + delivOSRepo + "]\nname=Customer operating-system stand-in\nbaseurl=file:///srv/os-standin\nenabled=1\ngpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-odh-t0\n",
 	}
+}
+
+func t0CompleteBundles(manifest rolemanifest.Manifest, given map[string]map[string]string) map[string]map[string]string {
+	bundles := make(map[string]map[string]string, len(manifest.Artifacts))
+	for _, artifact := range manifest.Artifacts {
+		if artifact.Kind != distribution.KindComponentBundle {
+			continue
+		}
+		files, declared := given[artifact.ID]
+		if !declared {
+			files = map[string]string{"bundle-manifest.json": `{"bundle":"` + artifact.ID + `"}`}
+		}
+		bundles[artifact.ID] = files
+	}
+	return bundles
 }
 
 func t0DocumentDigest(content []byte) string {
@@ -232,7 +250,7 @@ func t0Transition(t *testing.T, f *fixture, token string, hostID string, bundle 
 func runDELIVOFF(t *testing.T) {
 	clearRecord(t, t0CaseDELIV)
 
-	_, manifest, listA, listB := t0Emitted(t)
+	_, manifest, _, _ := t0Emitted(t)
 	accountA := manifest.Principals[privilege.PrincipalA].Account
 	buildT0Image(t, delivImage, delivDockerfile, delivFiles())
 
@@ -258,10 +276,23 @@ func runDELIVOFF(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		engine := string(db.Engine())
 		mediaRoot := t.TempDir()
-		verification, pinned := t0SignedDistribution(t, mediaRoot, bundles, documents)
+		shipped := t0CompleteBundles(manifest, bundles)
+		verification, pinned := t0SignedDistribution(t, mediaRoot, shipped, documents)
 		reference, err := pinned.Resolve(delivBundle)
 		if err != nil {
 			t.Fatalf("resolve the bundle %s: %v", delivBundle, err)
+		}
+		emitted, err := privilege.Emit(manifest, privilege.DistributionResolver(pinned))
+		if err != nil {
+			t.Fatalf("emit the shared lists of the pinned distribution: %v", err)
+		}
+		listA, declared := emitted.List(privilege.PrincipalA)
+		if !declared {
+			t.Fatal("the emitted lists carry no List A")
+		}
+		listB, declared := emitted.List(privilege.PrincipalB)
+		if !declared {
+			t.Fatal("the emitted lists carry no List B")
 		}
 
 		container := startT0Container(t, delivImage, accountA)
@@ -275,6 +306,9 @@ func runDELIVOFF(t *testing.T) {
 		if _, stderr, code := container.root("install", "-d", "-m", "0755", reference.PayloadRoot); code != 0 {
 			t.Fatalf("stage the payload root %s: %d (%s)", reference.PayloadRoot, code, stderr)
 		}
+		for name, content := range bundles[delivBundle] {
+			container.installFile("payload-"+strings.ReplaceAll(name, "/", "_"), reference.PayloadRoot+"/"+name, []byte(content), "0644")
+		}
 		before, _, code := container.root("sha256sum", "/etc/yum.repos.d/repository.repo", "/etc/yum.repos.d/customer.repo")
 		if code != 0 {
 			t.Fatalf("read the repository files: %d", code)
@@ -282,6 +316,20 @@ func runDELIVOFF(t *testing.T) {
 
 		key := writeT0PrincipalKey(t)
 		f := newFixture(t, db, "", withServices(func(t *testing.T, parts fixtureParts) (app.Dependencies, error) {
+			preparation, err := roleprep.New(roleprep.Options{
+				DB:         parts.DB,
+				Epoch:      parts.Epoch,
+				Inventory:  parts.Inventory,
+				Attempts:   parts.Attempts,
+				Operations: parts.Operations,
+				Manifest:   manifest,
+				Emitted:    emitted,
+				Dial:       container.rolePreparationDialer(),
+				SSHKeyPath: key,
+			})
+			if err != nil {
+				return app.Dependencies{}, err
+			}
 			service, err := delivery.New(delivery.Options{
 				DB:                 parts.DB,
 				Epoch:              parts.Epoch,
@@ -289,7 +337,7 @@ func runDELIVOFF(t *testing.T) {
 				Attempts:           parts.Attempts,
 				Operations:         parts.Operations,
 				Manifest:           manifest,
-				Emitted:            t0EmittedLists(t),
+				Emitted:            emitted,
 				Verification:       verification,
 				MediaRoot:          mediaRoot,
 				RoleManifest:       roleSource,
@@ -300,12 +348,17 @@ func runDELIVOFF(t *testing.T) {
 			if err != nil {
 				return app.Dependencies{}, err
 			}
-			return app.Dependencies{Delivery: service}, nil
+			return app.Dependencies{RolePrep: preparation, Delivery: service}, nil
 		}))
 		f.take(t)
 		f.bootstrap(t)
 		token := f.createToken(t, f.client, f.signIn(t, f.client, t0Actor, t0Password))
 		host := t0PrepareHost(t, f, inventory.IntendedRole{Role: "namenode", Instance: "nn1"})
+
+		prepared := t0RunRolePreparation(t, f, token, host.HostID, t0SubmitRolePreparation(t, f, token, host.HostID, "deliv-off-prepare")[0])
+		if prepared.State != operation.StateCompleted || prepared.Refused != "" {
+			t.Fatalf("the role preparation before the offline install = %+v", prepared)
+		}
 
 		status, body := f.do(t, f.client, http.MethodPost,
 			"/api/v1/clusters/"+t0Cluster+"/hosts/"+host.HostID+"/delivery/install",
@@ -329,8 +382,13 @@ func runDELIVOFF(t *testing.T) {
 		if err := json.Unmarshal([]byte(body), &report); err != nil {
 			t.Fatalf("decode the install report %q: %v", body, err)
 		}
-		if report.State != operation.StateCompleted || report.Refused != "" || len(report.Steps) != 2 {
+		if report.State != operation.StateCompleted || report.Refused != "" || len(report.Steps) != 3 {
 			t.Fatalf("the offline install = %+v", report)
+		}
+		for _, step := range report.Steps {
+			if step.Outcome != effect.OutcomeObserved {
+				t.Fatalf("the step %s of the offline install = %+v", step.Step, step)
+			}
 		}
 
 		for _, name := range []string{delivBundle, delivDependency} {
@@ -416,14 +474,15 @@ func runDELIVOFF(t *testing.T) {
 		if n := count(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", distribution.ActionVerificationRefused); n != 3 {
 			t.Fatalf("recorded verification refusals = %d, want one per refusal that reaches the verification seam", n)
 		}
-		if n := count(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", "intent_completed"); n != 2 {
-			t.Fatalf("completed intents = %d, want the document and the package step", n)
+		if n := count(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", "intent_completed"); n != 6 {
+			t.Fatalf("completed intents = %d, want one per step of the role preparation and of the install", n)
 		}
 		container.assertCarried(t)
 
 		observed = append(observed,
 			engine+": with outbound connectivity denied the emitted W3 entry installed the signed ODH closure "+delivBundle+" and its dependency as "+accountA+", the customer operating-system package stayed out of the closure, every repository file stayed byte-identical and no name resolved",
 			engine+": the placed role manifest and its schema were read from the host and verified against the digests the distribution pins before any package entry ran",
+			engine+": the Manager reproduced the content digest of the payload placed under "+reference.PayloadRoot+" over the same unprivileged route before any entry ran, and the emitted W2 entries then installed the configuration of the intended role into /etc/hadoop/namenode/conf and the bundle's unit files into /etc/systemd/system as "+accountA+", followed by one daemon reload",
 			engine+": the activation states downloaded, verified, distributed_staged and selected_active were recorded separately, and the running state was refused with "+delivery.ReasonUnitNotRunning+" because the container carries no systemd as init",
 			engine+": damaged media, a subset claiming the full distribution, a mismatched media revision, material the distribution does not pin and planted material were each refused, and the three that reach the verification seam were recorded in the management audit chain",
 		)
@@ -436,7 +495,7 @@ func runDELIVOFF(t *testing.T) {
 		Substrate:          "containers on a developer workstation or CI, one management database process per engine and one container with real sudo, a signed stand-in offline repository and a separate customer repository, run with outbound connectivity denied; container behaviour is not the admitted operating system's behaviour",
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
-		WhatItProves:       "With outbound connectivity denied, the emitted offline-repository entry installs the signed ODH closure and its dependency as the principal A account while the customer operating-system package stays out of the closure and every repository file stays byte-identical, the placed role manifest and its schema are verified against the pinned digests before any package entry runs, the activation states are recorded separately, and damaged media, a subset claiming the full distribution, a mismatched media revision, unpinned material and planted material are each refused and recorded.",
+		WhatItProves:       "With outbound connectivity denied, the emitted offline-repository entry installs the signed ODH closure and its dependency as the principal A account while the customer operating-system package stays out of the closure and every repository file stays byte-identical, the placed role manifest and its schema are verified against the pinned digests before any package entry runs, the placed payload is verified against the pinned content digest before any entry runs and the emitted W2 entries then install the role configuration and the unit files after a role preparation created the destination, the activation states are recorded separately, and damaged media, a subset claiming the full distribution, a mismatched media revision, unpinned material and planted material are each refused and recorded.",
 		WhatItDoesNotProve: "The admitted operating system's package manager, repository or sudo behaviour, or any accepted-estate result: the closure, the repositories and the package names are stand-ins built inside the container image, the actual runtime identity of a running unit is not proved because the container carries no systemd as init, the signed distribution is a self-check fixture rather than a release, and no EL8 substrate is exercised here.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),

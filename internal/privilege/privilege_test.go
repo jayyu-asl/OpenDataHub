@@ -141,7 +141,6 @@ func TestListACarriesTheDeclaredPayloadUnitAndPackageEntries(t *testing.T) {
 	list := listFor(t, emitted, "a")
 
 	requireLines(t, list.Sudoers,
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/sha256sum --check /opt/odh/bundles/hadoop-3.5.0/SHA256SUMS",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/namenode/conf/",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/datanode/conf/",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/nodemanager/conf/",
@@ -158,13 +157,17 @@ func TestListACarriesTheDeclaredPayloadUnitAndPackageEntries(t *testing.T) {
 	)
 }
 
-func TestOneBundleSharedByTwoFamiliesCarriesOnePayloadEntryPerEffect(t *testing.T) {
+func TestOneBundleSharedByTwoFamiliesCarriesOneConfigurationInstallPerRoleAndOneUnitInstall(t *testing.T) {
 	emitted := emit(t, starterSet(t))
 	list := listFor(t, emitted, "a")
 
-	occurrences := strings.Count(list.Sudoers, "/usr/bin/sha256sum --check /opt/odh/bundles/hadoop-3.5.0/SHA256SUMS")
-	if occurrences != 1 {
-		t.Fatalf("the hadoop bundle appears %d times in the digest entry", occurrences)
+	configuration := strings.Count(list.Sudoers, "/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/")
+	if configuration != 5 {
+		t.Fatalf("the hadoop bundle carries %d configuration installs, want one per declared role of the two families", configuration)
+	}
+	units := strings.Count(list.Sudoers, "/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/systemd/* /etc/systemd/system/")
+	if units != 1 {
+		t.Fatalf("the hadoop bundle carries %d unit installs, want one", units)
 	}
 }
 
@@ -236,7 +239,6 @@ func TestNoListCarriesAComponentBinaryOrAKeytab(t *testing.T) {
 		"/usr/bin/install":   true,
 		"/usr/sbin/groupadd": true,
 		"/usr/sbin/useradd":  true,
-		"/usr/bin/sha256sum": true,
 		"/usr/bin/dnf":       true,
 	}
 

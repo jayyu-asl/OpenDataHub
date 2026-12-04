@@ -27,6 +27,7 @@ const (
 
 	StepDocuments = "documents"
 	StepPackages  = "packages"
+	StepPayload   = "payload"
 
 	ReasonHostNotFound        = "host_not_found"
 	ReasonOperationNotFound   = "operation_not_found"
@@ -46,6 +47,8 @@ const (
 	ReasonStatePrerequisite   = "state_prerequisite_unmet"
 	ReasonUnknownState        = "unknown_state"
 	ReasonPayloadAbsent       = "payload_absent"
+	ReasonPayloadUnroutable   = "payload_path_unroutable"
+	ReasonDestinationAbsent   = "payload_destination_absent"
 	ReasonUnitUndeclared      = "unit_undeclared"
 	ReasonUnitNotRunning      = "unit_not_running"
 	ReasonRecoveryRequired    = "recovery_required"

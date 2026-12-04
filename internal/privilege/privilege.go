@@ -289,11 +289,6 @@ func (b *builder) payloadInstallation() error {
 		}
 		base := bundle.PayloadRoot + "/" + bundle.Identity
 
-		b.add(PrincipalA, entry.Entry{
-			Command:   entry.Sha256sumPath,
-			Arguments: []string{"--check", base + "/SHA256SUMS"},
-			Note:      fmt.Sprintf("Verifies the digests of the %s bundle before any of its content is installed.", bundle.Identity),
-		})
 		for _, role := range b.manifest.ArtifactRoles(artifact.ID) {
 			b.add(PrincipalA, entry.Entry{
 				Command: entry.InstallPath,

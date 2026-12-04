@@ -994,9 +994,9 @@ func TestTheDeclaredBoundariesAndResidualRisksAreStated(t *testing.T) {
 		if !strings.Contains(instances, "not executed character for character") {
 			t.Fatalf("the variable-count boundary = %q", instances)
 		}
-		unused := statementOf(t, declared, handoff.BoundaryUnusedBundleEntries)
-		if !strings.Contains(unused, "no operation executes them yet") || !strings.Contains(unused, "not enforced end to end") {
-			t.Fatalf("the bundle entry boundary = %q", unused)
+		bundle := statementOf(t, declared, handoff.BoundaryBundleEntriesRun)
+		if !strings.Contains(bundle, "reproduced its content digest") || !strings.Contains(bundle, "working directory sudo does not carry") {
+			t.Fatalf("the bundle entry boundary = %q", bundle)
 		}
 		placed := statementOf(t, declared, handoff.BoundaryPlacedManifestTrust)
 		if !strings.Contains(placed, "without verifying its digest") || !strings.Contains(placed, "List B") {

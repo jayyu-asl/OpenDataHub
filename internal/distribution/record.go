@@ -76,6 +76,20 @@ func VerifyRuntimeRecorded(ctx context.Context, db *store.DB, attribution Attrib
 	return err
 }
 
+func VerifyPayloadRecorded(ctx context.Context, db *store.DB, attribution Attribution, verification Verification, bundleID string, entries []Entry) error {
+	manifest, err := verifiedManifest(verification)
+	if err == nil {
+		err = manifest.VerifyPayload(bundleID, entries)
+	}
+	if err == nil {
+		return nil
+	}
+	if recordErr := recordRefusal(ctx, db, attribution, verification, err, bundleID); recordErr != nil {
+		return recordErr
+	}
+	return err
+}
+
 func subjectOf(documents []PlacedDocument) string {
 	identifiers := make([]string, 0, len(documents))
 	for _, document := range documents {
