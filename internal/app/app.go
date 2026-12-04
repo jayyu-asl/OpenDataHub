@@ -15,6 +15,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilegepreflight"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/version"
 )
@@ -28,6 +29,7 @@ type Dependencies struct {
 	Inventory *inventory.Service
 	Operation *operation.Service
 	Coverage  *coverage.Service
+	Preflight *privilegepreflight.Service
 	Bootstrap *bootstrap.Service
 	Compat    *compat.Service
 }
@@ -44,6 +46,7 @@ func Registry(deps Dependencies) *api.Registry {
 	inventory.Register(registry, deps.Inventory)
 	operation.Register(registry, deps.Operation)
 	coverage.Register(registry, deps.Coverage)
+	privilegepreflight.Register(registry, deps.Preflight)
 	bootstrap.Register(registry, deps.Bootstrap)
 	compat.Register(registry, deps.Compat)
 	if deps.UI != nil {

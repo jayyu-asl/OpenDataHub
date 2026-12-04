@@ -30,7 +30,9 @@ const (
 	StateExecuting = "executing"
 
 	actionSubmit    = "operation_submit"
+	actionRefused   = "intent_refused"
 	objectOperation = "operation"
+	objectIntent    = "target_intent"
 
 	managerScope = "*"
 
@@ -80,19 +82,41 @@ type CoverageGate interface {
 	Refuse(ctx context.Context, scope string) error
 }
 
+type PrivilegeTarget struct {
+	Ref       string
+	Role      string
+	Host      string
+	Instance  string
+	Preflight bool
+}
+
+type PrivilegeRefusal struct {
+	Reason   string
+	Role     string
+	Instance string
+	Account  string
+	Entry    string
+}
+
+type PrivilegeGate interface {
+	Refuse(ctx context.Context, scope string, targets []PrivilegeTarget) (map[string]PrivilegeRefusal, error)
+}
+
 type Options struct {
-	DB       *store.DB
-	Epoch    EpochAuthority
-	Attempts *attempt.Manager
-	Coverage CoverageGate
+	DB         *store.DB
+	Epoch      EpochAuthority
+	Attempts   *attempt.Manager
+	Coverage   CoverageGate
+	Privileges PrivilegeGate
 }
 
 type Service struct {
-	db       *store.DB
-	engine   store.Engine
-	epoch    EpochAuthority
-	attempts *attempt.Manager
-	coverage CoverageGate
+	db         *store.DB
+	engine     store.Engine
+	epoch      EpochAuthority
+	attempts   *attempt.Manager
+	coverage   CoverageGate
+	privileges PrivilegeGate
 
 	insertOperation   string
 	selectOperation   string
@@ -126,6 +150,7 @@ type TargetIntent struct {
 	Probe                 string        `json:"probe"`
 	EffectClass           string        `json:"effect_class"`
 	State                 string        `json:"state"`
+	PreflightRefusal      string        `json:"preflight_refusal"`
 	Fence                 int64         `json:"fence"`
 	AttemptCount          int           `json:"attempt_count"`
 	RetryCount            int           `json:"retry_count"`
@@ -275,7 +300,7 @@ func New(opts Options) (*Service, error) {
 	}
 
 	engine := opts.DB.Engine()
-	service := &Service{db: opts.DB, engine: engine, epoch: opts.Epoch, attempts: opts.Attempts, coverage: opts.Coverage}
+	service := &Service{db: opts.DB, engine: engine, epoch: opts.Epoch, attempts: opts.Attempts, coverage: opts.Coverage, privileges: opts.Privileges}
 
 	insert := "INSERT INTO operation (operation_id, idempotency_key, kind, scope, plan_digest, plan_snapshot, request_digest, state, requested_by, approved_by, approved_at, controller_epoch, created_at) " +
 		"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(6), ?, CURRENT_TIMESTAMP(6))"
@@ -285,7 +310,7 @@ func New(opts Options) (*Service, error) {
 	service.insertOperation = store.Bind(engine, insert)
 	service.selectOperation = store.Bind(engine, "SELECT operation_id, scope, kind, state, plan_digest, request_digest, plan_snapshot, requested_by, approved_by, approved_at, created_at, controller_epoch FROM operation WHERE operation_id = ? AND scope = ?")
 	service.selectSteps = store.Bind(engine, "SELECT step_id, ordinal, name, state, depends_on FROM operation_step WHERE operation_id = ? ORDER BY ordinal")
-	service.selectIntents = store.Bind(engine, "SELECT t.intent_id, t.step_id, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence, t.attempt_count, t.retry_count, t.cancel_requested_at, t.terminal_observation_id FROM target_intent t JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY s.ordinal, t.target_ref")
+	service.selectIntents = store.Bind(engine, "SELECT t.intent_id, t.step_id, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.preflight_refusal, t.fence, t.attempt_count, t.retry_count, t.cancel_requested_at, t.terminal_observation_id FROM target_intent t JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY s.ordinal, t.target_ref")
 	service.selectAttempts = store.Bind(engine, "SELECT a.attempt_id, a.intent_id, a.fence, a.state, a.refusal_kind, a.issued_at, a.acked_at, a.result_at FROM attempt a JOIN target_intent t ON t.intent_id = a.intent_id JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY a.fence")
 	service.selectObservation = store.Bind(engine, "SELECT o.observation_id, o.intent_id, o.attempt_id, o.probe, o.observed_state, o.satisfies_success, o.terminal, o.observed_at FROM observation o JOIN target_intent t ON t.intent_id = o.intent_id JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY o.observed_at, o.observation_id")
 	return service, nil
@@ -303,10 +328,18 @@ func (s *Service) Submit(ctx context.Context, submission Submission) (Result, er
 		return Result{}, err
 	}
 
+	refusals := map[string]PrivilegeRefusal{}
+	if s.privileges != nil {
+		refusals, err = s.privileges.Refuse(ctx, submission.Scope, privilegeTargets(submission.Plan))
+		if err != nil {
+			return Result{}, err
+		}
+	}
+
 	operationID := ""
 	replayed := false
 	err = s.db.WithTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		id, existing, err := s.insert(ctx, tx, record)
+		id, existing, err := s.insert(ctx, tx, record, refusals)
 		if err != nil {
 			return err
 		}
@@ -622,7 +655,7 @@ func dependenciesOf(step Step) []string {
 	return append(make([]string, 0, len(step.DependsOn)), step.DependsOn...)
 }
 
-func (s *Service) insert(ctx context.Context, tx *sql.Tx, record prepared) (string, bool, error) {
+func (s *Service) insert(ctx context.Context, tx *sql.Tx, record prepared, refusals map[string]PrivilegeRefusal) (string, bool, error) {
 	result, err := tx.ExecContext(ctx, s.insertOperation,
 		record.operationID, record.key, string(record.kind), record.scope, record.planDigest, string(record.snapshot),
 		record.requestDigest, StateApproved, record.actor, record.actor, s.controllerEpoch(),
@@ -644,14 +677,24 @@ func (s *Service) insert(ctx context.Context, tx *sql.Tx, record prepared) (stri
 	}
 
 	insertStep := store.Bind(s.engine, "INSERT INTO operation_step (step_id, operation_id, ordinal, name, state, depends_on) VALUES (?, ?, ?, ?, ?, ?)")
-	insertIntent := store.Bind(s.engine, "INSERT INTO target_intent (intent_id, step_id, target_ref, service, host, desired_state, success_probe, effect_class, state, fence, attempt_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)")
+	insertIntent := store.Bind(s.engine, "INSERT INTO target_intent (intent_id, step_id, target_ref, service, host, desired_state, success_probe, effect_class, state, preflight_refusal, fence, attempt_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)")
 	for _, step := range record.steps {
 		if _, err := tx.ExecContext(ctx, insertStep, step.id, record.operationID, step.ordinal, step.name, StateApproved, step.dependsOn); err != nil {
 			return "", false, fmt.Errorf("operation: cannot record the operation step: %w", err)
 		}
 		for _, intent := range step.intents {
-			if _, err := tx.ExecContext(ctx, insertIntent, intent.id, step.id, intent.ref, intent.service, intent.host, intent.desiredState, intent.probe, intent.effectClass, StateNotRun); err != nil {
+			state, reason := StateNotRun, ""
+			if refusal, refused := refusals[intent.ref]; refused {
+				state, reason = StateFailed, refusal.Reason
+			}
+			if _, err := tx.ExecContext(ctx, insertIntent, intent.id, step.id, intent.ref, intent.service, intent.host, intent.desiredState, intent.probe, intent.effectClass, state, reason); err != nil {
 				return "", false, fmt.Errorf("operation: cannot record the target intent: %w", err)
+			}
+			if reason == "" {
+				continue
+			}
+			if err := audit.Append(ctx, tx, s.engine, s.refusalEvent(record, intent, refusals[intent.ref])); err != nil {
+				return "", false, err
 			}
 		}
 	}
@@ -700,6 +743,50 @@ func (s *Service) submitEvent(record prepared) audit.Event {
 	}
 }
 
+func privilegeTargets(plan Plan) []PrivilegeTarget {
+	targets := make([]PrivilegeTarget, 0, plan.TargetCount())
+	for _, step := range plan.Steps {
+		for _, target := range step.Targets {
+			service, host, instance, err := splitRef(target.Ref)
+			if err != nil {
+				continue
+			}
+			targets = append(targets, PrivilegeTarget{
+				Ref:       target.Ref,
+				Role:      service,
+				Host:      host,
+				Instance:  instance,
+				Preflight: target.Probe == ProbeEffectivePrivileges,
+			})
+		}
+	}
+	return targets
+}
+
+func (s *Service) refusalEvent(record prepared, intent preparedIntent, refusal PrivilegeRefusal) audit.Event {
+	return audit.Event{
+		Actor:           record.actor,
+		Effective:       record.effective,
+		Scope:           record.scope,
+		Action:          actionRefused,
+		ObjectType:      objectIntent,
+		ObjectID:        intent.id,
+		NewState:        StateFailed,
+		ControllerEpoch: s.controllerEpoch(),
+		Detail: map[string]any{
+			"operation_id": record.operationID,
+			"target_ref":   intent.ref,
+			"host":         intent.host,
+			"reason":       refusal.Reason,
+			"role":         refusal.Role,
+			"instance":     refusal.Instance,
+			"account":      refusal.Account,
+			"entry":        refusal.Entry,
+		},
+		CorrelationID: record.correlationID,
+	}
+}
+
 func (s *Service) readSteps(ctx context.Context, operationID string) ([]StepState, error) {
 	rows, err := s.db.SQL().QueryContext(ctx, s.selectSteps, operationID)
 	if err != nil {
@@ -741,7 +828,7 @@ func (s *Service) readSteps(ctx context.Context, operationID string) ([]StepStat
 		var cancelRequestedAt sql.NullTime
 		var terminalObservationID sql.NullString
 		if err := intents.Scan(&intent.ID, &stepID, &intent.Ref, &intent.Service, &intent.Host,
-			&intent.DesiredState, &intent.Probe, &intent.EffectClass, &intent.State, &intent.Fence, &intent.AttemptCount,
+			&intent.DesiredState, &intent.Probe, &intent.EffectClass, &intent.State, &intent.PreflightRefusal, &intent.Fence, &intent.AttemptCount,
 			&intent.RetryCount, &cancelRequestedAt, &terminalObservationID); err != nil {
 			return nil, fmt.Errorf("operation: cannot read a target intent: %w", err)
 		}

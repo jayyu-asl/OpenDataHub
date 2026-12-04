@@ -11,14 +11,19 @@ import (
 type Kind string
 
 const (
-	ProbeUnitActive     = "unit_active"
-	ProbeUnitInactive   = "unit_inactive"
-	ProbeActuatorResult = "actuator_result"
-	ProbePatroniLeader  = "patroni_leader"
-	ProbePatroniReplica = "patroni_replica"
-	ProbeAccountPresent = "account_present"
-	ProbePathPresent    = "path_present"
-	ProbeAgentEnrolled  = "agent_enrolled"
+	ProbeUnitActive          = "unit_active"
+	ProbeUnitInactive        = "unit_inactive"
+	ProbeActuatorResult      = "actuator_result"
+	ProbePatroniLeader       = "patroni_leader"
+	ProbePatroniReplica      = "patroni_replica"
+	ProbeEffectivePrivileges = "effective_privileges"
+	ProbeAccountPresent      = "account_present"
+	ProbePathPresent         = "path_present"
+	ProbeAgentEnrolled       = "agent_enrolled"
+
+	PreflightService      = "privilege-preflight"
+	PreflightInstance     = "listing"
+	PreflightDesiredState = "listed"
 
 	EffectSafelyRetransmittable = "safely_retransmittable"
 	EffectObserveFirst          = "observe_first"
@@ -71,14 +76,15 @@ type Target struct {
 }
 
 var probes = map[string]struct{}{
-	ProbeUnitActive:     {},
-	ProbeUnitInactive:   {},
-	ProbeActuatorResult: {},
-	ProbePatroniLeader:  {},
-	ProbePatroniReplica: {},
-	ProbeAccountPresent: {},
-	ProbePathPresent:    {},
-	ProbeAgentEnrolled:  {},
+	ProbeUnitActive:          {},
+	ProbeUnitInactive:        {},
+	ProbeActuatorResult:      {},
+	ProbePatroniLeader:       {},
+	ProbePatroniReplica:      {},
+	ProbeEffectivePrivileges: {},
+	ProbeAccountPresent:      {},
+	ProbePathPresent:         {},
+	ProbeAgentEnrolled:       {},
 }
 
 var effectClasses = map[string]struct{}{
@@ -164,8 +170,28 @@ func validateTarget(field string, target Target) error {
 	if _, found := probes[target.Probe]; !found {
 		return &FieldError{Field: field + ".probe", Reason: ReasonUnknown}
 	}
+	if target.Probe == ProbeEffectivePrivileges {
+		return validatePreflightTarget(field, target)
+	}
 	if _, found := effectClasses[target.EffectClass]; !found {
 		return &FieldError{Field: field + ".effect_class", Reason: ReasonUnknown}
+	}
+	return nil
+}
+
+func validatePreflightTarget(field string, target Target) error {
+	if _, found := effectClasses[target.EffectClass]; !found {
+		return &FieldError{Field: field + ".effect_class", Reason: ReasonUnknown}
+	}
+	service, host, instance, err := splitRef(target.Ref)
+	if err != nil || service != PreflightService || instance != PreflightInstance {
+		return &FieldError{Field: field + ".ref", Reason: ReasonMalformed}
+	}
+	if host == "" {
+		return &FieldError{Field: field + ".ref", Reason: ReasonMalformed}
+	}
+	if target.DesiredState != PreflightDesiredState {
+		return &FieldError{Field: field + ".desired_state", Reason: ReasonMalformed}
 	}
 	return nil
 }
