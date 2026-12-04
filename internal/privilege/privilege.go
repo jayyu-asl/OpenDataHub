@@ -14,7 +14,6 @@ const (
 	PrincipalB = "b"
 
 	SudoersDirectory  = "/etc/sudoers.d"
-	DirectoryMode     = "0750"
 	ConfigurationMode = "0644"
 
 	artifactComponentBundle = "component_bundle"
@@ -418,18 +417,18 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 	}
 	homePath := home + "/" + family.Account
 
-	if familyDeclaresRoot(family, "state") {
-		state, err := b.root("state")
+	for _, name := range []string{RootState, RootLog, RootConfig} {
+		if !familyDeclaresRoot(family, name) {
+			continue
+		}
+		root, err := b.root(name)
 		if err != nil {
 			return err
 		}
-		b.add(PrincipalA, entry.Entry{
-			Command: entry.InstallPath,
-			Arguments: []string{
-				"-d", "-m", DirectoryMode, "-o", family.Account, "-g", family.Group, state + "/*",
-			},
-			Note: fmt.Sprintf("Creates the persistent state directory of the %s family under %s, owned by %s.", family.Family, state, family.Account),
-		})
+		placement := PlacementOf(name, family.Account, family.Group)
+		directory := DirectoryEntry(placement, root+"/*")
+		directory.Note = directoryNote(name, family.Family, root, placement.Owner)
+		b.add(PrincipalA, directory)
 	}
 
 	b.add(PrincipalA, entry.Entry{
@@ -448,13 +447,9 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 	})
 
 	if family.HomeRequired {
-		b.add(PrincipalA, entry.Entry{
-			Command: entry.InstallPath,
-			Arguments: []string{
-				"-d", "-m", DirectoryMode, "-o", family.Account, "-g", family.Group, homePath,
-			},
-			Note: fmt.Sprintf("Creates the home directory %s of %s once, when the account is created.", homePath, family.Account),
-		})
+		home := HomeEntry(family.Account, family.Group, homePath)
+		home.Note = fmt.Sprintf("Creates the home directory %s of %s once, when the account is created.", homePath, family.Account)
+		b.add(PrincipalA, home)
 	}
 	return nil
 }
@@ -468,6 +463,18 @@ func familyDeclaresRoot(family rolemanifest.Family, name string) bool {
 		}
 	}
 	return false
+}
+
+func directoryNote(root, family, path, owner string) string {
+	switch root {
+	case RootState:
+		return fmt.Sprintf("Creates the persistent state directory of the %s family under %s, owned by %s.", family, path, owner)
+	case RootLog:
+		return fmt.Sprintf("Creates the local log directory of the %s family under %s, owned by %s.", family, path, owner)
+	case RootConfig:
+		return fmt.Sprintf("Creates the role configuration directory under %s, owned by %s so that no role account can rewrite its own configuration.", path, owner)
+	}
+	return fmt.Sprintf("Creates a directory under %s, owned by %s.", path, owner)
 }
 
 func (b *builder) listB() error {

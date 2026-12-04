@@ -3,26 +3,34 @@
 # One line per entry in /etc/sudoers.d/odh-manager, in the same order.
 
 - `/usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/lib/odh/roles/*` — Creates the persistent state directory of the hdfs family under /var/lib/odh/roles, owned by odh-hdfs.
+- `/usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/log/odh/roles/*` — Creates the local log directory of the hdfs family under /var/log/odh/roles, owned by odh-hdfs.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/odh/roles/*` — Creates the role configuration directory under /etc/odh/roles, owned by root so that no role account can rewrite its own configuration.
 - `/usr/sbin/groupadd --system odh-hdfs` — Creates the odh-hdfs system group when it is absent.
 - `/usr/sbin/useradd --system --no-create-home --gid odh-hdfs --home-dir /var/lib/odh-hdfs --shell /sbin/nologin odh-hdfs` — Creates the odh-hdfs system account with home /var/lib/odh-hdfs and no login shell when it is absent.
 - `/usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/lib/odh-hdfs` — Creates the home directory /var/lib/odh-hdfs of odh-hdfs once, when the account is created.
 - `/usr/bin/install -d -m 0750 -o odh-zookeeper -g odh-zookeeper /var/lib/odh/roles/*` — Creates the persistent state directory of the zookeeper family under /var/lib/odh/roles, owned by odh-zookeeper.
+- `/usr/bin/install -d -m 0750 -o odh-zookeeper -g odh-zookeeper /var/log/odh/roles/*` — Creates the local log directory of the zookeeper family under /var/log/odh/roles, owned by odh-zookeeper.
 - `/usr/sbin/groupadd --system odh-zookeeper` — Creates the odh-zookeeper system group when it is absent.
 - `/usr/sbin/useradd --system --no-create-home --gid odh-zookeeper --home-dir /var/lib/odh-zookeeper --shell /sbin/nologin odh-zookeeper` — Creates the odh-zookeeper system account with home /var/lib/odh-zookeeper and no login shell when it is absent.
 - `/usr/bin/install -d -m 0750 -o odh-yarn -g odh-yarn /var/lib/odh/roles/*` — Creates the persistent state directory of the yarn family under /var/lib/odh/roles, owned by odh-yarn.
+- `/usr/bin/install -d -m 0750 -o odh-yarn -g odh-yarn /var/log/odh/roles/*` — Creates the local log directory of the yarn family under /var/log/odh/roles, owned by odh-yarn.
 - `/usr/sbin/groupadd --system odh-yarn` — Creates the odh-yarn system group when it is absent.
 - `/usr/sbin/useradd --system --no-create-home --gid odh-yarn --home-dir /var/lib/odh-yarn --shell /sbin/nologin odh-yarn` — Creates the odh-yarn system account with home /var/lib/odh-yarn and no login shell when it is absent.
 - `/usr/bin/install -d -m 0750 -o odh-yarn -g odh-yarn /var/lib/odh-yarn` — Creates the home directory /var/lib/odh-yarn of odh-yarn once, when the account is created.
 - `/usr/bin/install -d -m 0750 -o odh-hms -g odh-hms /var/lib/odh/roles/*` — Creates the persistent state directory of the hive family under /var/lib/odh/roles, owned by odh-hms.
+- `/usr/bin/install -d -m 0750 -o odh-hms -g odh-hms /var/log/odh/roles/*` — Creates the local log directory of the hive family under /var/log/odh/roles, owned by odh-hms.
 - `/usr/sbin/groupadd --system odh-hms` — Creates the odh-hms system group when it is absent.
 - `/usr/sbin/useradd --system --no-create-home --gid odh-hms --home-dir /var/lib/odh-hms --shell /sbin/nologin odh-hms` — Creates the odh-hms system account with home /var/lib/odh-hms and no login shell when it is absent.
 - `/usr/bin/install -d -m 0750 -o odh-ranger -g odh-ranger /var/lib/odh/roles/*` — Creates the persistent state directory of the ranger family under /var/lib/odh/roles, owned by odh-ranger.
+- `/usr/bin/install -d -m 0750 -o odh-ranger -g odh-ranger /var/log/odh/roles/*` — Creates the local log directory of the ranger family under /var/log/odh/roles, owned by odh-ranger.
 - `/usr/sbin/groupadd --system odh-ranger` — Creates the odh-ranger system group when it is absent.
 - `/usr/sbin/useradd --system --no-create-home --gid odh-ranger --home-dir /var/lib/odh-ranger --shell /sbin/nologin odh-ranger` — Creates the odh-ranger system account with home /var/lib/odh-ranger and no login shell when it is absent.
 - `/usr/bin/install -d -m 0750 -o odh-trino -g odh-trino /var/lib/odh/roles/*` — Creates the persistent state directory of the trino family under /var/lib/odh/roles, owned by odh-trino.
+- `/usr/bin/install -d -m 0750 -o odh-trino -g odh-trino /var/log/odh/roles/*` — Creates the local log directory of the trino family under /var/log/odh/roles, owned by odh-trino.
 - `/usr/sbin/groupadd --system odh-trino` — Creates the odh-trino system group when it is absent.
 - `/usr/sbin/useradd --system --no-create-home --gid odh-trino --home-dir /var/lib/odh-trino --shell /sbin/nologin odh-trino` — Creates the odh-trino system account with home /var/lib/odh-trino and no login shell when it is absent.
 - `/usr/bin/install -d -m 0750 -o odh-airflow -g odh-airflow /var/lib/odh/roles/*` — Creates the persistent state directory of the airflow family under /var/lib/odh/roles, owned by odh-airflow.
+- `/usr/bin/install -d -m 0750 -o odh-airflow -g odh-airflow /var/log/odh/roles/*` — Creates the local log directory of the airflow family under /var/log/odh/roles, owned by odh-airflow.
 - `/usr/sbin/groupadd --system odh-airflow` — Creates the odh-airflow system group when it is absent.
 - `/usr/sbin/useradd --system --no-create-home --gid odh-airflow --home-dir /var/lib/odh-airflow --shell /sbin/nologin odh-airflow` — Creates the odh-airflow system account with home /var/lib/odh-airflow and no login shell when it is absent.
 - `/usr/bin/sha256sum --check /opt/odh/bundles/hadoop-3.5.0/SHA256SUMS` — Verifies the digests of the hadoop-3.5.0 bundle before any of its content is installed.
