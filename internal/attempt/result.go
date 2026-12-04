@@ -127,6 +127,19 @@ func (m *Manager) recordWatermark(ctx context.Context, tx *sql.Tx, agentID strin
 }
 
 func (m *Manager) record(ctx context.Context, tx *sql.Tx, intent intentRow, attemptID string, input ResultInput) (Decision, error) {
+	if m.privileges != nil && input.Probe == effect.ProbeEffectivePrivileges && listingRead(input.ObservedState) {
+		if err := m.privileges.Record(ctx, tx, EffectivePrivileges{
+			Host:          intent.host,
+			State:         input.ObservedState,
+			Granted:       input.EffectivePrivileges,
+			AgentID:       input.AgentID,
+			Scope:         intent.scope,
+			CorrelationID: input.CorrelationID,
+		}); err != nil {
+			return Decision{}, err
+		}
+	}
+
 	observed := bounded(input.ObservedState, maxObservedLength)
 	probe := bounded(input.Probe, maxProbeLength)
 	hasObservation := probe != "" && observed != ""
@@ -568,18 +581,27 @@ func deriveState(counts map[string]int) string {
 
 func evidenceDigest(attemptID string, input ResultInput) string {
 	encoded, err := json.Marshal(map[string]any{
-		"attempt_id":         attemptID,
-		"fence":              input.Fence,
-		"outcome":            input.Outcome,
-		"refusal_kind":       input.RefusalKind,
-		"probe":              input.Probe,
-		"observed_state":     input.ObservedState,
-		"missing_privileges": input.MissingPrivileges,
+		"attempt_id":           attemptID,
+		"fence":                input.Fence,
+		"outcome":              input.Outcome,
+		"refusal_kind":         input.RefusalKind,
+		"probe":                input.Probe,
+		"observed_state":       input.ObservedState,
+		"missing_privileges":   input.MissingPrivileges,
+		"effective_privileges": input.EffectivePrivileges,
 	})
 	if err != nil {
 		return ""
 	}
 	return digestOf(encoded)
+}
+
+func listingRead(observed string) bool {
+	switch observed {
+	case effect.StateListed, effect.StateNoEffectivePrivileges, effect.StateListingUnreadable:
+		return true
+	}
+	return false
 }
 
 func bounded(value string, limit int) string {
