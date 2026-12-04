@@ -143,15 +143,11 @@ func familyOf(manifest rolemanifest.Manifest, role string) (rolemanifest.Family,
 }
 
 func unitOf(manifest rolemanifest.Manifest, role inventory.IntendedRole) string {
-	if instance, declared := manifest.RoleInstance(role.Role, role.Instance); declared {
-		return instance.Unit
+	instance, declared := manifest.RoleInstance(role.Role, role.Instance)
+	if !declared {
+		return ""
 	}
-	for _, variable := range manifest.VariableCountRoles() {
-		if variable.Role == role.Role {
-			return effect.RoleUnitName(role.Role, role.Instance)
-		}
-	}
-	return ""
+	return instance.Unit
 }
 
 func properties(output string) map[string]string {

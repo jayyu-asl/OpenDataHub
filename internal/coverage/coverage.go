@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
-	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/sudoers"
@@ -167,8 +166,8 @@ func Deployment(manifest rolemanifest.Manifest, emitted privilege.Emitted) []Gap
 	for _, instance := range manifest.RoleInstances() {
 		consider(instance.Role, instance.Instance, instance.Unit, instance.Authority)
 	}
-	for _, variable := range manifest.VariableCountRoles() {
-		consider(variable.Role, "*", variable.UnitPattern, variable.Authority)
+	for _, pattern := range manifest.RoleInstancePatterns() {
+		consider(pattern.Role, rolemanifest.WildcardInstance, pattern.Unit, pattern.Authority)
 	}
 	return gaps
 }
@@ -208,19 +207,11 @@ func RequiredEntries(manifest rolemanifest.Manifest, placement Placement) []stri
 }
 
 func PlacementOf(manifest rolemanifest.Manifest, intended Intended) (Placement, bool) {
-	if declared, found := manifest.RoleInstance(intended.Role, intended.Instance); found {
-		return placementOf(manifest, intended, declared.Unit, declared.Authority), true
-	}
-	if intended.Instance == "" {
+	declared, found := manifest.RoleInstance(intended.Role, intended.Instance)
+	if !found {
 		return Placement{}, false
 	}
-	for _, variable := range manifest.VariableCountRoles() {
-		if variable.Role != intended.Role {
-			continue
-		}
-		return placementOf(manifest, intended, effect.RoleUnitName(variable.Role, intended.Instance), variable.Authority), true
-	}
-	return Placement{}, false
+	return placementOf(manifest, intended, declared.Unit, declared.Authority), true
 }
 
 func placementOf(manifest rolemanifest.Manifest, intended Intended, unit, authority string) Placement {

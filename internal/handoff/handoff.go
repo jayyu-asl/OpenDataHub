@@ -8,7 +8,6 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
-	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
@@ -174,7 +173,7 @@ func (s *Service) ledger(ctx context.Context, cluster string, host inventory.Hos
 
 	rows := make([]RoleLedger, 0, len(host.IntendedRoles))
 	for _, intended := range host.IntendedRoles {
-		declared, found := declaredInstance(s.manifest, intended)
+		declared, found := s.manifest.RoleInstance(intended.Role, intended.Instance)
 		if !found {
 			continue
 		}
@@ -209,33 +208,6 @@ func (s *Service) ledger(ctx context.Context, cluster string, host inventory.Hos
 		rows = append(rows, row)
 	}
 	return rows, nil
-}
-
-func declaredInstance(manifest rolemanifest.Manifest, intended inventory.IntendedRole) (rolemanifest.RoleInstance, bool) {
-	if declared, found := manifest.RoleInstance(intended.Role, intended.Instance); found {
-		return declared, true
-	}
-	if intended.Instance == "" {
-		return rolemanifest.RoleInstance{}, false
-	}
-	for _, variable := range manifest.VariableCountRoles() {
-		if variable.Role != intended.Role {
-			continue
-		}
-		return rolemanifest.RoleInstance{
-			Family:       variable.Family,
-			Role:         variable.Role,
-			Instance:     intended.Instance,
-			Authority:    variable.Authority,
-			Account:      variable.Account,
-			Group:        variable.Group,
-			Artifact:     variable.Artifact,
-			HomeRequired: variable.HomeRequired,
-			Unit:         effect.RoleUnitName(variable.Role, intended.Instance),
-			Directories:  variable.Directories,
-		}, true
-	}
-	return rolemanifest.RoleInstance{}, false
 }
 
 func (s *Service) declaredPaths(declared rolemanifest.RoleInstance) []DeclaredPath {
