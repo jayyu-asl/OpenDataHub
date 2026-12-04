@@ -46,6 +46,8 @@ The host itself is RHEL 8.10 and carries `sudo` and `visudo`, and it is still no
 ss -ltnp | grep 8008   # occupied -> wait and re-run; do not edit the test
 ```
 
+Two or more database-backed runs at the same time contend on MySQL's global migration lock. `cannot serialize the schema migration: context deadline exceeded` is that contention, not a defect: re-run, and prefer one database-backed run at a time when a result has to be trusted.```
+
 ## Tools
 
 - `protoc`, `protoc-gen-go` and `protoc-gen-go-grpc` are on `PATH` under `~/.local/bin`. The repo has no protoc script and no proto drift test, so a change to `contracts/agent/v1/agent.proto` regenerates `agent.gen.go` and `agent_grpc.gen.go` by hand.
