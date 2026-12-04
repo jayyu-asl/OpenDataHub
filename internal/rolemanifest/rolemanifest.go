@@ -232,13 +232,14 @@ type RoleInstance struct {
 }
 
 type VariableRole struct {
-	Family      string
-	Role        string
-	Authority   string
-	Account     string
-	Group       string
-	PathRoots   []string
-	UnitPattern string
+	Family       string
+	Role         string
+	Authority    string
+	Account      string
+	Group        string
+	HomeRequired bool
+	PathRoots    []string
+	UnitPattern  string
 }
 
 func Load(manifestPath, schemaPath string) (Manifest, error) {
@@ -756,13 +757,14 @@ func (m Manifest) VariableCountRoles() []VariableRole {
 				continue
 			}
 			roles = append(roles, VariableRole{
-				Family:      family.Family,
-				Role:        role.Role,
-				Authority:   role.Authority,
-				Account:     family.Account,
-				Group:       family.Group,
-				PathRoots:   role.PathRoots,
-				UnitPattern: effect.RoleUnitName(role.Role, "*"),
+				Family:       family.Family,
+				Role:         role.Role,
+				Authority:    role.Authority,
+				Account:      family.Account,
+				Group:        family.Group,
+				HomeRequired: family.HomeRequired,
+				PathRoots:    role.PathRoots,
+				UnitPattern:  effect.RoleUnitName(role.Role, "*"),
 			})
 		}
 	}
