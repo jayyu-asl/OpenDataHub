@@ -11,6 +11,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/sudoers"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
@@ -21,6 +22,8 @@ const (
 	disablerepoAll = "--disablerepo=*"
 	enablerepo     = "--enablerepo="
 	installVerb    = "install"
+	listingArgv    = "--list"
+	listingText    = entry.SudoPath + " " + entry.NonInteractive + " " + listingArgv
 )
 
 type SubmitInput struct {
@@ -347,6 +350,10 @@ func (r *session) packages(ctx context.Context) outcome {
 		}
 	}
 
+	if refusal := r.listing(ctx, []string{text}); refusal != nil {
+		return *refusal
+	}
+
 	result, err := r.route.Run(ctx, command.SudoArgv(), nil)
 	if err != nil {
 		return failed(ReasonCommandFailed, effect.RefusalCommandFailed)
@@ -375,6 +382,35 @@ func (r *session) packages(ctx context.Context) outcome {
 		}
 	}
 	return outcome{outcome: effect.OutcomeObserved, observed: effect.StatePresent, missing: []string{}}
+}
+
+func (r *session) listing(ctx context.Context, required []string) *outcome {
+	refused := func(reason string, missing []string) *outcome {
+		return &outcome{
+			outcome:     effect.OutcomeFailed,
+			refusalKind: effect.RefusalPolicyRefused,
+			reason:      reason,
+			missing:     missing,
+			command:     listingText,
+			missingList: r.service.list.Account,
+			stop:        true,
+		}
+	}
+	result, err := r.route.Run(ctx, []string{entry.SudoPath, entry.NonInteractive, listingArgv}, nil)
+	if err != nil || result.ExitCode != 0 {
+		return refused(ReasonListingRefused, []string{})
+	}
+
+	effective, err := sudoers.ParseListing(result.Stdout)
+	if err != nil {
+		return refused(ReasonListingRefused, []string{})
+	}
+
+	comparison := privilege.Compare(r.service.list.Account, required, effective)
+	if !comparison.Covers() {
+		return refused(ReasonPrivilegesMissing, comparison.Lines())
+	}
+	return nil
 }
 
 func (r *session) installed(ctx context.Context, packages []string) (map[string]bool, error) {
