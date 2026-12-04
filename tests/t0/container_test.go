@@ -283,6 +283,23 @@ func (c *t0Container) assertCarried(t *testing.T) {
 	}
 }
 
+func t0MediaDirectory(t *testing.T, image string) string {
+	t.Helper()
+
+	media, err := os.MkdirTemp("", "odh-t0-media")
+	if err != nil {
+		t.Fatalf("create the media directory the container mounts: %v", err)
+	}
+	if err := os.Chmod(media, 0o755); err != nil {
+		t.Fatalf("make the media directory traversable for the container accounts: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = exec.Command(containerEngine, "run", "--rm", "-v", media+":/cleanup", image, "sh", "-c", "rm -rf /cleanup/*").Run()
+		_ = os.RemoveAll(media)
+	})
+	return media
+}
+
 func writeT0PrincipalKey(t *testing.T) string {
 	t.Helper()
 
