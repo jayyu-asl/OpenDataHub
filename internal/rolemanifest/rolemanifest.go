@@ -30,6 +30,10 @@ const (
 	DirectoryConfiguration = "config"
 	DirectoryLog           = "log"
 
+	RootPayload = "payload"
+	RootUnits   = "units"
+	RootHome    = "home"
+
 	PlaceholderArtifact = "{artifact}"
 	PlaceholderRole     = "{role}"
 	PlaceholderAccount  = "{account}"
@@ -86,11 +90,11 @@ type Roots struct {
 
 func (r Roots) Get(name string) (string, bool) {
 	switch name {
-	case "payload":
+	case RootPayload:
 		return r.Payload, true
-	case "units":
+	case RootUnits:
 		return r.Units, true
-	case "home":
+	case RootHome:
 		return r.Home, true
 	}
 	return "", false
@@ -605,9 +609,9 @@ func (m Manifest) PrincipalRole(principal string) (RoleInstance, bool) {
 
 func (m Manifest) checkRoots() error {
 	seen := make(map[string]string, 3)
-	for _, name := range []string{"payload", "units", "home"} {
+	for _, name := range []string{RootPayload, RootUnits, RootHome} {
 		root, _ := m.Roots.Get(name)
-		if !literalAbsolutePath(root) {
+		if !effect.LiteralAbsolutePath(root) {
 			return refuse(RuleSchema, "the %s root is not a literal absolute path: %s", name, root)
 		}
 		if previous, declared := seen[root]; declared {
@@ -628,7 +632,7 @@ func (m Manifest) Separation() error {
 	}
 	for _, directories := range declared {
 		for _, path := range directories.paths {
-			for _, outer := range []string{"payload", "units"} {
+			for _, outer := range []string{RootPayload, RootUnits} {
 				root, _ := m.Roots.Get(outer)
 				if path == root || strings.HasPrefix(path, root+"/") {
 					return refuse(RuleRootNesting, "the %s directory %s lies inside the %s root %s", directories.name, path, outer, root)
@@ -642,7 +646,7 @@ func (m Manifest) Separation() error {
 func (m Manifest) checkDirectories() error {
 	seen := make(map[string]bool, len(m.Families)+len(m.ManagementRoles))
 	for _, path := range m.ConfigurationDirectories() {
-		if !literalAbsolutePath(path) {
+		if !effect.LiteralAbsolutePath(path) {
 			return refuse(RuleSchema, "the rendered configuration directory %s is not a literal absolute path", path)
 		}
 		if seen[path] {
@@ -651,7 +655,7 @@ func (m Manifest) checkDirectories() error {
 		seen[path] = true
 	}
 	for _, path := range m.LogDirectories() {
-		if !literalAbsolutePath(path) {
+		if !effect.LiteralAbsolutePath(path) {
 			return refuse(RuleSchema, "the rendered log directory %s is not a literal absolute path", path)
 		}
 	}
@@ -919,19 +923,4 @@ func render(template string, values map[string]string) string {
 		rendered = strings.ReplaceAll(rendered, placeholder, value)
 	}
 	return rendered
-}
-
-func literalAbsolutePath(path string) bool {
-	if !strings.HasPrefix(path, "/") || path == "/" {
-		return false
-	}
-	if strings.Contains(path, "..") {
-		return false
-	}
-	for _, segment := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
-		if !effect.Literal(segment) {
-			return false
-		}
-	}
-	return true
 }
