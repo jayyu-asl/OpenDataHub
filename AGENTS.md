@@ -30,9 +30,13 @@ Five canonical triage roles map 1:1 to same-named labels: `needs-triage`, `needs
 
 Single-context: one `GLOSSARY.md` at the repo root plus `docs/adr/`. See `docs/agents/domain.md`.
 
+### Test environment
+
+Read `docs/agents/test-environment.md` before running database-backed or container-backed tests, or before adding a gate that needs a container: it records the local database ports and DSNs, the container networking constraints and the CI jobs.
+
 **ADR dates come from the system clock.** Run `date +%F` right before writing the file. `scripts/check-adr-dates.sh` requires a new ADR to carry today's date and an existing one to match the date of its first commit.
 
 ## Web UI design
 
-This project's Baseline target is Baseline 2024. See `~/.agents/skills/modern-web-guidance/SKILL.md`.
+Before writing or reviewing HTML, CSS or client-side JS, read `~/.agents/skills/modern-web-guidance/SKILL.md` and run its search first. This project's Baseline target is Baseline 2024.
 Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.
