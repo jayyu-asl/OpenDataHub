@@ -120,10 +120,23 @@ type fixtureOption func(*fixtureOptions)
 
 type fixtureOptions struct {
 	preflight bool
+	extend    func(t *testing.T, parts fixtureParts) (app.Dependencies, error)
+}
+
+type fixtureParts struct {
+	DB         *store.DB
+	Epoch      *epoch.Service
+	Attempts   *attempt.Manager
+	Operations *operation.Service
+	Inventory  *inventory.Service
 }
 
 func withPrivilegePreflight() fixtureOption {
 	return func(options *fixtureOptions) { options.preflight = true }
+}
+
+func withServices(extend func(t *testing.T, parts fixtureParts) (app.Dependencies, error)) fixtureOption {
+	return func(options *fixtureOptions) { options.extend = extend }
 }
 
 func newFixture(t *testing.T, db *store.DB, dsn string, options ...fixtureOption) *fixture {
@@ -215,7 +228,7 @@ agent:
 		t.Fatalf("build the auth service: %v", err)
 	}
 
-	registry := app.Registry(app.Dependencies{
+	dependencies := app.Dependencies{
 		Store:     db,
 		Auth:      accounts,
 		Epoch:     authority,
@@ -223,7 +236,25 @@ agent:
 		Operation: operations,
 		Preflight: preflight,
 		Compat:    compatService,
-	})
+	}
+	if settings.extend != nil {
+		extra, err := settings.extend(t, fixtureParts{
+			DB:         db,
+			Epoch:      authority,
+			Attempts:   attempts,
+			Operations: operations,
+			Inventory:  inventoryService,
+		})
+		if err != nil {
+			t.Fatalf("build the services of the fixture: %v", err)
+		}
+		dependencies.Bootstrap = extra.Bootstrap
+		dependencies.RolePrep = extra.RolePrep
+		dependencies.Delivery = extra.Delivery
+		dependencies.Coverage = extra.Coverage
+	}
+
+	registry := app.Registry(dependencies)
 	server := httptest.NewServer(registry.Handler(accounts))
 	t.Cleanup(server.Close)
 
