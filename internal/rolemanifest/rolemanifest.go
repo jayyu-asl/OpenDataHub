@@ -41,6 +41,11 @@ const (
 	RuleDuplicate          = "duplicate_declaration"
 	RuleActionScope        = "action_outside_its_family"
 	RulePathTraversal      = "path_traversal"
+	RulePrincipalHome      = "principal_home_outside_the_home_root"
+	RuleBootstrapPath      = "bootstrap_path_undeclared"
+	RuleBootstrapPlacement = "bootstrap_placement_undeclared"
+	RuleBootstrapMode      = "bootstrap_mode_malformed"
+	RuleBootstrapPrincipal = "bootstrap_principal_unknown"
 )
 
 type Refusal struct {
@@ -58,6 +63,8 @@ func refuse(rule, format string, args ...any) error {
 
 type Principal struct {
 	Account string `json:"account"`
+	Group   string `json:"group"`
+	Home    string `json:"home"`
 }
 
 type Roots struct {
@@ -160,6 +167,40 @@ type Wildcard struct {
 	Principal string `json:"principal"`
 }
 
+type BootstrapDirectory struct {
+	Path      string `json:"path"`
+	Mode      string `json:"mode"`
+	Principal string `json:"principal"`
+}
+
+type BootstrapPlacement struct {
+	Name        string `json:"name"`
+	Destination string `json:"destination"`
+	Mode        string `json:"mode"`
+	Principal   string `json:"principal"`
+}
+
+type BootstrapAgent struct {
+	Package            string `json:"package"`
+	Binary             string `json:"binary"`
+	ManagerAddress     string `json:"manager_address"`
+	StateDirectory     string `json:"state_directory"`
+	SSHHostKey         string `json:"ssh_host_key"`
+	EnrollmentUnit     string `json:"enrollment_unit"`
+	Configuration      string `json:"configuration"`
+	TrustAnchor        string `json:"trust_anchor"`
+	RoleManifest       string `json:"role_manifest"`
+	RoleManifestSchema string `json:"role_manifest_schema"`
+	EnrollmentToken    string `json:"enrollment_token"`
+}
+
+type Bootstrap struct {
+	Staging     BootstrapDirectory   `json:"staging"`
+	Directories []BootstrapDirectory `json:"directories"`
+	Placements  []BootstrapPlacement `json:"placements"`
+	Agent       BootstrapAgent       `json:"agent"`
+}
+
 type Manifest struct {
 	SchemaVersion      int                  `json:"schema_version"`
 	Principals         map[string]Principal `json:"principals"`
@@ -172,6 +213,7 @@ type Manifest struct {
 	ManagementRoles    []ManagementRole     `json:"management_roles"`
 	NativeActions      []NativeAction       `json:"native_actions"`
 	Wildcards          []Wildcard           `json:"wildcards"`
+	Bootstrap          Bootstrap            `json:"bootstrap"`
 }
 
 type RoleInstance struct {
@@ -321,6 +363,12 @@ func (m Manifest) check() error {
 			return refuse(RulePrincipalIdentity, "a privileged principal would become a component identity: %s", principal.Account)
 		}
 	}
+	if err := m.checkPrincipals(); err != nil {
+		return err
+	}
+	if err := m.checkBootstrap(); err != nil {
+		return err
+	}
 
 	for _, management := range m.ManagementRoles {
 		if _, declared := roles[management.Role]; declared {
@@ -385,6 +433,174 @@ func (m Manifest) check() error {
 	}
 
 	return m.checkWildcards(roles)
+}
+
+func (m Manifest) checkPrincipals() error {
+	for _, name := range []string{"a", "b"} {
+		principal := m.Principals[name]
+		if !effect.Literal(principal.Account) || !effect.Literal(principal.Group) {
+			return refuse(RuleSchema, "principal %s carries an account or group that is not a literal token", name)
+		}
+		if principal.Home != m.Roots.Home+"/"+principal.Account {
+			return refuse(RulePrincipalHome, "principal %s carries the home %s, not %s/%s", name, principal.Home, m.Roots.Home, principal.Account)
+		}
+	}
+	if m.Principals["a"].Group == m.Principals["b"].Account || m.Principals["b"].Group == m.Principals["a"].Account {
+		return refuse(RulePrincipalIdentity, "one principal would become the group of the other")
+	}
+	return nil
+}
+
+func (m Manifest) checkBootstrap() error {
+	bootstrap := m.Bootstrap
+
+	directories := make(map[string]string, len(bootstrap.Directories)+1)
+	if err := m.checkBootstrapDirectory(bootstrap.Staging, directories, true); err != nil {
+		return err
+	}
+	for _, directory := range bootstrap.Directories {
+		if err := m.checkBootstrapDirectory(directory, directories, false); err != nil {
+			return err
+		}
+	}
+
+	names := make(map[string]bool, len(bootstrap.Placements))
+	destinations := make(map[string]bool, len(bootstrap.Placements))
+	for _, placement := range bootstrap.Placements {
+		if !effect.Literal(placement.Name) {
+			return refuse(RuleBootstrapPlacement, "a placement name is not a literal token: %s", placement.Name)
+		}
+		if names[placement.Name] || destinations[placement.Destination] {
+			return refuse(RuleDuplicate, "a placement is declared twice: %s", placement.Name)
+		}
+		names[placement.Name] = true
+		destinations[placement.Destination] = true
+		if err := m.checkBootstrapPrincipal(placement.Principal); err != nil {
+			return err
+		}
+		if !validMode(placement.Mode) {
+			return refuse(RuleBootstrapMode, "the placement %s carries the mode %s", placement.Name, placement.Mode)
+		}
+		if !withinDirectory(placement.Destination, directories) {
+			return refuse(RuleBootstrapPath, "the placement %s lands in %s, which no declared directory contains", placement.Name, placement.Destination)
+		}
+	}
+
+	agent := bootstrap.Agent
+	for _, reference := range []string{agent.Configuration, agent.TrustAnchor, agent.RoleManifest, agent.RoleManifestSchema, agent.EnrollmentToken} {
+		if !names[reference] {
+			return refuse(RuleBootstrapPlacement, "the agent names the placement %q, which is not declared", reference)
+		}
+	}
+	if owner, declared := directories[agent.StateDirectory]; !declared || owner != "b" {
+		return refuse(RuleBootstrapPath, "the agent state directory %s is not a directory principal B owns", agent.StateDirectory)
+	}
+	if !effect.Literal(agent.Package) || !effect.Literal(agent.EnrollmentUnit) {
+		return refuse(RuleSchema, "the agent package or enrollment unit is not a literal token")
+	}
+	if !m.declaredPrincipalPackage("b", agent.Package) {
+		return refuse(RuleUnknownArtifact, "the agent package %s is not a package of principal B's management role", agent.Package)
+	}
+	return nil
+}
+
+func (m Manifest) checkBootstrapDirectory(directory BootstrapDirectory, declared map[string]string, staging bool) error {
+	if err := m.checkBootstrapPrincipal(directory.Principal); err != nil {
+		return err
+	}
+	if !validMode(directory.Mode) {
+		return refuse(RuleBootstrapMode, "the directory %s carries the mode %s", directory.Path, directory.Mode)
+	}
+	if _, duplicate := declared[directory.Path]; duplicate {
+		return refuse(RuleDuplicate, "a bootstrap directory is declared twice: %s", directory.Path)
+	}
+	if staging {
+		home := m.Principals[directory.Principal].Home
+		if !strings.HasPrefix(directory.Path, home+"/") {
+			return refuse(RuleBootstrapPath, "the staging directory %s is not inside the home %s of principal %s", directory.Path, home, directory.Principal)
+		}
+		declared[directory.Path] = directory.Principal
+		return nil
+	}
+	if !m.declaredManagementPath(directory.Path, directory.Principal) {
+		return refuse(RuleBootstrapPath, "no management role of principal %s declares the path %s", directory.Principal, directory.Path)
+	}
+	declared[directory.Path] = directory.Principal
+	return nil
+}
+
+func (m Manifest) checkBootstrapPrincipal(principal string) error {
+	if principal != "a" && principal != "b" {
+		return refuse(RuleBootstrapPrincipal, "a bootstrap declaration names the principal %q", principal)
+	}
+	return nil
+}
+
+func (m Manifest) declaredManagementPath(path, principal string) bool {
+	account := m.Principals[principal].Account
+	for _, management := range m.ManagementRoles {
+		if management.Account != account {
+			continue
+		}
+		for _, declared := range management.Paths {
+			if declared == path {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (m Manifest) declaredPrincipalPackage(principal, id string) bool {
+	account, declared := m.Principals[principal]
+	if !declared {
+		return false
+	}
+	for _, management := range m.ManagementRoles {
+		if management.Account != account.Account {
+			continue
+		}
+		for _, packageID := range management.Packages {
+			if packageID == id {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func withinDirectory(path string, directories map[string]string) bool {
+	for directory := range directories {
+		if path == directory || strings.HasPrefix(path, directory+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func validMode(mode string) bool {
+	if len(mode) != 4 {
+		return false
+	}
+	for _, digit := range mode {
+		if digit < '0' || digit > '7' {
+			return false
+		}
+	}
+	return true
+}
+
+func (m Manifest) PrincipalRole(principal string) (RoleInstance, bool) {
+	account, declared := m.Principals[principal]
+	if !declared {
+		return RoleInstance{}, false
+	}
+	for _, instance := range m.RoleInstances() {
+		if instance.Management && instance.Account == account.Account {
+			return instance, true
+		}
+	}
+	return RoleInstance{}, false
 }
 
 func (m Manifest) checkRoots() error {

@@ -19,6 +19,9 @@ const (
 	ProbeActuatorResult = "actuator_result"
 	ProbePatroniLeader  = "patroni_leader"
 	ProbePatroniReplica = "patroni_replica"
+	ProbeAccountPresent = "account_present"
+	ProbePathPresent    = "path_present"
+	ProbeAgentEnrolled  = "agent_enrolled"
 )
 
 const (
@@ -39,6 +42,10 @@ const (
 	StateInactive = "inactive"
 	StateLeader   = "leader"
 	StateReplica  = "replica"
+	StatePresent  = "present"
+	StateAbsent   = "absent"
+	StateEnrolled = "enrolled"
+	StatePending  = "pending"
 )
 
 var Families = []string{
@@ -61,6 +68,9 @@ var probes = map[string]struct{}{
 	ProbeActuatorResult: {},
 	ProbePatroniLeader:  {},
 	ProbePatroniReplica: {},
+	ProbeAccountPresent: {},
+	ProbePathPresent:    {},
+	ProbeAgentEnrolled:  {},
 }
 
 var refusalKinds = map[string]struct{}{
@@ -168,6 +178,13 @@ func Satisfies(probe, desiredState, observedState string) bool {
 		return wantsLeader(desiredState) && observedState == StateLeader
 	case ProbePatroniReplica:
 		return wantsReplica(desiredState) && observedState == StateReplica
+	case ProbeAccountPresent, ProbePathPresent:
+		if wantsAbsent(desiredState) {
+			return observedState == StateAbsent
+		}
+		return wantsPresent(desiredState) && observedState == StatePresent
+	case ProbeAgentEnrolled:
+		return wantsEnrolled(desiredState) && observedState == StateEnrolled
 	}
 	return false
 }
@@ -184,6 +201,10 @@ func ProbeSatisfied(probe, observedState string) bool {
 		return observedState == StateLeader
 	case ProbePatroniReplica:
 		return observedState == StateReplica
+	case ProbeAccountPresent, ProbePathPresent:
+		return observedState == StatePresent || observedState == StateAbsent
+	case ProbeAgentEnrolled:
+		return observedState == StateEnrolled || observedState == StatePending
 	}
 	return false
 }
@@ -197,7 +218,31 @@ func ObservedNotApplied(probe, desiredState, observedState string) bool {
 
 func measuredState(observedState string) bool {
 	switch observedState {
-	case StateActive, StateInactive, StateLeader, StateReplica:
+	case StateActive, StateInactive, StateLeader, StateReplica, StatePresent, StateAbsent, StateEnrolled, StatePending:
+		return true
+	}
+	return false
+}
+
+func wantsPresent(desiredState string) bool {
+	switch desiredState {
+	case "present", "created", "installed", "placed":
+		return true
+	}
+	return false
+}
+
+func wantsAbsent(desiredState string) bool {
+	switch desiredState {
+	case "absent", "removed":
+		return true
+	}
+	return false
+}
+
+func wantsEnrolled(desiredState string) bool {
+	switch desiredState {
+	case "enrolled", "present":
 		return true
 	}
 	return false
