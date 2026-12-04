@@ -157,6 +157,12 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return Refusal{Reason: err.Error()}
 	}
+	if privilegeSource != nil {
+		if gaps := coverage.Deployment(privilegeSource.manifest, privilegeSource.emitted); len(gaps) != 0 {
+			return Refusal{Reason: fmt.Sprintf("coverage: %s: %s/%s lacks %s", coverage.ReasonRoleNotCovered, gaps[0].Role, gaps[0].Instance, gaps[0].Entry)}
+		}
+	}
+
 	privilegeCoverage, err := coverageService(database, privilegeSource)
 	if err != nil {
 		return Refusal{Reason: err.Error()}

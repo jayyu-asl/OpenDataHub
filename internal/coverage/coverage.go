@@ -136,6 +136,41 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 	return report
 }
 
+func Deployment(manifest rolemanifest.Manifest, emitted privilege.Emitted) []Gap {
+	gaps := []Gap{}
+	consider := func(role, instance, unit, authority string) {
+		principal := privilege.PrincipalB
+		if authority == rolemanifest.AuthorityManagement {
+			principal = privilege.PrincipalA
+		}
+		account := manifest.Principals[principal].Account
+		admitted := listOf(emitted, principal)
+		for _, required := range RequiredEntries(unit) {
+			if admits(admitted, required) {
+				continue
+			}
+			gaps = append(gaps, Gap{
+				Role:      role,
+				Instance:  instance,
+				Unit:      unit,
+				Principal: principal,
+				Account:   account,
+				Hosts:     []string{},
+				Reason:    ReasonNoListEntry,
+				Entry:     required,
+			})
+		}
+	}
+
+	for _, instance := range manifest.RoleInstances() {
+		consider(instance.Role, instance.Instance, instance.Unit, instance.Authority)
+	}
+	for _, variable := range manifest.VariableCountRoles() {
+		consider(variable.Role, "*", variable.UnitPattern, variable.Authority)
+	}
+	return gaps
+}
+
 func RequiredEntries(unit string) []string {
 	required := make([]string, 0, len(controlVerbs))
 	for _, verb := range controlVerbs {
