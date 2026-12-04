@@ -92,18 +92,20 @@ type EpochAuthority interface {
 }
 
 type Options struct {
-	DB       *store.DB
-	Epoch    EpochAuthority
-	Lease    time.Duration
-	RetryMax int
+	DB         *store.DB
+	Epoch      EpochAuthority
+	Lease      time.Duration
+	RetryMax   int
+	Privileges PrivilegeRecorder
 }
 
 type Manager struct {
-	db       *store.DB
-	engine   store.Engine
-	epoch    EpochAuthority
-	lease    time.Duration
-	retryMax int
+	db         *store.DB
+	engine     store.Engine
+	epoch      EpochAuthority
+	lease      time.Duration
+	retryMax   int
+	privileges PrivilegeRecorder
 
 	selectClaimable string
 	claimIntent     string
@@ -143,16 +145,30 @@ type Renewal struct {
 }
 
 type ResultInput struct {
-	AgentID           string
-	AttemptID         string
-	Fence             int64
-	Outcome           string
-	RefusalKind       string
-	Probe             string
-	ObservedState     string
-	MissingPrivileges []string
-	EvictedThroughSeq uint64
-	CorrelationID     string
+	AgentID             string
+	AttemptID           string
+	Fence               int64
+	Outcome             string
+	RefusalKind         string
+	Probe               string
+	ObservedState       string
+	MissingPrivileges   []string
+	EffectivePrivileges []string
+	EvictedThroughSeq   uint64
+	CorrelationID       string
+}
+
+type EffectivePrivileges struct {
+	Host          string
+	State         string
+	Granted       []string
+	AgentID       string
+	Scope         string
+	CorrelationID string
+}
+
+type PrivilegeRecorder interface {
+	Record(ctx context.Context, tx *sql.Tx, read EffectivePrivileges) error
 }
 
 type intentRow struct {
@@ -191,7 +207,7 @@ func New(opts Options) (*Manager, error) {
 		retryMax = DefaultRetryMax
 	}
 
-	manager := &Manager{db: opts.DB, engine: opts.DB.Engine(), epoch: opts.Epoch, lease: lease, retryMax: retryMax}
+	manager := &Manager{db: opts.DB, engine: opts.DB.Engine(), epoch: opts.Epoch, lease: lease, retryMax: retryMax, privileges: opts.Privileges}
 	manager.selectClaimable = store.Bind(manager.engine, `SELECT t.intent_id, t.step_id, s.operation_id, o.scope, o.state, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence, t.retry_count, t.cancel_requested_at,
        CASE WHEN t.state = 'unresolved' AND t.effect_class = 'observe_first' AND t.retry_count = 0 THEN 1 ELSE 0 END AS probe_only
 FROM target_intent t
