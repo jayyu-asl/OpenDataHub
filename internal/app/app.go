@@ -8,6 +8,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
+	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
 	"github.com/jayyu-asl/OpenDataHub/internal/compat"
 	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
@@ -27,6 +28,7 @@ type Dependencies struct {
 	Inventory *inventory.Service
 	Operation *operation.Service
 	Coverage  *coverage.Service
+	Bootstrap *bootstrap.Service
 	Compat    *compat.Service
 }
 
@@ -42,6 +44,7 @@ func Registry(deps Dependencies) *api.Registry {
 	inventory.Register(registry, deps.Inventory)
 	operation.Register(registry, deps.Operation)
 	coverage.Register(registry, deps.Coverage)
+	bootstrap.Register(registry, deps.Bootstrap)
 	compat.Register(registry, deps.Compat)
 	if deps.UI != nil {
 		registry.SetFallback(deps.UI)

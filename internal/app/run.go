@@ -15,6 +15,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/agentchannel"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
+	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
 	"github.com/jayyu-asl/OpenDataHub/internal/compat"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
 	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
@@ -130,7 +131,11 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "attempt: " + err.Error()}
 	}
 
-	privilegeCoverage, err := coverageSource(database, cfg)
+	privilegeSource, err := loadPrivilegeSource(cfg)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+	privilegeCoverage, err := coverageService(database, privilegeSource)
 	if err != nil {
 		return Refusal{Reason: err.Error()}
 	}
@@ -160,6 +165,11 @@ func Run(ctx context.Context, opts Options) error {
 	inventoryService, err := inventory.New(inventory.Options{DB: database, Epoch: authority})
 	if err != nil {
 		return Refusal{Reason: "inventory: " + err.Error()}
+	}
+
+	bootstrapService, err := bootstrapSource(database, authority, cfg, identity, privilegeSource, inventoryService, attempts, operations)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
 	}
 
 	channel, err := agentchannel.New(agentchannel.Options{
@@ -193,7 +203,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Compat: compatibility}
+	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Bootstrap: bootstrapService, Compat: compatibility}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
@@ -203,7 +213,14 @@ func Run(ctx context.Context, opts Options) error {
 	return serve(ctx, server, listener, channel.GRPCServer(channelTLS), agentListener)
 }
 
-func coverageSource(database *store.DB, cfg config.Config) (*coverage.Service, error) {
+type privilegeSources struct {
+	manifest     rolemanifest.Manifest
+	emitted      privilege.Emitted
+	manifestPath string
+	schemaPath   string
+}
+
+func loadPrivilegeSource(cfg config.Config) (*privilegeSources, error) {
 	if cfg.RoleManifest.Path == "" {
 		return nil, nil
 	}
@@ -220,7 +237,56 @@ func coverageSource(database *store.DB, cfg config.Config) (*coverage.Service, e
 	if err != nil {
 		return nil, err
 	}
-	return coverage.New(coverage.Options{DB: database, Manifest: manifest, Emitted: emitted})
+	return &privilegeSources{
+		manifest:     manifest,
+		emitted:      emitted,
+		manifestPath: cfg.RoleManifest.Path,
+		schemaPath:   cfg.RoleManifest.SchemaPath,
+	}, nil
+}
+
+func coverageService(database *store.DB, source *privilegeSources) (*coverage.Service, error) {
+	if source == nil {
+		return nil, nil
+	}
+	return coverage.New(coverage.Options{DB: database, Manifest: source.manifest, Emitted: source.emitted})
+}
+
+func bootstrapSource(database *store.DB, authority *epoch.Service, cfg config.Config, identity *keystore.Identity, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service) (*bootstrap.Service, error) {
+	if source == nil || cfg.Bootstrap.SSHKeyPath == "" {
+		return nil, nil
+	}
+
+	manifestSource, err := os.ReadFile(source.manifestPath)
+	if err != nil {
+		return nil, err
+	}
+	schemaSource, err := os.ReadFile(source.schemaPath)
+	if err != nil {
+		return nil, err
+	}
+
+	return bootstrap.New(bootstrap.Options{
+		DB:                 database,
+		Epoch:              authority,
+		Inventory:          hosts,
+		Attempts:           attempts,
+		Operations:         operations,
+		Manifest:           source.manifest,
+		Emitted:            source.emitted,
+		SSHKeyPath:         cfg.Bootstrap.SSHKeyPath,
+		Port:               portOfBootstrap(cfg),
+		TrustAnchor:        identity.RootPEM,
+		RoleManifest:       manifestSource,
+		RoleManifestSchema: schemaSource,
+	})
+}
+
+func portOfBootstrap(cfg config.Config) int {
+	if cfg.Bootstrap.Port == nil {
+		return 0
+	}
+	return *cfg.Bootstrap.Port
 }
 
 func loadIdentity(ctx context.Context, cfg config.Config) (*keystore.Identity, error) {
