@@ -42,6 +42,7 @@ const (
 	RuleActionScope        = "action_outside_its_family"
 	RulePathTraversal      = "path_traversal"
 	RulePrincipalHome      = "principal_home_outside_the_home_root"
+	RuleRootNesting        = "root_nested"
 	RuleBootstrapPath      = "bootstrap_path_undeclared"
 	RuleBootstrapPlacement = "bootstrap_placement_undeclared"
 	RuleBootstrapMode      = "bootstrap_mode_malformed"
@@ -231,13 +232,14 @@ type RoleInstance struct {
 }
 
 type VariableRole struct {
-	Family      string
-	Role        string
-	Authority   string
-	Account     string
-	Group       string
-	PathRoots   []string
-	UnitPattern string
+	Family       string
+	Role         string
+	Authority    string
+	Account      string
+	Group        string
+	HomeRequired bool
+	PathRoots    []string
+	UnitPattern  string
 }
 
 func Load(manifestPath, schemaPath string) (Manifest, error) {
@@ -612,6 +614,26 @@ func (m Manifest) checkRoots() error {
 		}
 		seen[root] = name
 	}
+	return m.Separation()
+}
+
+func (m Manifest) Separation() error {
+	separated := []string{"payload", "config", "state", "log"}
+	for outer, name := range separated {
+		root, _ := m.Roots.Get(name)
+		for inner, other := range separated {
+			if inner <= outer {
+				continue
+			}
+			candidate, _ := m.Roots.Get(other)
+			if strings.HasPrefix(candidate, root+"/") {
+				return refuse(RuleRootNesting, "the %s root %s lies inside the %s root %s", other, candidate, name, root)
+			}
+			if strings.HasPrefix(root, candidate+"/") {
+				return refuse(RuleRootNesting, "the %s root %s lies inside the %s root %s", name, root, other, candidate)
+			}
+		}
+	}
 	return nil
 }
 
@@ -735,13 +757,14 @@ func (m Manifest) VariableCountRoles() []VariableRole {
 				continue
 			}
 			roles = append(roles, VariableRole{
-				Family:      family.Family,
-				Role:        role.Role,
-				Authority:   role.Authority,
-				Account:     family.Account,
-				Group:       family.Group,
-				PathRoots:   role.PathRoots,
-				UnitPattern: effect.RoleUnitName(role.Role, "*"),
+				Family:       family.Family,
+				Role:         role.Role,
+				Authority:    role.Authority,
+				Account:      family.Account,
+				Group:        family.Group,
+				HomeRequired: family.HomeRequired,
+				PathRoots:    role.PathRoots,
+				UnitPattern:  effect.RoleUnitName(role.Role, "*"),
 			})
 		}
 	}
