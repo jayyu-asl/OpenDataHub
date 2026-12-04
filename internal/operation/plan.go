@@ -16,6 +16,9 @@ const (
 	ProbeActuatorResult = "actuator_result"
 	ProbePatroniLeader  = "patroni_leader"
 	ProbePatroniReplica = "patroni_replica"
+	ProbeAccountPresent = "account_present"
+	ProbePathPresent    = "path_present"
+	ProbeAgentEnrolled  = "agent_enrolled"
 
 	EffectSafelyRetransmittable = "safely_retransmittable"
 	EffectObserveFirst          = "observe_first"
@@ -73,6 +76,9 @@ var probes = map[string]struct{}{
 	ProbeActuatorResult: {},
 	ProbePatroniLeader:  {},
 	ProbePatroniReplica: {},
+	ProbeAccountPresent: {},
+	ProbePathPresent:    {},
+	ProbeAgentEnrolled:  {},
 }
 
 var effectClasses = map[string]struct{}{
