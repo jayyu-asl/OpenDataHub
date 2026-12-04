@@ -260,7 +260,9 @@ func (s *Service) execute(ctx context.Context, session *runner, input RunInput, 
 	}
 
 	result.probe = claimed.Probe
-	result.operation = claimed.Instance
+	if result.refusalKind != "" {
+		result.operation = claimed.Instance
+	}
 	if result.missing == nil {
 		result.missing = []string{}
 	}

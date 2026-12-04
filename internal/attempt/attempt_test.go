@@ -699,6 +699,7 @@ func TestAnAttributableNativeFailureEndsFailedWithItsRefusalKind(t *testing.T) {
 				RefusalKind:       kind,
 				Probe:             effect.ProbeUnitActive,
 				ObservedState:     effect.StateInactive,
+				Operation:         "unit_start",
 				MissingPrivileges: []string{"/usr/bin/systemctl start odh-hdfs-datanode.service"},
 			})
 			if !decision.Accepted || decision.Reason != attempt.IntentFailed {
