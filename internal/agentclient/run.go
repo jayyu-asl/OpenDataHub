@@ -43,7 +43,6 @@ var permanentResultReasons = []string{
 	"agent_mismatch",
 	"epoch_stale",
 	"epoch_unknown",
-	"epoch_not_held",
 	"evidence_evicted",
 }
 

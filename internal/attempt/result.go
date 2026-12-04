@@ -31,6 +31,9 @@ func (m *Manager) Result(ctx context.Context, input ResultInput) (Decision, erro
 	if agentID == "" || attemptID == "" {
 		return Decision{Reason: ReasonUnknownAttempt}, nil
 	}
+	if !m.holds() {
+		return Decision{Reason: ReasonEpochNotHeld}, nil
+	}
 
 	var decision Decision
 	err := m.db.WithTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
