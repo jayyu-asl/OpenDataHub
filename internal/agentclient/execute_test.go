@@ -451,6 +451,207 @@ func TestAHostMissingTheEntryIsAPolicyRefusalNamingTheOperationTheCommandAndTheL
 	}
 }
 
+func TestAFailureSudoDidNotDenyIsNeverAPolicyRefusal(t *testing.T) {
+	attempted := "/usr/bin/systemctl start odh-namenode-nn1.service"
+
+	failures := []struct {
+		name   string
+		stderr string
+	}{
+		{name: "the command ran and its own service refused it", stderr: "Job for odh-namenode-nn1.service failed: Permission denied"},
+		{name: "the command ran and needed another identity", stderr: "systemctl: must be root to start units"},
+		{name: "the command ran and wanted a password", stderr: "Failed to connect to bus: Interactive authentication required"},
+		{name: "sudo could not execute the command", stderr: "sudo: /usr/bin/systemctl: command not found"},
+		{name: "sudo answered in another language", stderr: "sudo: se requiere una contraseña"},
+		{name: "sudo refused for a reason no denial states", stderr: "sudo: effective uid is not 0"},
+	}
+
+	for _, tc := range failures {
+		t.Run(tc.name, func(t *testing.T) {
+			commands := &recorder{fail: map[string]error{
+				entry.SudoPath + " " + entry.NonInteractive + " " + attempted: errors.New(tc.stderr),
+			}}
+			executor := agentclient.Executor{Admission: admission(t), Run: commands.run}
+
+			worked := executor.Execute(context.Background(), &agentv1.Effect{
+				Kind: effect.KindUnitStart,
+				Unit: "odh-namenode-nn1.service",
+			}, effect.ProbeUnitActive)
+			if worked.RefusalKind != effect.RefusalCommandFailed {
+				t.Fatalf("worked = %+v, want command_failed for %q", worked, tc.stderr)
+			}
+			if worked.Command != attempted {
+				t.Fatalf("command = %q, want the literal command line that failed", worked.Command)
+			}
+			if worked.MissingList != "" || len(worked.MissingPrivileges) != 0 {
+				t.Fatalf("worked = %+v, want no missing list: nothing was refused by policy", worked)
+			}
+			if len(commands.calls) != 1 {
+				t.Fatalf("commands = %+v, want the failed command and no probe", commands.calls)
+			}
+		})
+	}
+}
+
+func TestAFailureToObserveIsNeverAPolicyRefusal(t *testing.T) {
+	commands := &recorder{
+		answer: map[string]string{},
+		fail: map[string]error{
+			effect.SystemctlPath + " is-active odh-namenode-nn1.service": errors.New("Failed to connect to bus: Permission denied"),
+		},
+	}
+	executor := agentclient.Executor{Admission: admission(t), Run: commands.run}
+
+	worked := executor.Execute(context.Background(), &agentv1.Effect{
+		Kind: effect.KindUnitStart,
+		Unit: "odh-namenode-nn1.service",
+	}, effect.ProbeUnitActive)
+	if worked.RefusalKind != effect.RefusalCommandFailed {
+		t.Fatalf("worked = %+v, want command_failed: the effect ran and the probe failed", worked)
+	}
+	if worked.Command != "/usr/bin/systemctl start odh-namenode-nn1.service" {
+		t.Fatalf("command = %q, want the literal command line that ran", worked.Command)
+	}
+	if worked.MissingList != "" || len(worked.MissingPrivileges) != 0 {
+		t.Fatalf("worked = %+v, want no missing list for an unprivileged probe failure", worked)
+	}
+}
+
+func TestARefusalThatIsNotAPolicyRefusalNamesTheOperationAndTheCommand(t *testing.T) {
+	commands := &recorder{answer: map[string]string{
+		effect.SystemctlPath + " is-active odh-namenode-nn1.service": "inactive\n",
+	}}
+	executor := agentclient.Executor{Admission: admission(t), Run: commands.run}
+
+	worked := executor.Execute(context.Background(), &agentv1.Effect{
+		Kind: effect.KindUnitStart,
+		Unit: "odh-namenode-nn1.service",
+	}, effect.ProbeUnitActive)
+	if worked.RefusalKind != effect.RefusalWrongTargetState {
+		t.Fatalf("worked = %+v, want wrong_target_state", worked)
+	}
+	if worked.Operation != "unit_start" {
+		t.Fatalf("operation = %q, want unit_start", worked.Operation)
+	}
+	if worked.Command != "/usr/bin/systemctl start odh-namenode-nn1.service" {
+		t.Fatalf("command = %q, want the literal command line that ran", worked.Command)
+	}
+	if worked.MissingList != "" || len(worked.MissingPrivileges) != 0 {
+		t.Fatalf("worked = %+v, want no missing list: the host permitted the command", worked)
+	}
+}
+
+type unitHost struct {
+	state string
+	deny  bool
+	calls []call
+}
+
+func (h *unitHost) run(_ context.Context, path string, arguments ...string) (string, string, error) {
+	recorded := call{path: path, arguments: arguments}
+	h.calls = append(h.calls, recorded)
+	if path == entry.SudoPath && h.deny {
+		denial := "sudo: Sorry, user odh-agent is not allowed to execute '" + strings.Join(arguments[1:], " ") + "' as root on node-a."
+		return "", denial, errors.New("exit status 1")
+	}
+	if path == entry.SudoPath {
+		if len(arguments) == 4 && arguments[2] == "start" {
+			h.state = effect.StateActive
+		}
+		return "", "", nil
+	}
+	if path == effect.SystemctlPath && len(arguments) == 2 && arguments[0] == "is-active" {
+		return h.state + "\n", "", nil
+	}
+	return "", "", errors.New("the host was asked to run " + recorded.commandLine())
+}
+
+func TestAPolicyRefusalLeavesTheTargetStateUnchanged(t *testing.T) {
+	refused := &unitHost{state: effect.StateInactive, deny: true}
+	executor := agentclient.Executor{Admission: admission(t), Run: refused.run}
+
+	worked := executor.Execute(context.Background(), &agentv1.Effect{
+		Kind: effect.KindUnitStart,
+		Unit: "odh-namenode-nn1.service",
+	}, effect.ProbeUnitActive)
+	if worked.RefusalKind != effect.RefusalPolicyRefused {
+		t.Fatalf("worked = %+v, want policy_refused", worked)
+	}
+	if refused.state != effect.StateInactive {
+		t.Fatalf("target state = %q, want it unchanged: the command was refused before it ran", refused.state)
+	}
+	if len(refused.calls) != 1 {
+		t.Fatalf("commands = %+v, want the refused command and nothing else", refused.calls)
+	}
+
+	permitted := &unitHost{state: effect.StateInactive}
+	allowed := agentclient.Executor{Admission: admission(t), Run: permitted.run}
+	if worked := allowed.Execute(context.Background(), &agentv1.Effect{
+		Kind: effect.KindUnitStart,
+		Unit: "odh-namenode-nn1.service",
+	}, effect.ProbeUnitActive); worked.RefusalKind != "" || worked.ObservedState != effect.StateActive {
+		t.Fatalf("worked = %+v, want the permitted command to change the target state", worked)
+	}
+	if permitted.state != effect.StateActive {
+		t.Fatalf("target state = %q, want active after the permitted command", permitted.state)
+	}
+}
+
+func admittedControls(t *testing.T) string {
+	t.Helper()
+
+	texts := make([]string, 0, 64)
+	for _, control := range admission(t).Controls() {
+		texts = append(texts, control.Account+" "+control.Text())
+	}
+	return strings.Join(texts, "\n")
+}
+
+func emittedLists(t *testing.T) string {
+	t.Helper()
+
+	lists := make([]string, 0, 2)
+	for _, list := range emitted(t).Lists {
+		lists = append(lists, list.Account+"\n"+list.Sudoers)
+	}
+	return strings.Join(lists, "\n")
+}
+
+func TestATimeoutAndItsRetryRunTheSameEntryAndWidenNothing(t *testing.T) {
+	admitted := admission(t)
+	controls := admittedControls(t)
+	lists := emittedLists(t)
+	attempted := entry.SudoPath + " " + entry.NonInteractive + " /usr/bin/systemctl start odh-namenode-nn1.service"
+	work := &agentv1.Effect{Kind: effect.KindUnitStart, Unit: "odh-namenode-nn1.service"}
+
+	timedOut := &recorder{fail: map[string]error{attempted: context.DeadlineExceeded}}
+	first := agentclient.Executor{Admission: admitted, Run: timedOut.run}
+	if worked := first.Execute(context.Background(), work, effect.ProbeUnitActive); worked.RefusalKind != effect.RefusalCommandFailed {
+		t.Fatalf("the timed-out attempt = %+v, want command_failed", worked)
+	}
+
+	retried := &recorder{answer: map[string]string{
+		effect.SystemctlPath + " is-active odh-namenode-nn1.service": "active\n",
+	}}
+	second := agentclient.Executor{Admission: admitted, Run: retried.run}
+	if worked := second.Execute(context.Background(), work, effect.ProbeUnitActive); worked.RefusalKind != "" {
+		t.Fatalf("the retry = %+v, want the same effect to run", worked)
+	}
+
+	if len(timedOut.calls) != 1 || len(retried.calls) != 2 {
+		t.Fatalf("commands = %+v / %+v, want the same single entry before and after the timeout", timedOut.calls, retried.calls)
+	}
+	if timedOut.calls[0].commandLine() != retried.calls[0].commandLine() {
+		t.Fatalf("the retry ran %q, want the entry of the first attempt %q", retried.calls[0].commandLine(), timedOut.calls[0].commandLine())
+	}
+	if got := admittedControls(t); got != controls {
+		t.Fatalf("the admitted controls changed after a timeout:\n%s\n%s", controls, got)
+	}
+	if got := emittedLists(t); got != lists {
+		t.Fatalf("the emitted lists changed after a timeout:\n%s\n%s", lists, got)
+	}
+}
+
 func TestANativeFailureIsCommandFailedWithADigestOfTheError(t *testing.T) {
 	commands := &recorder{fail: map[string]error{
 		entry.SudoPath + " -n /usr/bin/systemctl start odh-hive-metastore-hms1.service": errors.New("Failed to connect to bus: Host is down"),
