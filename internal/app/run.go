@@ -21,6 +21,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
+	"github.com/jayyu-asl/OpenDataHub/internal/handoff"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
@@ -197,6 +198,11 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: err.Error()}
 	}
 
+	handoffService, err := handoffSource(database, privilegeSource, inventoryService, privilegePreflight, rolePreparationService)
+	if err != nil {
+		return Refusal{Reason: "handoff: " + err.Error()}
+	}
+
 	channel, err := agentchannel.New(agentchannel.Options{
 		DB:       database,
 		Identity: *identity,
@@ -228,7 +234,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Bootstrap: bootstrapService, RolePrep: rolePreparationService, Compat: compatibility}
+	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Bootstrap: bootstrapService, RolePrep: rolePreparationService, Handoff: handoffService, Compat: compatibility}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
@@ -252,6 +258,7 @@ func roleManifest(cfg config.Config) (rolemanifest.Manifest, bool, error) {
 type privilegeSources struct {
 	manifest     rolemanifest.Manifest
 	emitted      privilege.Emitted
+	pinned       distribution.Manifest
 	manifestPath string
 	schemaPath   string
 }
@@ -272,6 +279,7 @@ func loadPrivilegeSource(cfg config.Config, manifest rolemanifest.Manifest, decl
 	return &privilegeSources{
 		manifest:     manifest,
 		emitted:      emitted,
+		pinned:       pinned,
 		manifestPath: cfg.RoleManifest.Path,
 		schemaPath:   cfg.RoleManifest.SchemaPath,
 	}, nil
@@ -282,6 +290,27 @@ func coverageService(database *store.DB, source *privilegeSources) (*coverage.Se
 		return nil, nil
 	}
 	return coverage.New(coverage.Options{DB: database, Manifest: source.manifest, Emitted: source.emitted})
+}
+
+func handoffSource(database *store.DB, source *privilegeSources, hosts *inventory.Service, privileges *privilegepreflight.Service, preparation *roleprep.Service) (*handoff.Service, error) {
+	if source == nil {
+		return nil, nil
+	}
+
+	options := handoff.Options{
+		DB:        database,
+		Manifest:  source.manifest,
+		Emitted:   source.emitted,
+		Pinned:    source.pinned,
+		Inventory: hosts,
+	}
+	if privileges != nil {
+		options.Preflight = privileges
+	}
+	if preparation != nil {
+		options.DataPaths = preparation
+	}
+	return handoff.New(options)
 }
 
 func bootstrapSource(database *store.DB, authority *epoch.Service, cfg config.Config, identity *keystore.Identity, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service) (*bootstrap.Service, error) {
