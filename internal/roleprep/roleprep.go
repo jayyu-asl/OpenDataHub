@@ -222,12 +222,13 @@ func placementOf(manifest rolemanifest.Manifest, cluster string, intended invent
 		for _, variable := range manifest.VariableCountRoles() {
 			if variable.Role == intended.Role {
 				declared = rolemanifest.RoleInstance{
-					Family:    variable.Family,
-					Role:      variable.Role,
-					Instance:  intended.Instance,
-					Account:   variable.Account,
-					Group:     variable.Group,
-					PathRoots: variable.PathRoots,
+					Family:       variable.Family,
+					Role:         variable.Role,
+					Instance:     intended.Instance,
+					Account:      variable.Account,
+					Group:        variable.Group,
+					HomeRequired: variable.HomeRequired,
+					PathRoots:    variable.PathRoots,
 				}
 				found = true
 				break
