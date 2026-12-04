@@ -43,7 +43,6 @@ const (
 
 	Window = 4 * time.Hour
 
-	managerScope = "*"
 	managerActor = "manager"
 	idBytes      = 16
 )
@@ -201,7 +200,7 @@ func (s *Service) Start(ctx context.Context, actor string, agentVersion string) 
 		return audit.Append(ctx, tx, s.engine, audit.Event{
 			Actor:           actor,
 			Effective:       actor,
-			Scope:           managerScope,
+			Scope:           api.ManagerScope,
 			Action:          ActionStart,
 			ObjectType:      ObjectTransition,
 			ObjectID:        transitionID,
@@ -296,7 +295,7 @@ func (s *Service) RecordAcceptedUse(ctx context.Context, verdict Verdict, actor 
 		return nil
 	}
 	if strings.TrimSpace(scope) == "" {
-		scope = managerScope
+		scope = api.ManagerScope
 	}
 	detail := map[string]any{
 		"agent_version":   verdict.AgentVersion,
@@ -340,7 +339,7 @@ func (s *Service) retireExpired(ctx context.Context, tx *sql.Tx) error {
 	return audit.Append(ctx, tx, s.engine, audit.Event{
 		Actor:           managerActor,
 		Effective:       managerActor,
-		Scope:           managerScope,
+		Scope:           api.ManagerScope,
 		Action:          ActionExpired,
 		ObjectType:      ObjectTransition,
 		ObjectID:        transition.TransitionID,
@@ -379,7 +378,7 @@ func (s *Service) expire(ctx context.Context, transition Transition) error {
 		return audit.Append(ctx, tx, s.engine, audit.Event{
 			Actor:           managerActor,
 			Effective:       managerActor,
-			Scope:           managerScope,
+			Scope:           api.ManagerScope,
 			Action:          ActionExpired,
 			ObjectType:      ObjectTransition,
 			ObjectID:        transition.TransitionID,

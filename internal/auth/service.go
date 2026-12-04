@@ -9,7 +9,6 @@ import (
 )
 
 const (
-	managerScope = "*"
 	wildcard     = "*"
 	anonymous    = "anonymous"
 	unknownActor = "unknown"

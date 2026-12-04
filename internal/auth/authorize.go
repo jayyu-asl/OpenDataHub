@@ -63,7 +63,7 @@ func (s *Service) Authorize(ctx context.Context, r *http.Request, op api.Operati
 
 	principal.Scope = requested
 	if principal.Scope == "" {
-		principal.Scope = managerScope
+		principal.Scope = api.ManagerScope
 	}
 
 	if op.Grant != (api.Grant{}) {
@@ -97,7 +97,7 @@ func (s *Service) appendCrossClusterImpact(ctx context.Context, r *http.Request,
 	event := audit.Event{
 		Actor:           principal.Identity,
 		Effective:       principal.Effective,
-		Scope:           managerScope,
+		Scope:           api.ManagerScope,
 		Action:          actionAuthorize,
 		ObjectType:      objectRoute,
 		ObjectID:        op.ID,
@@ -360,17 +360,17 @@ func requiredGrant(op api.Operation, requested string) api.Grant {
 		required.Scope = requested
 	}
 	if op.ManagerWide {
-		required.Scope = managerScope
+		required.Scope = api.ManagerScope
 	}
 	return required
 }
 
 func checkGrants(grants []api.Grant, required api.Grant, managerWide bool) error {
 	for _, grant := range grants {
-		if managerWide && grant.Scope != managerScope {
+		if managerWide && grant.Scope != api.ManagerScope {
 			continue
 		}
-		if grant.Scope != managerScope && grant.Scope != required.Scope {
+		if grant.Scope != api.ManagerScope && grant.Scope != required.Scope {
 			continue
 		}
 		if grant.Verb != wildcard && grant.Verb != required.Verb {

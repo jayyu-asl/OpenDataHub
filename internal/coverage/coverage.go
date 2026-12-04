@@ -14,8 +14,6 @@ import (
 )
 
 const (
-	ManagerScope = "*"
-
 	ReasonUndeclaredRole = "undeclared_role"
 	ReasonNoListEntry    = "no_list_entry"
 	ReasonRoleNotCovered = "role_not_covered"
@@ -104,7 +102,7 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 			report.Uncovered = append(report.Uncovered, Gap{
 				Role:     item.Role,
 				Instance: item.Instance,
-				Hosts:    hostsOf(item),
+				Hosts:    HostsOf(item),
 				Reason:   ReasonUndeclaredRole,
 			})
 			continue
@@ -123,7 +121,7 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 				Unit:      placement.Unit,
 				Principal: placement.Principal,
 				Account:   placement.Account,
-				Hosts:     hostsOf(item),
+				Hosts:     HostsOf(item),
 				Reason:    ReasonNoListEntry,
 				Entry:     required,
 			})
@@ -225,11 +223,11 @@ func placementOf(manifest rolemanifest.Manifest, intended Intended, unit, author
 		Unit:      unit,
 		Principal: principal,
 		Account:   manifest.Principals[principal].Account,
-		Hosts:     hostsOf(intended),
+		Hosts:     HostsOf(intended),
 	}
 }
 
-func hostsOf(intended Intended) []string {
+func HostsOf(intended Intended) []string {
 	if intended.Hosts == nil {
 		return []string{}
 	}
@@ -289,7 +287,7 @@ func (s *Service) intended(ctx context.Context, scope string) ([]Intended, error
 
 	query := "SELECT h.dns_name, r.role, r.instance FROM host_intended_role r JOIN host h ON h.host_id = r.host_id"
 	arguments := []any{}
-	if scope != ManagerScope {
+	if scope != api.ManagerScope {
 		query += " WHERE h.cluster_name = ?"
 		arguments = append(arguments, scope)
 	}

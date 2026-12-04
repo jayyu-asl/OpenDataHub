@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
@@ -26,7 +27,6 @@ const (
 
 	objectEpoch   = "controller_epoch"
 	objectID      = "1"
-	managerScope  = "*"
 	stateLost     = "lost"
 	stateReleased = "released"
 
@@ -296,7 +296,7 @@ func (s *Service) takeoverEvent(previous Status, current Status) audit.Event {
 	return audit.Event{
 		Actor:           current.Holder,
 		Effective:       current.Holder,
-		Scope:           managerScope,
+		Scope:           api.ManagerScope,
 		Action:          actionTakeover,
 		ObjectType:      objectEpoch,
 		ObjectID:        objectID,
@@ -331,7 +331,7 @@ func (s *Service) event(action string, value int64, newState string, reason stri
 	return audit.Event{
 		Actor:           s.holder,
 		Effective:       s.holder,
-		Scope:           managerScope,
+		Scope:           api.ManagerScope,
 		Action:          action,
 		ObjectType:      objectEpoch,
 		ObjectID:        objectID,
