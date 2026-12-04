@@ -3,13 +3,15 @@ package entry
 import "strings"
 
 const (
-	SystemctlPath = "/usr/bin/systemctl"
-	InstallPath   = "/usr/bin/install"
-	GroupaddPath  = "/usr/sbin/groupadd"
-	UseraddPath   = "/usr/sbin/useradd"
-	Sha256sumPath = "/usr/bin/sha256sum"
-	DnfPath       = "/usr/bin/dnf"
-	NologinShell  = "/sbin/nologin"
+	SudoPath       = "/usr/bin/sudo"
+	NonInteractive = "-n"
+	SystemctlPath  = "/usr/bin/systemctl"
+	InstallPath    = "/usr/bin/install"
+	GroupaddPath   = "/usr/sbin/groupadd"
+	UseraddPath    = "/usr/sbin/useradd"
+	Sha256sumPath  = "/usr/bin/sha256sum"
+	DnfPath        = "/usr/bin/dnf"
+	NologinShell   = "/sbin/nologin"
 )
 
 type Entry struct {
@@ -30,6 +32,12 @@ func (e Entry) Argv() []string {
 	argv := make([]string, 0, len(e.Arguments)+1)
 	argv = append(argv, e.Command)
 	return append(argv, e.Arguments...)
+}
+
+func (e Entry) SudoArgv() []string {
+	argv := make([]string, 0, len(e.Arguments)+3)
+	argv = append(argv, SudoPath, NonInteractive)
+	return append(argv, e.Argv()...)
 }
 
 func (e Entry) Text() string {
