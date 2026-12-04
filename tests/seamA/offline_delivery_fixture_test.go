@@ -45,7 +45,8 @@ type deliveryHost struct {
 
 	mu        sync.Mutex
 	commands  []string
-	documents map[string][]byte
+	files     map[string][]byte
+	payloads  map[string]bool
 	installed map[string]bool
 	paths     map[string]string
 	units     map[string]hostUnit
@@ -76,7 +77,8 @@ func newDeliveryHost(t *testing.T, authorized ssh.PublicKey) *deliveryHost {
 		address:     listener.Addr().String(),
 		fingerprint: ssh.FingerprintSHA256(signer.PublicKey()),
 		listener:    listener,
-		documents:   map[string][]byte{},
+		files:       map[string][]byte{},
+		payloads:    map[string]bool{},
 		installed:   map[string]bool{},
 		paths:       map[string]string{},
 		units:       map[string]hostUnit{},
@@ -176,10 +178,23 @@ func (h *deliveryHost) answer(command string) (string, string, int) {
 		}
 		return h.listing, "", 0
 	case argv[0] == "/usr/bin/cat" && len(argv) == 2:
-		if content, present := h.documents[argv[1]]; present {
+		if content, present := h.files[argv[1]]; present {
 			return string(content), "", 0
 		}
 		return "", "cat: " + argv[1] + ": No such file or directory\n", 1
+	case argv[0] == "/usr/bin/find" && len(argv) == 4 && argv[2] == "-type" && argv[3] == "f":
+		if !h.payloads[argv[1]] {
+			return "", "find: '" + argv[1] + "': No such file or directory\n", 1
+		}
+		prefix := argv[1] + "/"
+		found := make([]string, 0, len(h.files))
+		for path := range h.files {
+			if strings.HasPrefix(path, prefix) {
+				found = append(found, path)
+			}
+		}
+		sort.Strings(found)
+		return strings.Join(found, "\n") + "\n", "", 0
 	case argv[0] == "/usr/bin/rpm" && len(argv) == 3 && argv[1] == "--query":
 		if h.installed[argv[2]] {
 			return argv[2] + "-1.0.0-1.x86_64\n", "", 0
@@ -213,16 +228,38 @@ func (h *deliveryHost) answer(command string) (string, string, int) {
 }
 
 func (h *deliveryHost) privileged(argv []string) (string, string, int) {
-	if argv[0] != entry.DnfPath {
-		return "", "sudo: " + argv[0] + ": command not found\n", 1
-	}
-	for index, argument := range argv {
-		if argument == "install" {
-			for _, name := range argv[index+1:] {
-				h.installed[name] = true
+	switch argv[0] {
+	case entry.DnfPath:
+		for index, argument := range argv {
+			if argument == "install" {
+				for _, name := range argv[index+1:] {
+					h.installed[name] = true
+				}
+				break
 			}
-			break
 		}
+		return "", "", 0
+	case entry.InstallPath:
+		return h.install(argv)
+	case entry.SystemctlPath:
+		if len(argv) == 2 && argv[1] == "daemon-reload" {
+			return "", "", 0
+		}
+	}
+	return "", "sudo: " + argv[0] + ": command not found\n", 1
+}
+
+func (h *deliveryHost) install(argv []string) (string, string, int) {
+	if len(argv) < 5 || argv[1] != "-m" {
+		return "", "install: invalid argument\n", 1
+	}
+	destination := argv[len(argv)-1]
+	for _, source := range argv[3 : len(argv)-1] {
+		content, present := h.files[source]
+		if !present {
+			return "", "install: cannot stat '" + source + "': No such file or directory\n", 1
+		}
+		h.files[strings.TrimSuffix(destination, "/")+"/"+filepath.Base(source)] = content
 	}
 	return "", "", 0
 }
@@ -246,13 +283,55 @@ func (h *deliveryHost) privilegedCommands() []string {
 func (h *deliveryHost) placeDocument(path string, content []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.documents[path] = content
+	h.files[path] = content
+}
+
+func (h *deliveryHost) placedAt(path string) ([]byte, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	content, present := h.files[path]
+	return content, present
+}
+
+func (h *deliveryHost) placePayloadTree(t *testing.T, mediaRoot, payloadRoot string) {
+	t.Helper()
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	root := strings.TrimSuffix(payloadRoot, "/")
+	err := filepath.Walk(mediaRoot, func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
+		}
+		relative, err := filepath.Rel(mediaRoot, path)
+		if err != nil {
+			return err
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		slashed := filepath.ToSlash(relative)
+		h.files[root+"/"+slashed] = content
+		h.payloads[root+"/"+strings.Split(slashed, "/")[0]] = true
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("place the payload tree: %v", err)
+	}
 }
 
 func (h *deliveryHost) stagePath(path, state string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.paths[path] = state
+}
+
+func (h *deliveryHost) unstagePath(path string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.paths, path)
 }
 
 func (h *deliveryHost) runUnit(unit, active, mainPID, execStart string) {
@@ -277,6 +356,21 @@ type deliveryFixture struct {
 	*fixture
 	host      *deliveryHost
 	mediaRoot string
+}
+
+func completeBundles(manifest rolemanifest.Manifest, given map[string]map[string]string) map[string]map[string]string {
+	bundles := make(map[string]map[string]string, len(manifest.Artifacts))
+	for _, artifact := range manifest.Artifacts {
+		if artifact.Kind != distribution.KindComponentBundle {
+			continue
+		}
+		files, declared := given[artifact.ID]
+		if !declared {
+			files = map[string]string{"bin/" + artifact.ID: "#!/bin/sh\n"}
+		}
+		bundles[artifact.ID] = files
+	}
+	return bundles
 }
 
 func signedTestDistribution(t *testing.T, mediaRoot string, bundles map[string]map[string]string, documents []distribution.Document) (distribution.Verification, distribution.Manifest) {
