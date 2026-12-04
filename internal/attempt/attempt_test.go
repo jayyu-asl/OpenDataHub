@@ -800,3 +800,67 @@ func TestWithoutTheEpochNoAttemptIsCreated(t *testing.T) {
 		}
 	})
 }
+
+func TestWithoutTheEpochNoAttemptIsAcknowledgedRenewedOrRecorded(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		f := newFixture(t, db)
+		record := f.submit(t, "epoch-2", singleTargetPlan())
+		intent := intentOf(t, record)
+		claimed := f.claim(t, testAgentA, testHost)
+		held := f.intent(t, intent.ID)
+		audits := f.count(t, "SELECT count(*) FROM management_audit")
+
+		standby, err := attempt.New(attempt.Options{DB: db, Epoch: standbyEpoch{}})
+		if err != nil {
+			t.Fatalf("build the standby attempt manager: %v", err)
+		}
+
+		ack, err := standby.Ack(context.Background(), testAgentA, claimed.AttemptID, claimed.Fence)
+		if err != nil {
+			t.Fatalf("ack on standby: %v", err)
+		}
+		if ack.Accepted || ack.Reason != attempt.ReasonEpochNotHeld {
+			t.Fatalf("standby ack = %+v, want epoch_not_held", ack)
+		}
+
+		renewal, err := standby.RenewLease(context.Background(), testAgentA, claimed.AttemptID, claimed.Fence)
+		if err != nil {
+			t.Fatalf("renew the lease on standby: %v", err)
+		}
+		if renewal.Accepted || renewal.Reason != attempt.ReasonEpochNotHeld {
+			t.Fatalf("standby renewal = %+v, want epoch_not_held", renewal)
+		}
+
+		result, err := standby.Result(context.Background(), attempt.ResultInput{
+			AgentID:       testAgentA,
+			AttemptID:     claimed.AttemptID,
+			Fence:         claimed.Fence,
+			Outcome:       effect.OutcomeObserved,
+			Probe:         effect.ProbeUnitActive,
+			ObservedState: effect.StateActive,
+		})
+		if err != nil {
+			t.Fatalf("result on standby: %v", err)
+		}
+		if result.Accepted || result.Reason != attempt.ReasonEpochNotHeld {
+			t.Fatalf("standby result = %+v, want epoch_not_held", result)
+		}
+
+		if stored := f.attemptState(t, claimed.AttemptID); stored.state != attempt.AttemptIssued || stored.refusalKind != "" {
+			t.Fatalf("attempt = %+v, want the untouched issued attempt", stored)
+		}
+		if stored := f.intent(t, intent.ID); stored.state != held.state || stored.fence != held.fence || stored.terminalID.Valid || !stored.leaseExpiresAt.Time.Equal(held.leaseExpiresAt.Time) {
+			t.Fatalf("intent = %+v, want the untouched %+v", stored, held)
+		}
+		if observations := f.observations(t, intent.ID); len(observations) != 0 {
+			t.Fatalf("observations = %+v, want none", observations)
+		}
+		if after := f.count(t, "SELECT count(*) FROM management_audit"); after != audits {
+			t.Fatalf("audit rows = %d, want the %d already present", after, audits)
+		}
+
+		if decision := f.ack(t, testAgentA, claimed); !decision.Accepted {
+			t.Fatalf("ack with the epoch held = %+v, want accepted", decision)
+		}
+	})
+}

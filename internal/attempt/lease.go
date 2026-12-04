@@ -19,6 +19,9 @@ func (m *Manager) Ack(ctx context.Context, agentID, attemptID string, fence int6
 	if agentID == "" || attemptID == "" {
 		return Decision{Reason: ReasonUnknownAttempt}, nil
 	}
+	if !m.holds() {
+		return Decision{Reason: ReasonEpochNotHeld}, nil
+	}
 
 	var decision Decision
 	err := m.db.WithTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
@@ -76,6 +79,9 @@ func (m *Manager) RenewLease(ctx context.Context, agentID, attemptID string, fen
 	attemptID = strings.TrimSpace(attemptID)
 	if agentID == "" || attemptID == "" {
 		return Renewal{Reason: ReasonUnknownAttempt}, nil
+	}
+	if !m.holds() {
+		return Renewal{Reason: ReasonEpochNotHeld}, nil
 	}
 
 	var renewal Renewal

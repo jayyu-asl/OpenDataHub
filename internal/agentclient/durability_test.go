@@ -322,3 +322,34 @@ func TestATransientFailureKeepsTheResultPending(t *testing.T) {
 		t.Fatalf("acknowledged = %v, %v, want nothing marked final", acknowledged, err)
 	}
 }
+
+func TestAnEpochNotHeldRefusalKeepsTheResultPending(t *testing.T) {
+	store := openDurableStore(t, t.TempDir(), 1024)
+	pendingResult(t, store, "attempt-1", 1)
+	channel := &fakeChannel{resultReason: "epoch_not_held"}
+
+	if err := deliverClaim(context.Background(), channel, "agent-1", store, (&executionCounter{}).executor(), claimFor("attempt-1", 1), io.Discard); err != nil {
+		t.Fatalf("deliver the recorded attempt: %v", err)
+	}
+
+	if _, results := channel.sent(); results != deliveryAttempts {
+		t.Fatalf("results = %d, want the refusal retried %d times against the active controller", results, deliveryAttempts)
+	}
+	if acknowledged, err := store.Acknowledged("attempt-1", 1); err != nil || acknowledged {
+		t.Fatalf("acknowledged = %v, %v, want nothing marked final", acknowledged, err)
+	}
+	if pending, err := store.Pending(); err != nil || len(pending) != 1 {
+		t.Fatalf("pending = %v, %v, want the result kept for the next session", pending, err)
+	}
+}
+
+func TestOnlyAPermanentRefusalEndsAResult(t *testing.T) {
+	if permanent("epoch_not_held") {
+		t.Fatal("epoch_not_held is treated as permanent: a standby refusal would drop the kept result")
+	}
+	for _, reason := range []string{"authority_lost", "unknown_attempt", "invalid_result", "agent_unknown", "certificate_unknown", "agent_mismatch", "epoch_stale", "epoch_unknown", "evidence_evicted"} {
+		if !permanent(reason) {
+			t.Fatalf("%s is not treated as permanent", reason)
+		}
+	}
+}

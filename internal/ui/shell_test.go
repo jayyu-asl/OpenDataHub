@@ -54,6 +54,19 @@ languages[1].attributes["data-language"] = "zh";
 
 const documentElement = makeNode("html");
 
+const storageValues = {};
+const storageWrites = [];
+
+globalThis.localStorage = {
+  getItem: function (key) {
+    return Object.prototype.hasOwnProperty.call(storageValues, key) ? storageValues[key] : null;
+  },
+  setItem: function (key, value) {
+    storageValues[key] = String(value);
+    storageWrites.push({ key: key, value: String(value) });
+  }
+};
+
 globalThis.document = {
   documentElement: documentElement,
   getElementById: function (id) {
@@ -129,7 +142,12 @@ function catalogue(language) {
   };
 
   new Function(fs.readFileSync(directory + "/i18n.js", "utf8"))();
-  new Function(fs.readFileSync(directory + "/app.js", "utf8"))();
+  const appSource = fs.readFileSync(directory + "/app.js", "utf8");
+  function loadShell() {
+    new Function(appSource)();
+  }
+
+  loadShell();
 
   expect("GET", "/api/v1/session", 401, { error: { code: "unauthorized", severity: "error" } });
   await settle();
@@ -183,6 +201,21 @@ function catalogue(language) {
   require_(translatable[0].textContent === chinese["shell.title"], "the language toggle does not translate: " + translatable[0].textContent);
   require_(elements["lock-message"].textContent === chinese["session_locked"], "the language toggle does not re-render the lock message");
   require_(documentElement.attributes["lang"] === "zh", "the language toggle does not set the document language");
+  require_(storageWrites.length === 1 && storageWrites[0].value === "zh", "the language toggle does not remember the choice: " + JSON.stringify(storageWrites));
+  const languageKey = storageWrites.length > 0 ? storageWrites[0].key : "language";
+
+  expect("GET", "/api/v1/session", 401, { error: { code: "unauthorized", severity: "error" } });
+  loadShell();
+  await settle();
+  require_(documentElement.attributes["lang"] === "zh", "a fresh load does not restore the remembered language: " + documentElement.attributes["lang"]);
+  require_(translatable[0].textContent === chinese["shell.title"], "a fresh load does not render the remembered language: " + translatable[0].textContent);
+
+  storageValues[languageKey] = "fr";
+  expect("GET", "/api/v1/session", 401, { error: { code: "unauthorized", severity: "error" } });
+  loadShell();
+  await settle();
+  require_(documentElement.attributes["lang"] === "en", "an unknown stored language does not fall back to English: " + documentElement.attributes["lang"]);
+  require_(translatable[0].textContent === english["shell.title"], "an unknown stored language is not rendered in English: " + translatable[0].textContent);
 
   if (problems.length > 0) {
     throw new Error(problems.join("; "));

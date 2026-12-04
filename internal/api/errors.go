@@ -26,6 +26,22 @@ const (
 	SeverityError = "error"
 )
 
+var StableCodes = []string{
+	CodeUnauthorized,
+	CodeForbidden,
+	CodeNotFound,
+	CodeConflict,
+	CodeInvalidRequest,
+	CodePreconditionFailed,
+	CodeUnavailable,
+	CodeInternal,
+	CodeBootstrapRequired,
+	CodeSessionLocked,
+	CodeSessionExpired,
+	CodeCSRFInvalid,
+	CodeTokenRevoked,
+}
+
 type Denial struct {
 	Code   string
 	Params map[string]string
