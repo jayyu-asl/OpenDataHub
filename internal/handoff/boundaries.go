@@ -11,7 +11,7 @@ const (
 	BoundaryAdmittedWildcards    = "every_emitted_wildcard_shape_is_declared"
 	BoundaryWildcardSpansPaths   = "a_wildcard_spans_separators_and_traversal"
 	BoundaryVariableCountEntry   = "a_variable_count_entry_admits_instances"
-	BoundaryUnusedBundleEntries  = "bundle_entries_are_emitted_and_not_yet_executed"
+	BoundaryBundleEntriesRun     = "bundle_entries_run_after_the_content_digest_is_verified"
 	BoundaryPlacedManifestTrust  = "the_agent_trusts_the_placed_role_manifest"
 	BoundaryEnglishClassifying   = "refusal_classification_reads_english_sudo_output"
 	BoundaryPartialEffect        = "no_partial_effect_is_per_refused_effect"
@@ -76,8 +76,8 @@ func (s *Service) boundariesSection() Boundaries {
 				Statement: "A variable-count role unit entry is not executed character for character: the Agent executes one concrete instance the entry admits, and a recorded refusal names that instance.",
 			},
 			{
-				ID:        BoundaryUnusedBundleEntries,
-				Statement: "The bundle payload, unit and `sha256sum --check` entries are emitted and reviewed, but no operation executes them yet, so digest-verified installation is not enforced end to end.",
+				ID:        BoundaryBundleEntriesRun,
+				Statement: "The bundle configuration and unit entries are executed by the approved offline install operation, once per role the host intends, only after the Manager has read the placed tree over the verified route, reproduced its content digest and refused a mismatch; the list carries no per-bundle `sha256sum --check` entry because `sha256sum -c` reads its names in a working directory sudo does not carry.",
 			},
 			{
 				ID:        BoundaryPlacedManifestTrust,

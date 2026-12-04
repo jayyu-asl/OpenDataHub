@@ -79,6 +79,21 @@ func (m Manifest) VerifyRuntime(bundleID string, entries []Entry, observed []Obs
 	return nil
 }
 
+func (m Manifest) VerifyPayload(bundleID string, entries []Entry) error {
+	reference, err := m.Resolve(bundleID)
+	if err != nil {
+		return err
+	}
+	identity, err := ContentDigest(entries)
+	if err != nil {
+		return err
+	}
+	if identity != reference.Identity {
+		return refuse(CodeDigestMismatch, "the payload of %s reproduces %s and the distribution pins %s", bundleID, identity, reference.Identity)
+	}
+	return nil
+}
+
 func fileDigest(content []byte) string {
 	sum := sha256.Sum256(content)
 	return digestPrefix + hex.EncodeToString(sum[:])

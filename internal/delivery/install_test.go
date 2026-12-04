@@ -46,6 +46,33 @@ func (r *installRoute) Run(_ context.Context, argv []string, _ []byte) (sshroute
 
 func (r *installRoute) Close() error { return nil }
 
+func TestTheOfflineInstallPlanCarriesTheDocumentsThePackagesAndThePayloadInOrder(t *testing.T) {
+	host := inventory.Host{DNSName: "node-a"}
+	plan := (&Service{}).Plan(host)
+
+	want := []string{StepDocuments, StepPackages, StepPayload}
+	if len(plan.Steps) != len(want) {
+		t.Fatalf("plan = %+v, want the documents, packages and payload steps", plan.Steps)
+	}
+	for index, step := range plan.Steps {
+		if step.Name != want[index] {
+			t.Fatalf("step %d = %q, want %q", index, step.Name, want[index])
+		}
+		if len(step.Targets) != 1 || step.Targets[0].Ref != TargetRef(host.DNSName, want[index]) {
+			t.Fatalf("step %q targets %+v, want one target on the host", step.Name, step.Targets)
+		}
+		if index == 0 {
+			if len(step.DependsOn) != 0 {
+				t.Fatalf("step %q depends on %v, want none", step.Name, step.DependsOn)
+			}
+			continue
+		}
+		if len(step.DependsOn) != 1 || step.DependsOn[0] != want[index-1] {
+			t.Fatalf("step %q depends on %v, want %q", step.Name, step.DependsOn, want[index-1])
+		}
+	}
+}
+
 func TestALocalizedDenialOnTheOfflineInstallIsClassifiedByTheProbeAndNotBySudosText(t *testing.T) {
 	manifest, err := rolemanifest.Load(roleManifestPath, roleSchemaPath)
 	if err != nil {

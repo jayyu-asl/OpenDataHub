@@ -96,10 +96,6 @@ func newDeliveryEnvironment(t *testing.T, db *store.DB, bundles map[string]map[s
 	t.Helper()
 
 	manifest, roleSource, schemaSource := deliverySources(t)
-	emitted, err := privilege.Emit(manifest, testResolver(t))
-	if err != nil {
-		t.Fatalf("emit the shared lists: %v", err)
-	}
 
 	key := writePrincipalKey(t)
 	host := newDeliveryHost(t, principalPublicKey(t, key))
@@ -107,7 +103,26 @@ func newDeliveryEnvironment(t *testing.T, db *store.DB, bundles map[string]map[s
 	host.placeDocument("/etc/odh-agent/conf/role-manifest.schema.json", schemaSource)
 
 	mediaRoot := t.TempDir()
-	verification, pinned := signedTestDistribution(t, mediaRoot, bundles, documentPins(t, roleSource, schemaSource))
+	verification, pinned := signedTestDistribution(t, mediaRoot, completeBundles(manifest, bundles), documentPins(t, roleSource, schemaSource))
+	emitted, err := privilege.Emit(manifest, privilege.DistributionResolver(pinned))
+	if err != nil {
+		t.Fatalf("emit the shared lists: %v", err)
+	}
+	host.placePayloadTree(t, mediaRoot, pinned.PayloadRoot)
+	for _, artifact := range pinned.Artifacts {
+		reference, err := pinned.Resolve(artifact.ID)
+		if err != nil {
+			t.Fatalf("resolve %s: %v", artifact.ID, err)
+		}
+		host.stagePath(reference.PayloadRoot, "root:root:755")
+	}
+	for _, path := range manifest.ConfigurationDirectories() {
+		host.stagePath(path, "root:root:755")
+	}
+	if units, declared := manifest.Roots.Get("units"); declared {
+		host.stagePath(units, "root:root:755")
+	}
+
 	f := newDeliveryFixture(t, db, host, manifest, roleSource, schemaSource, emitted, verification, mediaRoot, key)
 	return &deliveryEnvironment{
 		deliveryFixture: f,
@@ -117,16 +132,6 @@ func newDeliveryEnvironment(t *testing.T, db *store.DB, bundles map[string]map[s
 		roleSource:      roleSource,
 		schemaSource:    schemaSource,
 	}
-}
-
-func testResolver(t *testing.T) privilege.Resolver {
-	t.Helper()
-
-	pinned, err := distribution.Load(distributionManifestPath, distributionSchemaPath)
-	if err != nil {
-		t.Fatalf("load the pinned distribution: %v", err)
-	}
-	return privilege.DistributionResolver(pinned)
 }
 
 func TestTheManagerInstallsTheDeclaredPackagesThroughTheEmittedOfflineRepositoryEntry(t *testing.T) {
@@ -153,8 +158,8 @@ func TestTheManagerInstallsTheDeclaredPackagesThroughTheEmittedOfflineRepository
 		}
 
 		steps := stepsOf(t, response.Body)
-		if len(steps) != 2 {
-			t.Fatalf("steps = %v, want the documents step and the packages step", steps)
+		if len(steps) != 3 {
+			t.Fatalf("steps = %v, want the documents, packages and payload steps", steps)
 		}
 		for _, step := range steps {
 			if step["outcome"] != "observed" || step["refusal_kind"] != "" {
@@ -173,8 +178,10 @@ func TestTheManagerInstallsTheDeclaredPackagesThroughTheEmittedOfflineRepository
 		if !declared {
 			t.Fatal("the emitted lists carry no List A")
 		}
-		if !list.Admits(strings.TrimPrefix(want, entry.SudoPath+" "+entry.NonInteractive+" ")) {
-			t.Fatalf("the executed command %q is not an emitted List A entry", want)
+		for _, command := range privileged {
+			if !list.Admits(strings.TrimPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" ")) {
+				t.Fatalf("the executed command %q is not an emitted List A entry", command)
+			}
 		}
 
 		for _, command := range f.host.executed() {
@@ -182,12 +189,12 @@ func TestTheManagerInstallsTheDeclaredPackagesThroughTheEmittedOfflineRepository
 				t.Fatalf("the install reached outside the ODH repository: %q", command)
 			}
 		}
-		if n := count(t, db, "SELECT count(*) FROM attempt"); n != 2 {
+		if n := count(t, db, "SELECT count(*) FROM attempt"); n != 3 {
 			t.Fatalf("attempts = %d, want one per step", n)
 		}
 		chain := auditChain(t, db)
-		if len(auditsWithAction(chain, "attempt_issue")) != 2 {
-			t.Fatalf("attempt_issue rows = %d, want two", len(auditsWithAction(chain, "attempt_issue")))
+		if len(auditsWithAction(chain, "attempt_issue")) != 3 {
+			t.Fatalf("attempt_issue rows = %d, want three", len(auditsWithAction(chain, "attempt_issue")))
 		}
 	})
 }
@@ -241,7 +248,7 @@ func TestAnInstallHostWhoseListLosesAnEntryBetweenTwoStepsIsRefusedBeforeTheSeco
 	})
 }
 
-func TestAnInstallRunsNothingWhenEveryDeclaredPackageIsAlreadyInstalled(t *testing.T) {
+func TestAnInstallRunsNoPackageCommandWhenEveryDeclaredPackageIsAlreadyInstalled(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, map[string]map[string]string{
 			"hadoop": {"bin/hdfs": "#!/bin/sh\n"},
@@ -257,8 +264,10 @@ func TestAnInstallRunsNothingWhenEveryDeclaredPackageIsAlreadyInstalled(t *testi
 		if response.Status != http.StatusOK || response.Body["state"] != "completed" {
 			t.Fatalf("run the install = %d (%s)", response.Status, response.Raw)
 		}
-		if privileged := f.host.privilegedCommands(); len(privileged) != 0 {
-			t.Fatalf("privileged commands = %v, want none", privileged)
+		for _, command := range f.host.privilegedCommands() {
+			if strings.Contains(command, entry.DnfPath) {
+				t.Fatalf("privileged commands = %v, want no repository install", f.host.privilegedCommands())
+			}
 		}
 	})
 }
@@ -305,10 +314,6 @@ func TestAnInstallWhoseEntryTheEmittedListDoesNotCarryIsRefusedBeforeAnythingRun
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		manifest, roleSource, schemaSource := deliverySources(t)
 		withoutRepository := withoutOfflineRepositoryWildcard(t, roleSource, schemaSource)
-		emitted, err := privilege.Emit(withoutRepository, testResolver(t))
-		if err != nil {
-			t.Fatalf("emit the shared lists: %v", err)
-		}
 
 		key := writePrincipalKey(t)
 		host := newDeliveryHost(t, principalPublicKey(t, key))
@@ -316,9 +321,14 @@ func TestAnInstallWhoseEntryTheEmittedListDoesNotCarryIsRefusedBeforeAnythingRun
 		host.placeDocument("/etc/odh-agent/conf/role-manifest.schema.json", schemaSource)
 
 		mediaRoot := t.TempDir()
-		verification, _ := signedTestDistribution(t, mediaRoot, map[string]map[string]string{
+		verification, pinned := signedTestDistribution(t, mediaRoot, completeBundles(manifest, map[string]map[string]string{
 			"hadoop": {"bin/hdfs": "#!/bin/sh\n"},
-		}, documentPins(t, roleSource, schemaSource))
+		}), documentPins(t, roleSource, schemaSource))
+		emitted, err := privilege.Emit(withoutRepository, privilege.DistributionResolver(pinned))
+		if err != nil {
+			t.Fatalf("emit the shared lists: %v", err)
+		}
+		host.placePayloadTree(t, mediaRoot, pinned.PayloadRoot)
 		f := newDeliveryFixture(t, db, host, manifest, roleSource, schemaSource, emitted, verification, mediaRoot, key)
 
 		token := operatorToken(t, f.fixture)

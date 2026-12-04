@@ -15,7 +15,6 @@ var admittedCommands = map[string]bool{
 	entry.InstallPath:   true,
 	entry.GroupaddPath:  true,
 	entry.UseraddPath:   true,
-	entry.Sha256sumPath: true,
 	entry.DnfPath:       true,
 }
 
