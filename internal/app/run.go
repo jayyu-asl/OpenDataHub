@@ -17,11 +17,15 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/compat"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
+	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
+	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/preflight"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/ui"
 	"github.com/jayyu-asl/OpenDataHub/internal/version"
@@ -126,7 +130,16 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "attempt: " + err.Error()}
 	}
 
-	operations, err := operation.New(operation.Options{DB: database, Epoch: authority, Attempts: attempts})
+	privilegeCoverage, err := coverageSource(database, cfg)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+	var gate operation.CoverageGate
+	if privilegeCoverage != nil {
+		gate = privilegeCoverage
+	}
+
+	operations, err := operation.New(operation.Options{DB: database, Epoch: authority, Attempts: attempts, Coverage: gate})
 	if err != nil {
 		return Refusal{Reason: "operation: " + err.Error()}
 	}
@@ -180,7 +193,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Compat: compatibility}
+	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Compat: compatibility}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
@@ -188,6 +201,26 @@ func Run(ctx context.Context, opts Options) error {
 	}
 
 	return serve(ctx, server, listener, channel.GRPCServer(channelTLS), agentListener)
+}
+
+func coverageSource(database *store.DB, cfg config.Config) (*coverage.Service, error) {
+	if cfg.RoleManifest.Path == "" {
+		return nil, nil
+	}
+
+	manifest, err := rolemanifest.Load(cfg.RoleManifest.Path, cfg.RoleManifest.SchemaPath)
+	if err != nil {
+		return nil, err
+	}
+	pinned, err := distribution.Load(cfg.DistributionManifest.Path, cfg.DistributionManifest.SchemaPath)
+	if err != nil {
+		return nil, err
+	}
+	emitted, err := privilege.Emit(manifest, privilege.DistributionResolver(pinned))
+	if err != nil {
+		return nil, err
+	}
+	return coverage.New(coverage.Options{DB: database, Manifest: manifest, Emitted: emitted})
 }
 
 func loadIdentity(ctx context.Context, cfg config.Config) (*keystore.Identity, error) {

@@ -39,6 +39,16 @@ type HostContract struct {
 	Path string `yaml:"path"`
 }
 
+type RoleManifest struct {
+	Path       string `yaml:"path"`
+	SchemaPath string `yaml:"schema_path"`
+}
+
+type DistributionManifest struct {
+	Path       string `yaml:"path"`
+	SchemaPath string `yaml:"schema_path"`
+}
+
 type Keystore struct {
 	Path string `yaml:"path"`
 }
@@ -84,30 +94,34 @@ type RetryPolicy struct {
 }
 
 type Config struct {
-	Listen       string       `yaml:"listen"`
-	BasePath     string       `yaml:"base_path"`
-	StateDir     string       `yaml:"state_dir"`
-	Database     Database     `yaml:"database"`
-	HostContract HostContract `yaml:"host_contract"`
-	Keystore     Keystore     `yaml:"keystore"`
-	Controller   Controller   `yaml:"controller"`
-	Agent        Agent        `yaml:"agent"`
-	Auth         Auth         `yaml:"auth"`
-	Epoch        Epoch        `yaml:"epoch"`
-	Retry        Retry        `yaml:"retry"`
+	Listen               string               `yaml:"listen"`
+	BasePath             string               `yaml:"base_path"`
+	StateDir             string               `yaml:"state_dir"`
+	Database             Database             `yaml:"database"`
+	HostContract         HostContract         `yaml:"host_contract"`
+	RoleManifest         RoleManifest         `yaml:"role_manifest"`
+	DistributionManifest DistributionManifest `yaml:"distribution_manifest"`
+	Keystore             Keystore             `yaml:"keystore"`
+	Controller           Controller           `yaml:"controller"`
+	Agent                Agent                `yaml:"agent"`
+	Auth                 Auth                 `yaml:"auth"`
+	Epoch                Epoch                `yaml:"epoch"`
+	Retry                Retry                `yaml:"retry"`
 }
 
 type keys map[string]keys
 
 var knownKeys = keys{
-	"listen":        {},
-	"base_path":     {},
-	"state_dir":     {},
-	"database":      keys{"dsn": {}},
-	"host_contract": keys{"path": {}},
-	"keystore":      keys{"path": {}},
-	"controller":    keys{"dns_name": {}},
-	"agent":         keys{"listen": {}},
+	"listen":                {},
+	"base_path":             {},
+	"state_dir":             {},
+	"database":              keys{"dsn": {}},
+	"host_contract":         keys{"path": {}},
+	"role_manifest":         keys{"path": {}, "schema_path": {}},
+	"distribution_manifest": keys{"path": {}, "schema_path": {}},
+	"keystore":              keys{"path": {}},
+	"controller":            keys{"dns_name": {}},
+	"agent":                 keys{"listen": {}},
 	"auth": keys{
 		"session_idle":     {},
 		"session_absolute": {},
@@ -230,6 +244,16 @@ func (c Config) validate() error {
 		return fmt.Errorf("config: invalid value for host_contract.path")
 	}
 
+	if err := checkManifestBlock("role_manifest", c.RoleManifest.Path, c.RoleManifest.SchemaPath); err != nil {
+		return err
+	}
+	if err := checkManifestBlock("distribution_manifest", c.DistributionManifest.Path, c.DistributionManifest.SchemaPath); err != nil {
+		return err
+	}
+	if (c.RoleManifest.Path != "") != (c.DistributionManifest.Path != "") {
+		return fmt.Errorf("config: role_manifest and distribution_manifest are configured together or not at all")
+	}
+
 	if c.Keystore.Path == "" {
 		return fmt.Errorf("keystore: missing required field keystore.path")
 	}
@@ -303,6 +327,22 @@ func validDNSName(name string) bool {
 		return false
 	}
 	return !strings.ContainsAny(name, " /:")
+}
+
+func checkManifestBlock(name, path, schema string) error {
+	if path == "" && schema == "" {
+		return nil
+	}
+	if path == "" || schema == "" {
+		return fmt.Errorf("config: %s needs both path and schema_path", name)
+	}
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("config: invalid value for %s.path", name)
+	}
+	if !filepath.IsAbs(schema) {
+		return fmt.Errorf("config: invalid value for %s.schema_path", name)
+	}
+	return nil
 }
 
 func (e Epoch) Policy() EpochPolicy {

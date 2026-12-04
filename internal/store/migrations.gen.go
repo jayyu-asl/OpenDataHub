@@ -284,6 +284,15 @@ CREATE INDEX IF NOT EXISTS target_intent_last_attempt ON target_intent (last_att
 
 CREATE UNIQUE INDEX IF NOT EXISTS upgrade_transition_single_open ON upgrade_transition (state) WHERE state = 'open';
 `},
+		{Version: "1100", Name: "host_intended_roles", SQL: `CREATE TABLE IF NOT EXISTS host_intended_role (
+    host_id  varchar(64)  NOT NULL,
+    role     varchar(255) NOT NULL,
+    instance varchar(255) NOT NULL DEFAULT '',
+    PRIMARY KEY (host_id, role, instance),
+    CONSTRAINT host_intended_role_present CHECK (role <> ''),
+    CONSTRAINT host_intended_role_host FOREIGN KEY (host_id) REFERENCES host (host_id)
+);
+`},
 	},
 	EngineMySQL: {
 		{Version: "0001", Name: "core_records", SQL: `CREATE TABLE IF NOT EXISTS operation (
@@ -600,6 +609,15 @@ DEALLOCATE PREPARE odh_target_intent_retry_count_stmt;
     open_marker     tinyint GENERATED ALWAYS AS (CASE WHEN state = 'open' THEN 1 ELSE NULL END) STORED,
     CONSTRAINT upgrade_transition_state CHECK (state IN ('open', 'expired', 'closed')),
     CONSTRAINT upgrade_transition_single_open UNIQUE (open_marker)
+) ENGINE = InnoDB;
+`},
+		{Version: "1100", Name: "host_intended_roles", SQL: `CREATE TABLE IF NOT EXISTS host_intended_role (
+    host_id  varchar(64)  NOT NULL,
+    role     varchar(255) NOT NULL,
+    instance varchar(255) NOT NULL DEFAULT '',
+    PRIMARY KEY (host_id, role, instance),
+    CONSTRAINT host_intended_role_present CHECK (role <> ''),
+    CONSTRAINT host_intended_role_host_reference FOREIGN KEY (host_id) REFERENCES host (host_id)
 ) ENGINE = InnoDB;
 `},
 	},
