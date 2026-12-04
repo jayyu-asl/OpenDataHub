@@ -55,6 +55,7 @@ const (
 	statFormat    = "%U:%G:%a"
 	loadState     = "LoadState=loaded"
 	listingArgv   = "--list"
+	listingText   = entry.SudoPath + " " + entry.NonInteractive + " " + listingArgv
 	servicePrefix = "agent"
 )
 

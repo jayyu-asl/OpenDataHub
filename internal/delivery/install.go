@@ -68,6 +68,9 @@ type outcome struct {
 	probe       string
 	observed    string
 	missing     []string
+	operation   string
+	command     string
+	missingList string
 	stop        bool
 }
 
@@ -177,6 +180,7 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 		}
 
 		result := run.execute(ctx, claimed.Instance)
+		result.operation = claimed.Instance
 		step := StepReport{
 			Step:              claimed.Instance,
 			TargetRef:         claimed.TargetRef,
@@ -202,6 +206,9 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 			Probe:             claimed.Probe,
 			ObservedState:     result.observed,
 			MissingPrivileges: result.missing,
+			Operation:         result.operation,
+			Command:           result.command,
+			MissingList:       result.missingList,
 			CorrelationID:     input.CorrelationID,
 			Source:            attempt.SourceManager,
 			Reason:            result.reason,
@@ -248,7 +255,7 @@ func (r *session) execute(ctx context.Context, step string) outcome {
 	}
 	return outcome{
 		outcome:     effect.OutcomeFailed,
-		refusalKind: effect.RefusalPolicyRefused,
+		refusalKind: effect.RefusalWrongTargetState,
 		reason:      ReasonEntryNotEmitted,
 		missing:     []string{},
 		stop:        true,
@@ -273,7 +280,7 @@ func (r *session) documents(ctx context.Context) outcome {
 		if destination == "" {
 			return outcome{
 				outcome:     effect.OutcomeFailed,
-				refusalKind: effect.RefusalPolicyRefused,
+				refusalKind: effect.RefusalWrongTargetState,
 				reason:      ReasonDocumentUnreadable,
 				missing:     []string{},
 				stop:        true,
@@ -332,6 +339,8 @@ func (r *session) packages(ctx context.Context) outcome {
 			refusalKind: effect.RefusalPolicyRefused,
 			reason:      ReasonEntryNotEmitted,
 			missing:     []string{text},
+			command:     text,
+			missingList: service.list.Account,
 			stop:        true,
 		}
 	}
@@ -346,6 +355,8 @@ func (r *session) packages(ctx context.Context) outcome {
 			refusal.refusalKind = effect.RefusalPolicyRefused
 			refusal.reason = ReasonPrivilegesMissing
 			refusal.missing = []string{text}
+			refusal.command = text
+			refusal.missingList = service.list.Account
 		}
 		return refusal
 	}
@@ -433,7 +444,7 @@ func refused(err error) outcome {
 	}
 	return outcome{
 		outcome:     effect.OutcomeFailed,
-		refusalKind: effect.RefusalPolicyRefused,
+		refusalKind: effect.RefusalWrongTargetState,
 		reason:      reason,
 		missing:     []string{},
 		stop:        true,
