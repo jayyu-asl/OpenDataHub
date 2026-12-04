@@ -244,5 +244,6 @@ Per guest, before any platform action:
 4. Acceptance account present with the agent operator's SSH public key and elevated rights.
 5. Outbound network denied except the declared artifact ingress path.
 6. The shared A and B files installed into `/etc/sudoers.d/` on every host, verified with `visudo -c`, and the reviewed copy kept with its digest.
+7. On the host that runs the Manager, the `odh-manager` package installed from the signed offline repository. Its `systemd-sysusers` declaration, `/usr/lib/sysusers.d/odh-manager.conf`, is the one mechanism that creates `odh-manager`: `systemd-sysusers` creates the account and its matching group when the account is absent, with home `/var/lib/odh-manager` and shell `/sbin/nologin`, creates no home directory, and leaves an existing account untouched. On every other host the account, its SSH public key and the two lists are what the customer places; the verified SSH route never creates A.
 
 Nothing here grants rights by itself; it is the reviewed input to that checklist and to the `PRIV-A`, `PRIV-B` and `ACCT` cases.
