@@ -134,6 +134,11 @@ func serve(args []string) int {
 }
 
 func report(command string, err error) int {
+	var start agentclient.StartRefusal
+	if errors.As(err, &start) {
+		fmt.Fprintf(os.Stderr, "%s\n", start.Error())
+		return 2
+	}
 	var refusal agentclient.Refusal
 	if errors.As(err, &refusal) {
 		fmt.Fprintf(os.Stderr, "agent: %s refused: %s\n", command, refusal.Reason)

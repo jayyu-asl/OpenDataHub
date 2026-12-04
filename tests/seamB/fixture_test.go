@@ -136,8 +136,12 @@ ca_path: %q
 state_dir: %q
 hostname: %q
 ssh_host_key: %q
+role_manifest: %q
+role_manifest_schema: %q
 heartbeat: 200ms
-`, f.managerURL, f.rootPEMPath, stateDir, hostname, publicKeyPath)
+`, f.managerURL, f.rootPEMPath, stateDir, hostname, publicKeyPath,
+		filepath.Join(repositoryRoot(t), "contracts", "roles", "starter-set.json"),
+		filepath.Join(repositoryRoot(t), "contracts", "roles", "role-manifest.schema.json"))
 	path := filepath.Join(f.root, "agent.yaml")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatalf("write the agent config: %v", err)
