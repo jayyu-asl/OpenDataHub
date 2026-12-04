@@ -505,16 +505,13 @@ func (r *runner) paths(ctx context.Context, placement Placement) outcome {
 	return outcome{outcome: effect.OutcomeObserved, observed: effect.StatePresent}
 }
 
-func (s *Service) execute(ctx context.Context, session *runner, input RunInput, claimed attempt.ManagedClaimed, checked *bool) (outcome, Placement) {
+func (s *Service) execute(ctx context.Context, session *runner, input RunInput, claimed attempt.ManagedClaimed) (outcome, Placement) {
 	var result outcome
 	placement, declared := session.placementOf(claimed)
 	decided := false
-	if !*checked {
-		*checked = true
-		if _, refusal := session.listing(ctx); refusal != nil {
-			result = *refusal
-			decided = true
-		}
+	if _, refusal := session.listing(ctx); refusal != nil {
+		result = *refusal
+		decided = true
 	}
 
 	if !decided && !declared {
