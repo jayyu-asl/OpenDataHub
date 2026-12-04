@@ -1,0 +1,37 @@
+package entry
+
+import "strings"
+
+const (
+	SystemctlPath = "/usr/bin/systemctl"
+	InstallPath   = "/usr/bin/install"
+	GroupaddPath  = "/usr/sbin/groupadd"
+	UseraddPath   = "/usr/sbin/useradd"
+	Sha256sumPath = "/usr/bin/sha256sum"
+	DnfPath       = "/usr/bin/dnf"
+	NologinShell  = "/sbin/nologin"
+)
+
+type Entry struct {
+	Command   string
+	Arguments []string
+	Note      string
+}
+
+func Systemctl(verb, unit string) Entry {
+	arguments := []string{verb}
+	if unit != "" {
+		arguments = append(arguments, unit)
+	}
+	return Entry{Command: SystemctlPath, Arguments: arguments}
+}
+
+func (e Entry) Argv() []string {
+	argv := make([]string, 0, len(e.Arguments)+1)
+	argv = append(argv, e.Command)
+	return append(argv, e.Arguments...)
+}
+
+func (e Entry) Text() string {
+	return strings.Join(e.Argv(), " ")
+}
