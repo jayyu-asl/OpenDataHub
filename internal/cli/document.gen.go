@@ -1761,6 +1761,15 @@ var documentJSON = []byte(`{
                                 "refusal_kind": {
                                   "type": "string"
                                 },
+                                "refusal_operation": {
+                                  "type": "string"
+                                },
+                                "refusal_command": {
+                                  "type": "string"
+                                },
+                                "refusal_missing_list": {
+                                  "type": "string"
+                                },
                                 "cancel_requested_at": {
                                   "oneOf": [
                                     {
@@ -1788,6 +1797,15 @@ var documentJSON = []byte(`{
                                         "type": "string"
                                       },
                                       "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "refusal_operation": {
+                                        "type": "string"
+                                      },
+                                      "refusal_command": {
+                                        "type": "string"
+                                      },
+                                      "refusal_missing_list": {
                                         "type": "string"
                                       },
                                       "issued_at": {
@@ -1824,6 +1842,9 @@ var documentJSON = []byte(`{
                                       "fence",
                                       "state",
                                       "refusal_kind",
+                                      "refusal_operation",
+                                      "refusal_command",
+                                      "refusal_missing_list",
                                       "issued_at",
                                       "acked_at",
                                       "result_at"
@@ -1888,6 +1909,9 @@ var documentJSON = []byte(`{
                                 "attempt_count",
                                 "retry_count",
                                 "refusal_kind",
+                                "refusal_operation",
+                                "refusal_command",
+                                "refusal_missing_list",
                                 "cancel_requested_at",
                                 "deciding_observation_id",
                                 "attempts",
@@ -2219,6 +2243,15 @@ var documentJSON = []byte(`{
                                 "refusal_kind": {
                                   "type": "string"
                                 },
+                                "refusal_operation": {
+                                  "type": "string"
+                                },
+                                "refusal_command": {
+                                  "type": "string"
+                                },
+                                "refusal_missing_list": {
+                                  "type": "string"
+                                },
                                 "cancel_requested_at": {
                                   "oneOf": [
                                     {
@@ -2246,6 +2279,15 @@ var documentJSON = []byte(`{
                                         "type": "string"
                                       },
                                       "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "refusal_operation": {
+                                        "type": "string"
+                                      },
+                                      "refusal_command": {
+                                        "type": "string"
+                                      },
+                                      "refusal_missing_list": {
                                         "type": "string"
                                       },
                                       "issued_at": {
@@ -2282,6 +2324,9 @@ var documentJSON = []byte(`{
                                       "fence",
                                       "state",
                                       "refusal_kind",
+                                      "refusal_operation",
+                                      "refusal_command",
+                                      "refusal_missing_list",
                                       "issued_at",
                                       "acked_at",
                                       "result_at"
@@ -2346,6 +2391,9 @@ var documentJSON = []byte(`{
                                 "attempt_count",
                                 "retry_count",
                                 "refusal_kind",
+                                "refusal_operation",
+                                "refusal_command",
+                                "refusal_missing_list",
                                 "cancel_requested_at",
                                 "deciding_observation_id",
                                 "attempts",
@@ -2704,6 +2752,15 @@ var documentJSON = []byte(`{
                                 "refusal_kind": {
                                   "type": "string"
                                 },
+                                "refusal_operation": {
+                                  "type": "string"
+                                },
+                                "refusal_command": {
+                                  "type": "string"
+                                },
+                                "refusal_missing_list": {
+                                  "type": "string"
+                                },
                                 "cancel_requested_at": {
                                   "oneOf": [
                                     {
@@ -2731,6 +2788,15 @@ var documentJSON = []byte(`{
                                         "type": "string"
                                       },
                                       "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "refusal_operation": {
+                                        "type": "string"
+                                      },
+                                      "refusal_command": {
+                                        "type": "string"
+                                      },
+                                      "refusal_missing_list": {
                                         "type": "string"
                                       },
                                       "issued_at": {
@@ -2767,6 +2833,9 @@ var documentJSON = []byte(`{
                                       "fence",
                                       "state",
                                       "refusal_kind",
+                                      "refusal_operation",
+                                      "refusal_command",
+                                      "refusal_missing_list",
                                       "issued_at",
                                       "acked_at",
                                       "result_at"
@@ -2831,6 +2900,9 @@ var documentJSON = []byte(`{
                                 "attempt_count",
                                 "retry_count",
                                 "refusal_kind",
+                                "refusal_operation",
+                                "refusal_command",
+                                "refusal_missing_list",
                                 "cancel_requested_at",
                                 "deciding_observation_id",
                                 "attempts",
@@ -3588,6 +3660,15 @@ var documentJSON = []byte(`{
                                 "refusal_kind": {
                                   "type": "string"
                                 },
+                                "refusal_operation": {
+                                  "type": "string"
+                                },
+                                "refusal_command": {
+                                  "type": "string"
+                                },
+                                "refusal_missing_list": {
+                                  "type": "string"
+                                },
                                 "cancel_requested_at": {
                                   "oneOf": [
                                     {
@@ -3615,6 +3696,15 @@ var documentJSON = []byte(`{
                                         "type": "string"
                                       },
                                       "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "refusal_operation": {
+                                        "type": "string"
+                                      },
+                                      "refusal_command": {
+                                        "type": "string"
+                                      },
+                                      "refusal_missing_list": {
                                         "type": "string"
                                       },
                                       "issued_at": {
@@ -3651,6 +3741,9 @@ var documentJSON = []byte(`{
                                       "fence",
                                       "state",
                                       "refusal_kind",
+                                      "refusal_operation",
+                                      "refusal_command",
+                                      "refusal_missing_list",
                                       "issued_at",
                                       "acked_at",
                                       "result_at"
@@ -3715,6 +3808,9 @@ var documentJSON = []byte(`{
                                 "attempt_count",
                                 "retry_count",
                                 "refusal_kind",
+                                "refusal_operation",
+                                "refusal_command",
+                                "refusal_missing_list",
                                 "cancel_requested_at",
                                 "deciding_observation_id",
                                 "attempts",
@@ -4038,6 +4134,15 @@ var documentJSON = []byte(`{
                                 "refusal_kind": {
                                   "type": "string"
                                 },
+                                "refusal_operation": {
+                                  "type": "string"
+                                },
+                                "refusal_command": {
+                                  "type": "string"
+                                },
+                                "refusal_missing_list": {
+                                  "type": "string"
+                                },
                                 "cancel_requested_at": {
                                   "oneOf": [
                                     {
@@ -4065,6 +4170,15 @@ var documentJSON = []byte(`{
                                         "type": "string"
                                       },
                                       "refusal_kind": {
+                                        "type": "string"
+                                      },
+                                      "refusal_operation": {
+                                        "type": "string"
+                                      },
+                                      "refusal_command": {
+                                        "type": "string"
+                                      },
+                                      "refusal_missing_list": {
                                         "type": "string"
                                       },
                                       "issued_at": {
@@ -4101,6 +4215,9 @@ var documentJSON = []byte(`{
                                       "fence",
                                       "state",
                                       "refusal_kind",
+                                      "refusal_operation",
+                                      "refusal_command",
+                                      "refusal_missing_list",
                                       "issued_at",
                                       "acked_at",
                                       "result_at"
@@ -4165,6 +4282,9 @@ var documentJSON = []byte(`{
                                 "attempt_count",
                                 "retry_count",
                                 "refusal_kind",
+                                "refusal_operation",
+                                "refusal_command",
+                                "refusal_missing_list",
                                 "cancel_requested_at",
                                 "deciding_observation_id",
                                 "attempts",
