@@ -65,6 +65,9 @@ func (r StartRefusal) Error() string {
 }
 
 func Run(ctx context.Context, cfg agentconfig.Config, out io.Writer) error {
+	if err := cfg.VerifyPlacedDocuments(); err != nil {
+		return StartRefusal{Reason: err.Error()}
+	}
 	manifest, err := rolemanifest.Load(cfg.RoleManifest, cfg.RoleManifestSchema)
 	if err != nil {
 		return StartRefusal{Reason: "role_manifest: " + err.Error()}
