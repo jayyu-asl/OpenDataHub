@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -27,22 +28,15 @@ const (
 	errorDigestHead = "native_error="
 )
 
-var privilegeRefusals = []string{
-	"not allowed",
+var sudoDenials = []string{
 	"a password is required",
-	"permission denied",
-	"must be root",
-	"interactive authentication required",
 	"is not in the sudoers file",
-	"may not run sudo",
+	"is not allowed to run sudo on",
+	"may not run sudo on",
+	"is not allowed to execute",
 }
 
-var listingRefusals = []string{
-	"a password is required",
-	"is not in the sudoers file",
-	"may not run sudo",
-	"not allowed to run sudo",
-}
+var sudoOrigins = []string{"sudo:", "sorry, user "}
 
 type commandRunner func(ctx context.Context, path string, arguments ...string) (string, string, error)
 
@@ -75,14 +69,19 @@ func (e Executor) Execute(ctx context.Context, work *agentv1.Effect, probe strin
 	}
 
 	if _, err := e.act(ctx, control); err != nil {
-		return e.failure(work, control, err)
+		return e.actFailure(work, control, err)
 	}
 
 	observed, err := e.observe(ctx, work, probe)
 	if err != nil {
-		return e.failure(work, control, err)
+		return e.observeFailure(work, control, err)
 	}
-	return measured(work.GetKind(), probe, observed)
+	worked := measured(work.GetKind(), probe, observed)
+	if worked.RefusalKind != "" {
+		worked.Operation = effect.KindName(work.GetKind())
+		worked.Command = attempted(control)
+	}
+	return worked
 }
 
 func (e Executor) Observe(ctx context.Context, work *agentv1.Effect, probe string) Worked {
@@ -187,7 +186,7 @@ func (e Executor) listing(ctx context.Context, probe string) Worked {
 	defer cancel()
 	stdout, stderr, err := e.runner()(callCtx, argv[0], argv[1:]...)
 	if err != nil {
-		if refusedListing(stderr) {
+		if sudoRefused(stderr) {
 			return Worked{Probe: probe, ObservedState: effect.StateNoEffectivePrivileges}
 		}
 		return Worked{
@@ -209,10 +208,24 @@ func (e Executor) listing(ctx context.Context, probe string) Worked {
 	return Worked{Probe: probe, ObservedState: effect.StateListed, EffectivePrivileges: admitted}
 }
 
-func refusedListing(stderr string) bool {
-	message := strings.ToLower(stderr)
-	for _, phrase := range listingRefusals {
-		if strings.Contains(message, phrase) {
+func sudoRefused(stderr string) bool {
+	for _, line := range strings.Split(stderr, "\n") {
+		message := strings.ToLower(strings.TrimSpace(line))
+		if !sudoOriginated(message) {
+			continue
+		}
+		for _, denial := range sudoDenials {
+			if strings.Contains(message, denial) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func sudoOriginated(message string) bool {
+	for _, origin := range sudoOrigins {
+		if strings.HasPrefix(message, origin) {
 			return true
 		}
 	}
@@ -271,29 +284,31 @@ func (e Executor) patroniRole(ctx context.Context) (string, error) {
 	return strings.ToLower(strings.TrimSpace(document.Role)), nil
 }
 
-func (e Executor) failure(work *agentv1.Effect, control privilege.Control, err error) Worked {
-	refusal := effect.RefusalCommandFailed
-	privileges := make([]string, 0, 1)
-	command := ""
-	missingList := ""
-	if control.Unit != "" {
-		command = control.Text()
+func (e Executor) actFailure(work *agentv1.Effect, control privilege.Control, err error) Worked {
+	worked := e.observeFailure(work, control, err)
+	if attempted(control) == "" || !sudoDenied(err) {
+		return worked
 	}
-	if refusedByPrivilege(err) {
-		refusal = effect.RefusalPolicyRefused
-		if command != "" {
-			privileges = append(privileges, command)
-			missingList = control.Account
-		}
-	}
+	worked.RefusalKind = effect.RefusalPolicyRefused
+	worked.MissingPrivileges = []string{worked.Command}
+	worked.MissingList = control.Account
+	return worked
+}
+
+func (e Executor) observeFailure(work *agentv1.Effect, control privilege.Control, err error) Worked {
 	return Worked{
-		RefusalKind:       refusal,
-		ObservedState:     errorDigestHead + digest([]byte(err.Error())),
-		MissingPrivileges: privileges,
-		Operation:         effect.KindName(work.GetKind()),
-		Command:           command,
-		MissingList:       missingList,
+		RefusalKind:   effect.RefusalCommandFailed,
+		ObservedState: errorDigestHead + digest([]byte(err.Error())),
+		Operation:     effect.KindName(work.GetKind()),
+		Command:       attempted(control),
 	}
+}
+
+func attempted(control privilege.Control) string {
+	if control.Unit == "" {
+		return ""
+	}
+	return control.Text()
 }
 
 func (e Executor) runner() commandRunner {
@@ -353,14 +368,12 @@ func nativeError(command, stderr string, err error) error {
 	return nativeFailure{command: command, message: message}
 }
 
-func refusedByPrivilege(err error) bool {
-	message := strings.ToLower(err.Error())
-	for _, phrase := range privilegeRefusals {
-		if strings.Contains(message, phrase) {
-			return true
-		}
+func sudoDenied(err error) bool {
+	var failure nativeFailure
+	if !errors.As(err, &failure) {
+		return false
 	}
-	return false
+	return sudoRefused(failure.message)
 }
 
 func trimObserved(stdout string) string {

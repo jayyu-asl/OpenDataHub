@@ -157,6 +157,9 @@ type ResultInput struct {
 	ObservedState       string
 	MissingPrivileges   []string
 	EffectivePrivileges []string
+	Operation           string
+	Command             string
+	MissingList         string
 	EvictedThroughSeq   uint64
 	CorrelationID       string
 }
