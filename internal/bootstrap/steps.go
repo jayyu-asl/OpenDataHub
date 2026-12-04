@@ -19,14 +19,6 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
 )
 
-var privilegeRefusals = []string{
-	"not allowed",
-	"a password is required",
-	"is not in the sudoers file",
-	"may not run sudo",
-	"no tty present",
-}
-
 type outcome struct {
 	outcome     string
 	refusalKind string
@@ -88,26 +80,12 @@ func (r *runner) privileged(ctx context.Context, command entry.Entry) (sshroute.
 		reason:      ReasonCommandFailed,
 		stop:        true,
 	}
-	if refusedByPrivilege(result.Stderr) {
+	if sudoers.Refused(result.Stderr) {
 		refusal.refusalKind = effect.RefusalPolicyRefused
 		refusal.reason = ReasonPrivilegesMissing
 		refusal.missing = []string{text}
 	}
 	return result, refusal
-}
-
-func RefusedByPrivilege(stderr string) bool {
-	return refusedByPrivilege(stderr)
-}
-
-func refusedByPrivilege(stderr string) bool {
-	lowered := strings.ToLower(stderr)
-	for _, phrase := range privilegeRefusals {
-		if strings.Contains(lowered, phrase) {
-			return true
-		}
-	}
-	return false
 }
 
 func (r *runner) listing(ctx context.Context) (privilege.Comparison, *outcome) {
