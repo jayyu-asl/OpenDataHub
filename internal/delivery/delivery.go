@@ -12,13 +12,13 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
-	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
+	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -35,10 +35,10 @@ const (
 	ReasonOperationHost       = "operation_host"
 	ReasonHostKeyMismatch     = "host_key_mismatch"
 	ReasonRouteUnavailable    = "route_unavailable"
-	ReasonEntryNotEmitted     = "entry_not_emitted"
-	ReasonListingRefused      = "effective_privileges_unreadable"
-	ReasonPrivilegesMissing   = "missing_privileges"
-	ReasonCommandFailed       = "command_failed"
+	ReasonEntryNotEmitted     = steprun.ReasonEntryNotEmitted
+	ReasonListingRefused      = steprun.ReasonListingRefused
+	ReasonPrivilegesMissing   = steprun.ReasonPrivilegesMissing
+	ReasonCommandFailed       = steprun.ReasonCommandFailed
 	ReasonStateConflict       = "state_conflict"
 	ReasonPackagesUndeclared  = "packages_undeclared"
 	ReasonPackageNotInstalled = "package_not_installed"
@@ -82,9 +82,9 @@ type EpochAuthority interface {
 	Value() int64
 }
 
-type Route = bootstrap.Route
+type Route = steprun.Route
 
-type Dialer = bootstrap.Dialer
+type Dialer = steprun.Dialer
 
 type Options struct {
 	DB                 *store.DB
