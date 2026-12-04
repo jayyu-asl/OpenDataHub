@@ -55,6 +55,12 @@ const (
 	ReasonStopNotObserved = "stop_not_observed"
 	ReasonEvidenceEvicted = "evidence_evicted"
 
+	KindHostBootstrap = "host_bootstrap"
+	HolderManager     = "manager"
+
+	SourceAgent   = "agent"
+	SourceManager = "manager"
+
 	actionAttemptIssue      = "attempt_issue"
 	actionIntentCompleted   = "intent_completed"
 	actionIntentFailed      = "intent_failed"
@@ -72,8 +78,7 @@ const (
 	objectIntent    = "target_intent"
 	objectOperation = "operation"
 
-	observationSourceAgent = "agent"
-	auditActor             = "manager"
+	auditActor = "manager"
 
 	DefaultLease       = 60 * time.Second
 	DefaultRetryMax    = 2
@@ -111,6 +116,7 @@ type Manager struct {
 	privileges PrivilegeRecorder
 
 	selectClaimable string
+	selectManaged   string
 	claimIntent     string
 	readWatermark   string
 	writeWatermark  string
@@ -119,6 +125,30 @@ type Manager struct {
 type ClaimInput struct {
 	AgentID string
 	Host    string
+}
+
+type ManagedClaimInput struct {
+	Holder      string
+	Host        string
+	OperationID string
+}
+
+type ManagedClaimed struct {
+	HasWork         bool
+	Reason          string
+	AttemptID       string
+	IntentID        string
+	OperationID     string
+	TargetRef       string
+	Service         string
+	Host            string
+	Instance        string
+	Probe           string
+	DesiredState    string
+	EffectClass     string
+	Fence           int64
+	LeaseExpiresAt  time.Time
+	CancelRequested bool
 }
 
 type Claimed struct {
@@ -159,6 +189,8 @@ type ResultInput struct {
 	EffectivePrivileges []string
 	EvictedThroughSeq   uint64
 	CorrelationID       string
+	Source              string
+	Reason              string
 }
 
 type EffectivePrivileges struct {
@@ -173,6 +205,38 @@ type EffectivePrivileges struct {
 type PrivilegeRecorder interface {
 	Record(ctx context.Context, tx *sql.Tx, read EffectivePrivileges) error
 }
+
+type claimRequest struct {
+	holder  string
+	host    string
+	query   string
+	args    []any
+	derive  func(*Manager, intentRow) (effect.TypedEffect, bool)
+	subject string
+}
+
+type claimOutcome struct {
+	hasWork        bool
+	reason         string
+	intent         intentRow
+	attemptID      string
+	effect         effect.TypedEffect
+	fence          int64
+	leaseExpiresAt time.Time
+}
+
+const claimableSelect = `SELECT t.intent_id, t.step_id, s.operation_id, o.scope, o.state, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence, t.retry_count, t.cancel_requested_at,
+       CASE WHEN t.state = 'unresolved' AND t.effect_class = 'observe_first' AND t.retry_count = 0 THEN 1 ELSE 0 END AS probe_only
+FROM target_intent t
+JOIN operation_step s ON s.step_id = t.step_id
+JOIN operation o ON o.operation_id = s.operation_id
+WHERE (t.state = 'not_run'
+       OR (t.state = 'unresolved' AND (
+             (t.effect_class = 'safely_retransmittable' AND t.retry_count < ?)
+          OR (t.effect_class = 'observe_first' AND t.retry_count < ?))))
+  AND (t.lease_expires_at IS NULL OR t.lease_expires_at < CURRENT_TIMESTAMP(6))
+  AND t.host = ?
+  AND o.state IN ('approved', 'running', 'unresolved')`
 
 type intentRow struct {
 	intentID        string
@@ -211,19 +275,15 @@ func New(opts Options) (*Manager, error) {
 	}
 
 	manager := &Manager{db: opts.DB, engine: opts.DB.Engine(), epoch: opts.Epoch, lease: lease, retryMax: retryMax, derivation: opts.Derivation, privileges: opts.Privileges}
-	manager.selectClaimable = store.Bind(manager.engine, `SELECT t.intent_id, t.step_id, s.operation_id, o.scope, o.state, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence, t.retry_count, t.cancel_requested_at,
-       CASE WHEN t.state = 'unresolved' AND t.effect_class = 'observe_first' AND t.retry_count = 0 THEN 1 ELSE 0 END AS probe_only
-FROM target_intent t
-JOIN operation_step s ON s.step_id = t.step_id
-JOIN operation o ON o.operation_id = s.operation_id
-WHERE (t.state = 'not_run'
-       OR (t.state = 'unresolved' AND (
-             (t.effect_class = 'safely_retransmittable' AND t.retry_count < ?)
-          OR (t.effect_class = 'observe_first' AND t.retry_count < ?))))
-  AND (t.lease_expires_at IS NULL OR t.lease_expires_at < CURRENT_TIMESTAMP(6))
-  AND t.host = ?
-  AND o.state IN ('approved', 'running', 'unresolved')
+	manager.selectClaimable = store.Bind(manager.engine, claimableSelect+`
+  AND o.kind <> '`+KindHostBootstrap+`'
 ORDER BY t.intent_id
+LIMIT 1
+FOR UPDATE OF t SKIP LOCKED`)
+	manager.selectManaged = store.Bind(manager.engine, claimableSelect+`
+  AND o.operation_id = ?
+  AND o.kind = '`+KindHostBootstrap+`'
+ORDER BY s.ordinal, t.intent_id
 LIMIT 1
 FOR UPDATE OF t SKIP LOCKED`)
 	manager.claimIntent = store.Bind(manager.engine, `UPDATE target_intent
@@ -255,18 +315,106 @@ func (m *Manager) Claim(ctx context.Context, input ClaimInput) (Claimed, error) 
 		return Claimed{}, err
 	}
 
-	var claimed Claimed
+	outcome, err := m.claim(ctx, claimRequest{
+		holder:  agentID,
+		host:    host,
+		query:   m.selectClaimable,
+		args:    []any{m.retryMax, observeFirstBudget, host},
+		derive:  agentEffect,
+		subject: agentID,
+	})
+	if err != nil {
+		return Claimed{}, err
+	}
+
+	claimed := Claimed{Reason: outcome.reason}
+	if !outcome.hasWork {
+		return claimed, nil
+	}
+	claimed = Claimed{
+		HasWork:         true,
+		AttemptID:       outcome.attemptID,
+		IntentID:        outcome.intent.intentID,
+		TargetRef:       outcome.intent.targetRef,
+		Probe:           outcome.intent.probe,
+		EffectClass:     outcome.intent.effectClass,
+		Effect:          outcome.effect,
+		Fence:           outcome.fence,
+		LeaseExpiresAt:  outcome.leaseExpiresAt,
+		CancelRequested: outcome.intent.cancelRequested.Valid,
+	}
+	return claimed, nil
+}
+
+func (m *Manager) ClaimManaged(ctx context.Context, input ManagedClaimInput) (ManagedClaimed, error) {
+	holder := strings.TrimSpace(input.Holder)
+	host := strings.TrimSpace(input.Host)
+	operationID := strings.TrimSpace(input.OperationID)
+	if holder == "" || host == "" || operationID == "" {
+		return ManagedClaimed{Reason: ReasonUnknownAttempt}, nil
+	}
+	if !m.holds() {
+		return ManagedClaimed{Reason: ReasonEpochNotHeld}, nil
+	}
+	if _, err := m.SweepExpired(ctx); err != nil {
+		return ManagedClaimed{}, err
+	}
+
+	outcome, err := m.claim(ctx, claimRequest{
+		holder:  holder,
+		host:    host,
+		query:   m.selectManaged,
+		args:    []any{m.retryMax, observeFirstBudget, host, operationID},
+		derive:  managedEffect,
+		subject: holder,
+	})
+	if err != nil {
+		return ManagedClaimed{}, err
+	}
+	if !outcome.hasWork {
+		return ManagedClaimed{Reason: outcome.reason}, nil
+	}
+
+	intent := outcome.intent
+	return ManagedClaimed{
+		HasWork:         true,
+		AttemptID:       outcome.attemptID,
+		IntentID:        intent.intentID,
+		OperationID:     intent.operationID,
+		TargetRef:       intent.targetRef,
+		Service:         intent.service,
+		Host:            intent.host,
+		Instance:        instanceOf(intent.targetRef),
+		Probe:           intent.probe,
+		DesiredState:    intent.desiredState,
+		EffectClass:     intent.effectClass,
+		Fence:           outcome.fence,
+		LeaseExpiresAt:  outcome.leaseExpiresAt,
+		CancelRequested: intent.cancelRequested.Valid,
+	}, nil
+}
+
+func agentEffect(m *Manager, intent intentRow) (effect.TypedEffect, bool) {
+	return m.derivation.Effect(intent.probe, intent.desiredState, intent.service, instanceOf(intent.targetRef), intent.probeOnly)
+}
+
+func managedEffect(_ *Manager, _ intentRow) (effect.TypedEffect, bool) {
+	return effect.TypedEffect{}, true
+}
+
+func (m *Manager) claim(ctx context.Context, request claimRequest) (claimOutcome, error) {
+	var outcome claimOutcome
 	err := m.db.WithTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		intent, found, err := m.readClaimable(ctx, tx, host)
+		intent, found, err := m.readClaimable(ctx, tx, request.query, request.args)
 		if err != nil || !found {
 			return err
 		}
-		derived, ok := m.derivation.Effect(intent.probe, intent.desiredState, intent.service, instanceOf(intent.targetRef), intent.probeOnly)
+		derived, ok := request.derive(m, intent)
 		if !ok {
 			return nil
 		}
 
-		affected, err := m.applyClaim(ctx, tx, intent.intentID, agentID)
+		affected, err := m.applyClaim(ctx, tx, intent.intentID, request.holder)
 		if err != nil || affected == 0 {
 			return err
 		}
@@ -286,7 +434,7 @@ func (m *Manager) Claim(ctx context.Context, input ClaimInput) (Claimed, error) 
 		if err := m.insertAttempt(ctx, tx, attemptID, intent, fence, derived); err != nil {
 			return err
 		}
-		if err := m.markExecuting(ctx, tx, intent.intentID, attemptID, agentID, fence); err != nil {
+		if err := m.markExecuting(ctx, tx, intent.intentID, attemptID, request.holder, fence); err != nil {
 			return err
 		}
 		if err := m.supersedeEarlier(ctx, tx, intent.intentID, fence); err != nil {
@@ -302,8 +450,8 @@ func (m *Manager) Claim(ctx context.Context, input ClaimInput) (Claimed, error) 
 			}
 		}
 		if err := audit.Append(ctx, tx, m.engine, audit.Event{
-			Actor:           agentID,
-			Effective:       agentID,
+			Actor:           request.holder,
+			Effective:       request.holder,
 			Scope:           intent.scope,
 			Action:          actionAttemptIssue,
 			ObjectType:      objectAttempt,
@@ -321,34 +469,30 @@ func (m *Manager) Claim(ctx context.Context, input ClaimInput) (Claimed, error) 
 				"effect_class":  intent.effectClass,
 				"lease_seconds": int64(m.lease / time.Second),
 			},
-			CorrelationID: input.AgentID,
+			CorrelationID: request.subject,
 		}); err != nil {
 			return err
 		}
 
-		claimed = Claimed{
-			HasWork:         true,
-			AttemptID:       attemptID,
-			IntentID:        intent.intentID,
-			TargetRef:       intent.targetRef,
-			Probe:           intent.probe,
-			EffectClass:     intent.effectClass,
-			Effect:          derived,
-			Fence:           fence,
-			LeaseExpiresAt:  leaseExpires,
-			CancelRequested: intent.cancelRequested.Valid,
+		outcome = claimOutcome{
+			hasWork:        true,
+			intent:         intent,
+			attemptID:      attemptID,
+			effect:         derived,
+			fence:          fence,
+			leaseExpiresAt: leaseExpires,
 		}
 		return nil
 	})
 	if err != nil {
-		return Claimed{}, err
+		return claimOutcome{}, err
 	}
-	return claimed, nil
+	return outcome, nil
 }
 
-func (m *Manager) readClaimable(ctx context.Context, tx *sql.Tx, host string) (intentRow, bool, error) {
+func (m *Manager) readClaimable(ctx context.Context, tx *sql.Tx, query string, args []any) (intentRow, bool, error) {
 	var row intentRow
-	err := tx.QueryRowContext(ctx, m.selectClaimable, m.retryMax, observeFirstBudget, host).Scan(
+	err := tx.QueryRowContext(ctx, query, args...).Scan(
 		&row.intentID, &row.stepID, &row.operationID, &row.scope, &row.operationState, &row.targetRef,
 		&row.service, &row.host, &row.desiredState, &row.probe, &row.effectClass, &row.state, &row.fence,
 		&row.retryCount, &row.cancelRequested, &row.probeOnly,

@@ -6,9 +6,10 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
 
-func admittedTexts(t *testing.T, emitted privilege.Emitted) map[string]bool {
+func admittedTexts(t *testing.T, manifest rolemanifest.Manifest, emitted privilege.Emitted) map[string]bool {
 	t.Helper()
 
 	admitted := make(map[string]bool)
@@ -19,8 +20,13 @@ func admittedTexts(t *testing.T, emitted privilege.Emitted) map[string]bool {
 			}
 			switch item.Command.Arguments[0] {
 			case "start", "stop", "restart":
-				admitted[list.Principal+"\x00"+item.Text()] = true
+			default:
+				continue
 			}
+			if item.Command.Arguments[len(item.Command.Arguments)-1] == manifest.Bootstrap.Agent.EnrollmentUnit {
+				continue
+			}
+			admitted[list.Principal+"\x00"+item.Text()] = true
 		}
 	}
 	return admitted
@@ -31,7 +37,7 @@ func TestAdmissionIsExactlyTheControlEntriesTheGeneratorEmits(t *testing.T) {
 	emitted := emit(t, manifest)
 	admission := privilege.Admit(manifest)
 
-	want := admittedTexts(t, emitted)
+	want := admittedTexts(t, manifest, emitted)
 	got := make(map[string]bool)
 	for _, control := range admission.Controls() {
 		got[control.Principal+"\x00"+control.Text()] = true
@@ -154,5 +160,19 @@ func TestAnUndeclaredUnitIsNotAdmitted(t *testing.T) {
 	}
 	if _, admitted := admission.UnitControl("start", "odh-hdfs-actuator-namenode-transition-to-active@nn1.service"); admitted {
 		t.Fatal("an actuator unit was admitted as a role unit")
+	}
+}
+
+func TestTheEnrollmentUnitIsNeverAdmittedToAnAgent(t *testing.T) {
+	manifest := starterSet(t)
+	admission := privilege.Admit(manifest)
+
+	for _, verb := range []string{"start", "stop", "restart"} {
+		if control, admitted := admission.UnitControl(verb, manifest.Bootstrap.Agent.EnrollmentUnit); admitted {
+			t.Fatalf("the Agent was admitted to %s %s on the %s list", verb, manifest.Bootstrap.Agent.EnrollmentUnit, control.Account)
+		}
+	}
+	if !admission.Declares("odh-agent.service") {
+		t.Fatal("the Agent is not admitted to read its own unit")
 	}
 }
