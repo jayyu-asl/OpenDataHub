@@ -21,6 +21,10 @@ const (
 	t0CaseTWOCL = "TWO-CL"
 	t0CaseAUDM  = "AUD-M"
 	t0CasePRIVP = "PRIV-P"
+	t0CasePRIVA = "PRIV-A"
+	t0CasePRIVB = "PRIV-B"
+	t0CaseACCT  = "ACCT"
+	t0CaseDELIV = "DELIV-OFF"
 
 	faultNone    = "none"
 	faultInGuest = "in-guest"
@@ -65,6 +69,7 @@ func TestT0SelfChecks(t *testing.T) {
 		{caseID: t0CaseTWOCL, run: runTWOCL},
 		{caseID: t0CaseAUDM, run: runAUDM},
 		{caseID: t0CasePRIVP, run: runPRIVP},
+		{caseID: t0CasePRIVA, run: runPRIVA},
 	} {
 		t.Run(scenario.caseID, scenario.run)
 	}
@@ -87,7 +92,7 @@ func TestT0SelfChecks(t *testing.T) {
 		}
 	}
 
-	for _, caseID := range []string{t0CaseRECM, t0CaseUPGA, t0CaseTWOCL, t0CaseAUDM, t0CasePRIVP} {
+	for _, caseID := range []string{t0CaseRECM, t0CaseUPGA, t0CaseTWOCL, t0CaseAUDM, t0CasePRIVP, t0CasePRIVA} {
 		notBefore, ran := t0ScenarioStart[caseID]
 		if !ran {
 			continue
