@@ -92,7 +92,7 @@ func Compare(manifest rolemanifest.Manifest, intended []coverage.Intended, read 
 	placements := []coverage.Placement{}
 	gaps := []coverage.Gap{}
 	for _, item := range intended {
-		placement, declared := coverage.PlacementOf(manifest, item)
+		placement, declared := coverage.IntendedPlacement(manifest, item)
 		if !declared {
 			gaps = append(gaps, coverage.Gap{
 				Role:     item.Role,

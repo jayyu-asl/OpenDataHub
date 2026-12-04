@@ -97,7 +97,7 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 	}
 
 	for _, item := range intended {
-		placement, declared := PlacementOf(manifest, item)
+		placement, declared := IntendedPlacement(manifest, item)
 		if !declared {
 			report.Uncovered = append(report.Uncovered, Gap{
 				Role:     item.Role,
@@ -204,7 +204,7 @@ func RequiredEntries(manifest rolemanifest.Manifest, placement Placement) []stri
 	return PrincipalBEntries(manifest, placement.Role, placement.Instance, placement.Unit)
 }
 
-func PlacementOf(manifest rolemanifest.Manifest, intended Intended) (Placement, bool) {
+func IntendedPlacement(manifest rolemanifest.Manifest, intended Intended) (Placement, bool) {
 	declared, found := manifest.RoleInstance(intended.Role, intended.Instance)
 	if !found {
 		return Placement{}, false

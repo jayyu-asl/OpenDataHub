@@ -331,7 +331,7 @@ func (r *runner) homes(ctx context.Context, placement Placement) steprun.Result 
 
 func (r *runner) paths(ctx context.Context, placement Placement) steprun.Result {
 	for _, directory := range placement.Directories {
-		placementOf := privilege.PlacementOf(directory.Kind, placement.Account, placement.Group)
+		placementOf := privilege.DirectoryPlacementOf(directory.Kind, placement.Account, placement.Group)
 		expected := privilege.DirectoryState(placementOf)
 
 		state, present, err := r.PathState(ctx, directory.Path)

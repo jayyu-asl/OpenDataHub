@@ -77,17 +77,17 @@ func TestNoEmittedDirectoryEntryCarriesAWildcard(t *testing.T) {
 }
 
 func TestTheConfigurationDirectoryIsRootOwnedAndTheLogAndHomeDirectoriesRoleOwned(t *testing.T) {
-	configuration := privilege.PlacementOf("config", "odh-hdfs", "odh-hdfs")
+	configuration := privilege.DirectoryPlacementOf("config", "odh-hdfs", "odh-hdfs")
 	if configuration.Owner != "root" || configuration.Group != "root" || configuration.Mode != "0755" {
 		t.Fatalf("configuration placement = %+v", configuration)
 	}
-	if log := privilege.DirectoryState(privilege.PlacementOf("log", "odh-yarn", "odh-yarn")); log != "odh-yarn:odh-yarn:750" {
+	if log := privilege.DirectoryState(privilege.DirectoryPlacementOf("log", "odh-yarn", "odh-yarn")); log != "odh-yarn:odh-yarn:750" {
 		t.Fatalf("log directory state = %q", log)
 	}
-	if entry := privilege.DirectoryEntry(privilege.PlacementOf("log", "odh-yarn", "odh-yarn"), "/var/log/odh-yarn"); entry.Text() != "/usr/bin/install -d -m 0750 -o odh-yarn -g odh-yarn /var/log/odh-yarn" {
+	if entry := privilege.DirectoryEntry(privilege.DirectoryPlacementOf("log", "odh-yarn", "odh-yarn"), "/var/log/odh-yarn"); entry.Text() != "/usr/bin/install -d -m 0750 -o odh-yarn -g odh-yarn /var/log/odh-yarn" {
 		t.Fatalf("executed directory entry = %q", entry.Text())
 	}
-	if entry := privilege.DirectoryEntry(privilege.PlacementOf("config", "odh-hdfs", "odh-hdfs"), "/etc/hadoop/namenode/conf"); entry.Text() != "/usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/namenode/conf" {
+	if entry := privilege.DirectoryEntry(privilege.DirectoryPlacementOf("config", "odh-hdfs", "odh-hdfs"), "/etc/hadoop/namenode/conf"); entry.Text() != "/usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/namenode/conf" {
 		t.Fatalf("executed configuration entry = %q", entry.Text())
 	}
 }
