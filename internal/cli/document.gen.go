@@ -1027,6 +1027,9 @@ var documentJSON = []byte(`{
                                 "state": {
                                   "type": "string"
                                 },
+                                "preflight_refusal": {
+                                  "type": "string"
+                                },
                                 "fence": {
                                   "type": "integer"
                                 },
@@ -1161,6 +1164,7 @@ var documentJSON = []byte(`{
                                 "probe",
                                 "effect_class",
                                 "state",
+                                "preflight_refusal",
                                 "fence",
                                 "attempt_count",
                                 "retry_count",
@@ -1525,6 +1529,209 @@ var documentJSON = []byte(`{
                     "host_id",
                     "token",
                     "expires_at"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/privilege-preflight": {
+      "get": {
+        "operationId": "getClusterHostPrivilegePreflight",
+        "summary": "Read the effective privileges recorded for one inventory host and the entries its intended roles are missing",
+        "tags": [
+          "privilege"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "host": {
+                      "type": "string"
+                    },
+                    "cluster": {
+                      "type": "string"
+                    },
+                    "account": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "granted": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "placements": {
+                      "items": {
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "instance": {
+                            "type": "string"
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "principal": {
+                            "type": "string"
+                          },
+                          "account": {
+                            "type": "string"
+                          },
+                          "hosts": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "entries": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "role",
+                          "instance",
+                          "unit",
+                          "principal",
+                          "account",
+                          "hosts",
+                          "entries"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "missing": {
+                      "items": {
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "instance": {
+                            "type": "string"
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "principal": {
+                            "type": "string"
+                          },
+                          "account": {
+                            "type": "string"
+                          },
+                          "hosts": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "entry": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "role",
+                          "instance",
+                          "unit",
+                          "principal",
+                          "account",
+                          "hosts",
+                          "reason",
+                          "entry"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "recorded_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "host",
+                    "cluster",
+                    "account",
+                    "state",
+                    "granted",
+                    "placements",
+                    "missing",
+                    "recorded_at"
                   ]
                 }
               }
@@ -2187,6 +2394,9 @@ var documentJSON = []byte(`{
                                 "state": {
                                   "type": "string"
                                 },
+                                "preflight_refusal": {
+                                  "type": "string"
+                                },
                                 "fence": {
                                   "type": "integer"
                                 },
@@ -2321,6 +2531,7 @@ var documentJSON = []byte(`{
                                 "probe",
                                 "effect_class",
                                 "state",
+                                "preflight_refusal",
                                 "fence",
                                 "attempt_count",
                                 "retry_count",
@@ -2641,6 +2852,9 @@ var documentJSON = []byte(`{
                                 "state": {
                                   "type": "string"
                                 },
+                                "preflight_refusal": {
+                                  "type": "string"
+                                },
                                 "fence": {
                                   "type": "integer"
                                 },
@@ -2775,6 +2989,7 @@ var documentJSON = []byte(`{
                                 "probe",
                                 "effect_class",
                                 "state",
+                                "preflight_refusal",
                                 "fence",
                                 "attempt_count",
                                 "retry_count",
@@ -3122,6 +3337,9 @@ var documentJSON = []byte(`{
                                 "state": {
                                   "type": "string"
                                 },
+                                "preflight_refusal": {
+                                  "type": "string"
+                                },
                                 "fence": {
                                   "type": "integer"
                                 },
@@ -3256,6 +3474,7 @@ var documentJSON = []byte(`{
                                 "probe",
                                 "effect_class",
                                 "state",
+                                "preflight_refusal",
                                 "fence",
                                 "attempt_count",
                                 "retry_count",
@@ -4002,6 +4221,9 @@ var documentJSON = []byte(`{
                                 "state": {
                                   "type": "string"
                                 },
+                                "preflight_refusal": {
+                                  "type": "string"
+                                },
                                 "fence": {
                                   "type": "integer"
                                 },
@@ -4136,6 +4358,7 @@ var documentJSON = []byte(`{
                                 "probe",
                                 "effect_class",
                                 "state",
+                                "preflight_refusal",
                                 "fence",
                                 "attempt_count",
                                 "retry_count",
@@ -4448,6 +4671,9 @@ var documentJSON = []byte(`{
                                 "state": {
                                   "type": "string"
                                 },
+                                "preflight_refusal": {
+                                  "type": "string"
+                                },
                                 "fence": {
                                   "type": "integer"
                                 },
@@ -4582,6 +4808,7 @@ var documentJSON = []byte(`{
                                 "probe",
                                 "effect_class",
                                 "state",
+                                "preflight_refusal",
                                 "fence",
                                 "attempt_count",
                                 "retry_count",

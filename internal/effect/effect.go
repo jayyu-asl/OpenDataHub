@@ -11,17 +11,19 @@ const (
 	KindActuatorStop  = agentv1.EffectKind_EFFECT_KIND_ACTUATOR_STOP
 	KindProbe         = agentv1.EffectKind_EFFECT_KIND_PROBE
 	KindPatroniCall   = agentv1.EffectKind_EFFECT_KIND_PATRONI_CALL
+	KindPrivilegeList = agentv1.EffectKind_EFFECT_KIND_PRIVILEGE_LIST
 )
 
 const (
-	ProbeUnitActive     = "unit_active"
-	ProbeUnitInactive   = "unit_inactive"
-	ProbeActuatorResult = "actuator_result"
-	ProbePatroniLeader  = "patroni_leader"
-	ProbePatroniReplica = "patroni_replica"
-	ProbeAccountPresent = "account_present"
-	ProbePathPresent    = "path_present"
-	ProbeAgentEnrolled  = "agent_enrolled"
+	ProbeUnitActive          = "unit_active"
+	ProbeUnitInactive        = "unit_inactive"
+	ProbeActuatorResult      = "actuator_result"
+	ProbePatroniLeader       = "patroni_leader"
+	ProbePatroniReplica      = "patroni_replica"
+	ProbeEffectivePrivileges = "effective_privileges"
+	ProbeAccountPresent      = "account_present"
+	ProbePathPresent         = "path_present"
+	ProbeAgentEnrolled       = "agent_enrolled"
 )
 
 const (
@@ -46,6 +48,10 @@ const (
 	StateAbsent   = "absent"
 	StateEnrolled = "enrolled"
 	StatePending  = "pending"
+
+	StateListed                = "listed"
+	StateNoEffectivePrivileges = "no_effective_privileges"
+	StateListingUnreadable     = "listing_unreadable"
 )
 
 var Families = []string{
@@ -63,14 +69,15 @@ var Families = []string{
 }
 
 var probes = map[string]struct{}{
-	ProbeUnitActive:     {},
-	ProbeUnitInactive:   {},
-	ProbeActuatorResult: {},
-	ProbePatroniLeader:  {},
-	ProbePatroniReplica: {},
-	ProbeAccountPresent: {},
-	ProbePathPresent:    {},
-	ProbeAgentEnrolled:  {},
+	ProbeUnitActive:          {},
+	ProbeUnitInactive:        {},
+	ProbeActuatorResult:      {},
+	ProbePatroniLeader:       {},
+	ProbePatroniReplica:      {},
+	ProbeEffectivePrivileges: {},
+	ProbeAccountPresent:      {},
+	ProbePathPresent:         {},
+	ProbeAgentEnrolled:       {},
 }
 
 var refusalKinds = map[string]struct{}{
@@ -130,6 +137,8 @@ func KindName(kind agentv1.EffectKind) string {
 		return "probe"
 	case KindPatroniCall:
 		return "patroni_call"
+	case KindPrivilegeList:
+		return "privilege_list"
 	}
 	return ""
 }
@@ -159,6 +168,8 @@ func Derive(probe, desiredState, family, instance string) (TypedEffect, bool) {
 		return TypedEffect{Kind: KindProbe, Unit: ActuatorUnitName(family, instance)}, true
 	case ProbePatroniLeader, ProbePatroniReplica:
 		return TypedEffect{Kind: KindPatroniCall, Target: PatroniTarget}, true
+	case ProbeEffectivePrivileges:
+		return TypedEffect{Kind: KindPrivilegeList}, true
 	}
 	return TypedEffect{}, false
 }
@@ -178,6 +189,8 @@ func Satisfies(probe, desiredState, observedState string) bool {
 		return wantsLeader(desiredState) && observedState == StateLeader
 	case ProbePatroniReplica:
 		return wantsReplica(desiredState) && observedState == StateReplica
+	case ProbeEffectivePrivileges:
+		return listingRead(observedState)
 	case ProbeAccountPresent, ProbePathPresent:
 		if wantsAbsent(desiredState) {
 			return observedState == StateAbsent
@@ -201,10 +214,20 @@ func ProbeSatisfied(probe, observedState string) bool {
 		return observedState == StateLeader
 	case ProbePatroniReplica:
 		return observedState == StateReplica
+	case ProbeEffectivePrivileges:
+		return listingRead(observedState)
 	case ProbeAccountPresent, ProbePathPresent:
 		return observedState == StatePresent || observedState == StateAbsent
 	case ProbeAgentEnrolled:
 		return observedState == StateEnrolled || observedState == StatePending
+	}
+	return false
+}
+
+func listingRead(observedState string) bool {
+	switch observedState {
+	case StateListed, StateNoEffectivePrivileges, StateListingUnreadable:
+		return true
 	}
 	return false
 }
@@ -218,7 +241,8 @@ func ObservedNotApplied(probe, desiredState, observedState string) bool {
 
 func measuredState(observedState string) bool {
 	switch observedState {
-	case StateActive, StateInactive, StateLeader, StateReplica, StatePresent, StateAbsent, StateEnrolled, StatePending:
+	case StateActive, StateInactive, StateLeader, StateReplica, StatePresent, StateAbsent, StateEnrolled, StatePending,
+		StateListed, StateNoEffectivePrivileges, StateListingUnreadable:
 		return true
 	}
 	return false

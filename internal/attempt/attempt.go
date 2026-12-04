@@ -97,18 +97,20 @@ type EpochAuthority interface {
 }
 
 type Options struct {
-	DB       *store.DB
-	Epoch    EpochAuthority
-	Lease    time.Duration
-	RetryMax int
+	DB         *store.DB
+	Epoch      EpochAuthority
+	Lease      time.Duration
+	RetryMax   int
+	Privileges PrivilegeRecorder
 }
 
 type Manager struct {
-	db       *store.DB
-	engine   store.Engine
-	epoch    EpochAuthority
-	lease    time.Duration
-	retryMax int
+	db         *store.DB
+	engine     store.Engine
+	epoch      EpochAuthority
+	lease      time.Duration
+	retryMax   int
+	privileges PrivilegeRecorder
 
 	selectClaimable string
 	selectManaged   string
@@ -173,18 +175,32 @@ type Renewal struct {
 }
 
 type ResultInput struct {
-	AgentID           string
-	AttemptID         string
-	Fence             int64
-	Outcome           string
-	RefusalKind       string
-	Probe             string
-	ObservedState     string
-	MissingPrivileges []string
-	EvictedThroughSeq uint64
-	CorrelationID     string
-	Source            string
-	Reason            string
+	AgentID             string
+	AttemptID           string
+	Fence               int64
+	Outcome             string
+	RefusalKind         string
+	Probe               string
+	ObservedState       string
+	MissingPrivileges   []string
+	EffectivePrivileges []string
+	EvictedThroughSeq   uint64
+	CorrelationID       string
+	Source              string
+	Reason              string
+}
+
+type EffectivePrivileges struct {
+	Host          string
+	State         string
+	Granted       []string
+	AgentID       string
+	Scope         string
+	CorrelationID string
+}
+
+type PrivilegeRecorder interface {
+	Record(ctx context.Context, tx *sql.Tx, read EffectivePrivileges) error
 }
 
 type claimRequest struct {
@@ -255,7 +271,7 @@ func New(opts Options) (*Manager, error) {
 		retryMax = DefaultRetryMax
 	}
 
-	manager := &Manager{db: opts.DB, engine: opts.DB.Engine(), epoch: opts.Epoch, lease: lease, retryMax: retryMax}
+	manager := &Manager{db: opts.DB, engine: opts.DB.Engine(), epoch: opts.Epoch, lease: lease, retryMax: retryMax, privileges: opts.Privileges}
 	manager.selectClaimable = store.Bind(manager.engine, claimableSelect+`
   AND o.kind <> '`+KindHostBootstrap+`'
 ORDER BY t.intent_id
