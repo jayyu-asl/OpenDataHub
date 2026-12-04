@@ -43,3 +43,7 @@ func (e Entry) SudoArgv() []string {
 func (e Entry) Text() string {
 	return strings.Join(e.Argv(), " ")
 }
+
+func ListArgv() []string {
+	return []string{SudoPath, NonInteractive, "-l"}
+}

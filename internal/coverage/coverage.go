@@ -9,6 +9,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/sudoers"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
@@ -98,7 +99,7 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 	}
 
 	for _, item := range intended {
-		placement, declared := requirementOf(manifest, item)
+		placement, declared := PlacementOf(manifest, item)
 		if !declared {
 			report.Uncovered = append(report.Uncovered, Gap{
 				Role:     item.Role,
@@ -110,11 +111,9 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 		}
 
 		admitted := listOf(emitted, placement.Principal)
-		placement.Entries = []string{}
+		placement.Entries = RequiredEntries(placement.Unit)
 		gaps := []Gap{}
-		for _, verb := range controlVerbs {
-			required := entry.Systemctl(verb, placement.Unit).Text()
-			placement.Entries = append(placement.Entries, required)
+		for _, required := range placement.Entries {
 			if admits(admitted, required) {
 				continue
 			}
@@ -137,7 +136,15 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 	return report
 }
 
-func requirementOf(manifest rolemanifest.Manifest, intended Intended) (Placement, bool) {
+func RequiredEntries(unit string) []string {
+	required := make([]string, 0, len(controlVerbs))
+	for _, verb := range controlVerbs {
+		required = append(required, entry.Systemctl(verb, unit).Text())
+	}
+	return required
+}
+
+func PlacementOf(manifest rolemanifest.Manifest, intended Intended) (Placement, bool) {
 	if declared, found := manifest.RoleInstance(intended.Role, intended.Instance); found {
 		return placementOf(manifest, intended, declared.Unit, declared.Authority), true
 	}
@@ -194,29 +201,7 @@ func admits(entries []privilege.Entry, required string) bool {
 }
 
 func matches(pattern, text string) bool {
-	patternIndex, textIndex := 0, 0
-	starIndex, matchIndex := -1, 0
-	for textIndex < len(text) {
-		switch {
-		case patternIndex < len(pattern) && (pattern[patternIndex] == '?' || pattern[patternIndex] == text[textIndex]):
-			patternIndex++
-			textIndex++
-		case patternIndex < len(pattern) && pattern[patternIndex] == '*':
-			starIndex = patternIndex
-			matchIndex = textIndex
-			patternIndex++
-		case starIndex >= 0:
-			patternIndex = starIndex + 1
-			matchIndex++
-			textIndex = matchIndex
-		default:
-			return false
-		}
-	}
-	for patternIndex < len(pattern) && pattern[patternIndex] == '*' {
-		patternIndex++
-	}
-	return patternIndex == len(pattern)
+	return sudoers.Match(pattern, text)
 }
 
 func (s *Service) Report(ctx context.Context, scope string) (Report, error) {

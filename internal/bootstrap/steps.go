@@ -14,6 +14,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/sudoers"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
 )
@@ -124,7 +125,7 @@ func (r *runner) listing(ctx context.Context) (privilege.Comparison, *outcome) {
 		}
 	}
 
-	effective, err := privilege.ParseListing(result.Stdout)
+	effective, err := sudoers.ParseListing(result.Stdout)
 	if err != nil {
 		return privilege.Comparison{}, &outcome{
 			outcome:     effect.OutcomeFailed,
