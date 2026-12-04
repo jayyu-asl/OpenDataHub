@@ -26,6 +26,8 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore/keystoretest"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
@@ -83,11 +85,21 @@ func newChannelFixtureWithVersion(t *testing.T, db *store.DB, identity keystore.
 	return newCompatibleChannelFixture(t, db, identity, root, intermediate, channelVersion, nil)
 }
 
+func declaredDerivation(t *testing.T) privilege.Derivation {
+	t.Helper()
+
+	manifest, err := rolemanifest.Load("../../contracts/roles/starter-set.json", "../../contracts/roles/role-manifest.schema.json")
+	if err != nil {
+		t.Fatalf("load the declared role manifest: %v", err)
+	}
+	return privilege.NewDerivation(manifest)
+}
+
 func newCompatibleChannelFixture(t *testing.T, db *store.DB, identity keystore.Identity, root, intermediate keystoretest.Material, channelVersion string, compatService *compat.Service) *channelFixture {
 	t.Helper()
 
 	epoch := staticEpoch{value: testEpoch, holds: true}
-	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: epoch, Lease: time.Minute})
+	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: epoch, Lease: time.Minute, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the attempt manager: %v", err)
 	}

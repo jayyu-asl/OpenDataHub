@@ -124,13 +124,19 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "auth: " + err.Error()}
 	}
 
+	manifest, err := roleManifest(cfg)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+	derivation := privilege.NewDerivation(manifest)
+
 	retry := cfg.Retry.Policy()
-	attempts, err := attempt.New(attempt.Options{DB: database, Epoch: authority, RetryMax: retry.MaxAutomatic})
+	attempts, err := attempt.New(attempt.Options{DB: database, Epoch: authority, RetryMax: retry.MaxAutomatic, Derivation: derivation})
 	if err != nil {
 		return Refusal{Reason: "attempt: " + err.Error()}
 	}
 
-	privilegeCoverage, err := coverageSource(database, cfg)
+	privilegeCoverage, err := coverageSource(database, cfg, manifest)
 	if err != nil {
 		return Refusal{Reason: err.Error()}
 	}
@@ -139,7 +145,7 @@ func Run(ctx context.Context, opts Options) error {
 		gate = privilegeCoverage
 	}
 
-	operations, err := operation.New(operation.Options{DB: database, Epoch: authority, Attempts: attempts, Coverage: gate})
+	operations, err := operation.New(operation.Options{DB: database, Epoch: authority, Attempts: attempts, Coverage: gate, Derivation: derivation})
 	if err != nil {
 		return Refusal{Reason: "operation: " + err.Error()}
 	}
@@ -203,15 +209,18 @@ func Run(ctx context.Context, opts Options) error {
 	return serve(ctx, server, listener, channel.GRPCServer(channelTLS), agentListener)
 }
 
-func coverageSource(database *store.DB, cfg config.Config) (*coverage.Service, error) {
+func roleManifest(cfg config.Config) (rolemanifest.Manifest, error) {
+	if cfg.RoleManifest.Path == "" {
+		return rolemanifest.Manifest{}, nil
+	}
+	return rolemanifest.Load(cfg.RoleManifest.Path, cfg.RoleManifest.SchemaPath)
+}
+
+func coverageSource(database *store.DB, cfg config.Config, manifest rolemanifest.Manifest) (*coverage.Service, error) {
 	if cfg.RoleManifest.Path == "" {
 		return nil, nil
 	}
 
-	manifest, err := rolemanifest.Load(cfg.RoleManifest.Path, cfg.RoleManifest.SchemaPath)
-	if err != nil {
-		return nil, err
-	}
 	pinned, err := distribution.Load(cfg.DistributionManifest.Path, cfg.DistributionManifest.SchemaPath)
 	if err != nil {
 		return nil, err
