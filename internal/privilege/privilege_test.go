@@ -1,0 +1,354 @@
+package privilege_test
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
+)
+
+const (
+	schemaPath     = "../../contracts/roles/role-manifest.schema.json"
+	starterSetPath = "../../contracts/roles/starter-set.json"
+)
+
+func starterSet(t *testing.T) rolemanifest.Manifest {
+	t.Helper()
+
+	manifest, err := rolemanifest.Load(starterSetPath, schemaPath)
+	if err != nil {
+		t.Fatalf("load the declared starter set: %v", err)
+	}
+	return manifest
+}
+
+func testResolver(artifact string) (privilege.Bundle, error) {
+	bundles := map[string]privilege.Bundle{
+		"hadoop":      {Identity: "hadoop-3.5.0", PayloadRoot: "/opt/odh/bundles"},
+		"zookeeper":   {Identity: "zookeeper-3.9.2", PayloadRoot: "/opt/odh/bundles"},
+		"hive":        {Identity: "hive-4.1.0", PayloadRoot: "/opt/odh/bundles"},
+		"ranger":      {Identity: "ranger-2.6.0", PayloadRoot: "/opt/odh/bundles"},
+		"trino":       {Identity: "trino-447", PayloadRoot: "/opt/odh/bundles"},
+		"airflow":     {Identity: "airflow-2.10.5", PayloadRoot: "/opt/odh/bundles"},
+		"odh-manager": {Identity: "odh-manager-2.0.0", PayloadRoot: "/opt/odh/bundles"},
+		"odh-agent":   {Identity: "odh-agent-2.0.0", PayloadRoot: "/opt/odh/bundles"},
+	}
+	bundle, declared := bundles[artifact]
+	if !declared {
+		return privilege.Bundle{}, os.ErrNotExist
+	}
+	return bundle, nil
+}
+
+func emit(t *testing.T, manifest rolemanifest.Manifest) privilege.Emitted {
+	t.Helper()
+
+	emitted, err := privilege.Emit(manifest, testResolver)
+	if err != nil {
+		t.Fatalf("emit the privilege artifacts: %v", err)
+	}
+	return emitted
+}
+
+func listFor(t *testing.T, emitted privilege.Emitted, principal string) privilege.List {
+	t.Helper()
+
+	for _, list := range emitted.Lists {
+		if list.Principal == principal {
+			return list
+		}
+	}
+	t.Fatalf("no list for principal %q", principal)
+	return privilege.List{}
+}
+
+func requireLines(t *testing.T, body string, lines ...string) {
+	t.Helper()
+
+	present := make(map[string]bool)
+	for _, line := range strings.Split(body, "\n") {
+		present[line] = true
+	}
+	for _, line := range lines {
+		if !present[line] {
+			t.Fatalf("the list is missing the entry %q:\n%s", line, body)
+		}
+	}
+}
+
+func TestListACarriesTheDeclaredAccountAndDirectoryEntriesOfOneFamily(t *testing.T) {
+	emitted := emit(t, starterSet(t))
+	list := listFor(t, emitted, "a")
+
+	requireLines(t, list.Sudoers,
+		"Defaults:odh-manager !requiretty",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/lib/odh/roles/*",
+		"odh-manager ALL=(root) NOPASSWD: /usr/sbin/groupadd --system odh-hdfs",
+		"odh-manager ALL=(root) NOPASSWD: /usr/sbin/useradd --system --no-create-home --gid odh-hdfs --home-dir /var/lib/odh-hdfs --shell /sbin/nologin odh-hdfs",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/lib/odh-hdfs",
+	)
+}
+
+func TestListBControlsTheDeclaredRoleUnitsWithTheAdmittedVerbs(t *testing.T) {
+	emitted := emit(t, starterSet(t))
+	list := listFor(t, emitted, "b")
+
+	requireLines(t, list.Sudoers,
+		"Defaults:odh-agent !requiretty",
+		"odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-datanode-*.service",
+		"odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-datanode-*.service",
+		"odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-datanode-*.service",
+		"odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-namenode-nn1.service",
+		"odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-namenode-nn1.service",
+		"odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-namenode-nn1.service",
+		"odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-namenode-nn2.service",
+		"odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-trino-worker-*.service",
+	)
+}
+
+func TestManagementRolesAreAbsentFromListB(t *testing.T) {
+	manifest := starterSet(t)
+	emitted := emit(t, manifest)
+	list := listFor(t, emitted, "b")
+
+	managementUnits := make(map[string]bool, len(manifest.ManagementRoles))
+	for _, management := range manifest.ManagementRoles {
+		managementUnits["odh-"+management.Role+".service"] = true
+	}
+
+	for _, item := range list.Entries {
+		if item.Command.Command != "/usr/bin/systemctl" {
+			t.Fatalf("List B carries an installation command: %q", item.Text())
+		}
+		for _, argument := range item.Command.Arguments {
+			if managementUnits[argument] {
+				t.Fatalf("List B carries the unit of a management role: %q", item.Text())
+			}
+		}
+		if item.Command.Arguments[0] == "enable" || item.Command.Arguments[0] == "daemon-reload" {
+			t.Fatalf("List B carries an installation verb: %q", item.Text())
+		}
+	}
+}
+
+func TestListACarriesTheDeclaredPayloadUnitAndPackageEntries(t *testing.T) {
+	emitted := emit(t, starterSet(t))
+	list := listFor(t, emitted, "a")
+
+	requireLines(t, list.Sudoers,
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/sha256sum --check /opt/odh/bundles/hadoop-3.5.0/SHA256SUMS",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/odh/roles/*/conf/",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/systemd/* /etc/systemd/system/",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-datanode-*.service",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-namenode-nn1.service",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-agent.service",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-agent.service",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-agent.service",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-agent.service",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-manager.service",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *",
+	)
+}
+
+func TestOneBundleSharedByTwoFamiliesCarriesOnePayloadEntryPerEffect(t *testing.T) {
+	emitted := emit(t, starterSet(t))
+	list := listFor(t, emitted, "a")
+
+	occurrences := strings.Count(list.Sudoers, "/usr/bin/sha256sum --check /opt/odh/bundles/hadoop-3.5.0/SHA256SUMS")
+	if occurrences != 1 {
+		t.Fatalf("the hadoop bundle appears %d times in the digest entry", occurrences)
+	}
+}
+
+func TestListBStartsAndStopsEachActuatorUnitLiterally(t *testing.T) {
+	emitted := emit(t, starterSet(t))
+	list := listFor(t, emitted, "b")
+
+	requireLines(t, list.Sudoers,
+		"odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-hdfs-actuator-namenode-transition-to-active@nn1.service",
+		"odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-hdfs-actuator-namenode-transition-to-active@nn1.service",
+		"odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-yarn-actuator-resourcemanager-refresh-queues@rm2.service",
+	)
+
+	for _, item := range list.Entries {
+		if !strings.Contains(item.Text(), "actuator") {
+			continue
+		}
+		if strings.Contains(item.Text(), "*") {
+			t.Fatalf("an actuator entry is wildcarded: %q", item.Text())
+		}
+		if item.Command.Arguments[0] == "restart" {
+			t.Fatalf("the Agent may only start or stop an actuator unit: %q", item.Text())
+		}
+	}
+}
+
+func TestEachActuatorUnitRunsOneLiteralCommandAsTheRoleAccount(t *testing.T) {
+	manifest := starterSet(t)
+	emitted := emit(t, manifest)
+
+	expected := len(manifest.NativeActions)
+	for _, action := range manifest.NativeActions {
+		expected += len(action.Instances) - 1
+	}
+	if len(emitted.Units) != expected {
+		t.Fatalf("emitted %d actuator units, want one per action and instance (%d)", len(emitted.Units), expected)
+	}
+
+	for _, unit := range emitted.Units {
+		if strings.Contains(unit.Content, "*") {
+			t.Fatalf("the actuator unit %s carries a wildcard:\n%s", unit.Unit, unit.Content)
+		}
+		if !strings.Contains(unit.Content, "User="+unit.Account+"\n") {
+			t.Fatalf("the actuator unit %s does not run as %s:\n%s", unit.Unit, unit.Account, unit.Content)
+		}
+		if !strings.Contains(unit.Content, "ExecStart="+unit.ExecStart+"\n") {
+			t.Fatalf("the actuator unit %s does not carry its literal ExecStart:\n%s", unit.Unit, unit.Content)
+		}
+	}
+
+	for _, unit := range emitted.Units {
+		if unit.Unit != "odh-hdfs-actuator-namenode-transition-to-active@nn1.service" {
+			continue
+		}
+		if unit.ExecStart != "/opt/odh/bundles/hadoop-3.5.0/bin/hdfs haadmin -transitionToActive nn1" {
+			t.Fatalf("ExecStart = %q", unit.ExecStart)
+		}
+		if unit.Account != "odh-hdfs" {
+			t.Fatalf("User = %q", unit.Account)
+		}
+	}
+}
+
+func TestNoListCarriesAComponentBinaryOrAKeytab(t *testing.T) {
+	emitted := emit(t, starterSet(t))
+
+	admitted := map[string]bool{
+		"/usr/bin/systemctl": true,
+		"/usr/bin/install":   true,
+		"/usr/sbin/groupadd": true,
+		"/usr/sbin/useradd":  true,
+		"/usr/bin/sha256sum": true,
+		"/usr/bin/dnf":       true,
+	}
+
+	for _, list := range emitted.Lists {
+		for _, item := range list.Entries {
+			if !admitted[item.Command.Command] {
+				t.Fatalf("the %s list carries an executable outside the admitted installation and unit-control set: %q", list.Account, item.Text())
+			}
+			for _, forbidden := range []string{"keytab", "kinit", "patronictl"} {
+				if strings.Contains(item.Text(), forbidden) {
+					t.Fatalf("the %s list names %s: %q", list.Account, forbidden, item.Text())
+				}
+			}
+		}
+	}
+}
+
+func TestOnlyTheThreeAdmittedWildcardPositionsAreEmitted(t *testing.T) {
+	emitted := emit(t, starterSet(t))
+
+	admitted := map[string]bool{
+		"/var/lib/odh/roles/*":                       true,
+		"/etc/odh/roles/*/conf/":                     true,
+		"/opt/odh/bundles/hadoop-3.5.0/etc/*":        true,
+		"/opt/odh/bundles/hadoop-3.5.0/systemd/*":    true,
+		"/opt/odh/bundles/zookeeper-3.9.2/etc/*":     true,
+		"/opt/odh/bundles/zookeeper-3.9.2/systemd/*": true,
+		"/opt/odh/bundles/hive-4.1.0/etc/*":          true,
+		"/opt/odh/bundles/hive-4.1.0/systemd/*":      true,
+		"/opt/odh/bundles/ranger-2.6.0/etc/*":        true,
+		"/opt/odh/bundles/ranger-2.6.0/systemd/*":    true,
+		"/opt/odh/bundles/trino-447/etc/*":           true,
+		"/opt/odh/bundles/trino-447/systemd/*":       true,
+		"/opt/odh/bundles/airflow-2.10.5/etc/*":      true,
+		"/opt/odh/bundles/airflow-2.10.5/systemd/*":  true,
+		"odh-datanode-*.service":                     true,
+		"odh-nodemanager-*.service":                  true,
+		"odh-trino-worker-*.service":                 true,
+		"--disablerepo=*":                            true,
+	}
+
+	wildcards := 0
+	for _, list := range emitted.Lists {
+		for _, item := range list.Entries {
+			for _, argument := range item.Command.Arguments {
+				if !strings.ContainsAny(argument, "*?[]") {
+					continue
+				}
+				wildcards++
+				if argument == "*" {
+					if item.Command.Command != "/usr/bin/dnf" || list.Principal != "a" {
+						t.Fatalf("a bare wildcard is granted outside the offline repository install: %q", item.Text())
+					}
+					continue
+				}
+				if !admitted[argument] {
+					t.Fatalf("the %s list carries a wildcard outside the three admitted positions: %q", list.Account, item.Text())
+				}
+			}
+		}
+	}
+	if wildcards == 0 {
+		t.Fatal("no wildcard was emitted, so the admitted positions were never exercised")
+	}
+}
+
+func TestEveryEntryIsOneRootCommandAndArgumentVector(t *testing.T) {
+	emitted := emit(t, starterSet(t))
+
+	for _, list := range emitted.Lists {
+		prefix := list.Account + " ALL=(root) NOPASSWD: "
+		for _, item := range list.Entries {
+			line := item.Line()
+			if !strings.HasPrefix(line, prefix) {
+				t.Fatalf("the entry %q does not run as root for %s", line, list.Account)
+			}
+			if strings.ContainsAny(item.Text(), "(),") {
+				t.Fatalf("the entry %q carries a run-as clause, a second command or an argument separator", item.Text())
+			}
+			if strings.Contains(item.Text(), "ALL") {
+				t.Fatalf("the entry %q carries an ALL command token", item.Text())
+			}
+			if len(item.Argv()) != len(item.Command.Arguments)+1 {
+				t.Fatalf("the entry %q is not one command and argument vector", item.Text())
+			}
+		}
+
+		lines := strings.Split(strings.TrimSuffix(list.Sudoers, "\n"), "\n")
+		if len(lines) != len(list.Entries)+1 {
+			t.Fatalf("the %s list carries %d lines for %d entries", list.Account, len(lines), len(list.Entries))
+		}
+		if lines[0] != "Defaults:"+list.Account+" !requiretty" {
+			t.Fatalf("the %s list does not open with its defaults line: %q", list.Account, lines[0])
+		}
+	}
+}
+
+func TestEveryEntryCarriesOneEffectNoteInTheCompanionFile(t *testing.T) {
+	emitted := emit(t, starterSet(t))
+
+	for _, list := range emitted.Lists {
+		if len(list.Entries) == 0 {
+			t.Fatalf("principal %s carries no entry", list.Principal)
+		}
+		for _, item := range list.Entries {
+			if item.Note() == "" {
+				t.Fatalf("the entry %q carries no effect note", item.Text())
+			}
+			if strings.ContainsAny(item.Note(), "\n\r") {
+				t.Fatalf("the effect note of %q is not one line: %q", item.Text(), item.Note())
+			}
+			if !strings.Contains(list.Notes, "- `"+item.Text()+"` — "+item.Note()) {
+				t.Fatalf("the companion file carries no note for %q:\n%s", item.Text(), list.Notes)
+			}
+		}
+		if bullets := strings.Count(list.Notes, "\n- `"); bullets != len(list.Entries) {
+			t.Fatalf("the companion file of %s carries %d notes for %d entries", list.Account, bullets, len(list.Entries))
+		}
+	}
+}
