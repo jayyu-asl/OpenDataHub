@@ -1,0 +1,513 @@
+package privilege
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
+)
+
+const (
+	PrincipalA = "a"
+	PrincipalB = "b"
+
+	SudoersDirectory  = "/etc/sudoers.d"
+	DirectoryMode     = "0750"
+	ConfigurationMode = "0644"
+
+	artifactComponentBundle = "component_bundle"
+)
+
+var controlVerbs = []string{"start", "stop", "restart"}
+
+var actuatorVerbs = []string{"start", "stop"}
+
+type Bundle struct {
+	Identity    string
+	PayloadRoot string
+}
+
+type Resolver func(artifact string) (Bundle, error)
+
+type Entry struct {
+	Principal string
+	Account   string
+	Command   entry.Entry
+}
+
+func (e Entry) Text() string {
+	return e.Command.Text()
+}
+
+func (e Entry) Argv() []string {
+	return e.Command.Argv()
+}
+
+func (e Entry) Note() string {
+	return e.Command.Note
+}
+
+func (e Entry) Line() string {
+	return e.Account + " ALL=(root) NOPASSWD: " + e.Text()
+}
+
+type List struct {
+	Principal string
+	Account   string
+	Entries   []Entry
+	Sudoers   string
+	Notes     string
+}
+
+type Unit struct {
+	Unit      string
+	Path      string
+	Account   string
+	ExecStart string
+	Content   string
+}
+
+type Emitted struct {
+	Lists []List
+	Units []Unit
+}
+
+type File struct {
+	Path    string
+	Content string
+}
+
+func (e Emitted) Files() []File {
+	files := make([]File, 0, len(e.Lists)*2+len(e.Units))
+	for _, list := range e.Lists {
+		files = append(files,
+			File{Path: SudoersDirectory + "/" + list.Account, Content: list.Sudoers},
+			File{Path: SudoersDirectory + "/" + list.Account + ".md", Content: list.Notes},
+		)
+	}
+	for _, unit := range e.Units {
+		files = append(files, File{Path: unit.Path, Content: unit.Content})
+	}
+	return files
+}
+
+type builder struct {
+	manifest rolemanifest.Manifest
+	resolve  Resolver
+	bundles  map[string]Bundle
+	seen     map[string]bool
+	lists    map[string][]Entry
+	units    []Unit
+}
+
+func Emit(manifest rolemanifest.Manifest, resolve Resolver) (Emitted, error) {
+	if resolve == nil {
+		return Emitted{}, refuse(RuleUnresolvedArtifact, "no artifact reference resolver was supplied")
+	}
+	b := &builder{
+		manifest: manifest,
+		resolve:  resolve,
+		bundles:  make(map[string]Bundle, len(manifest.Artifacts)),
+		seen:     make(map[string]bool),
+		lists:    make(map[string][]Entry, 2),
+	}
+	if err := b.listA(); err != nil {
+		return Emitted{}, err
+	}
+	if err := b.listB(); err != nil {
+		return Emitted{}, err
+	}
+	if err := b.actuatorUnits(); err != nil {
+		return Emitted{}, err
+	}
+	if err := b.audit(); err != nil {
+		return Emitted{}, err
+	}
+	return b.emitted(), nil
+}
+
+func (b *builder) emitted() Emitted {
+	emitted := Emitted{Units: b.units}
+	for _, principal := range []string{PrincipalA, PrincipalB} {
+		entries := b.lists[principal]
+		if entries == nil {
+			entries = []Entry{}
+		}
+		list := List{
+			Principal: principal,
+			Account:   b.manifest.Principals[principal].Account,
+			Entries:   entries,
+		}
+		list.Sudoers = renderSudoers(list)
+		list.Notes = renderNotes(list)
+		emitted.Lists = append(emitted.Lists, list)
+	}
+	return emitted
+}
+
+func renderSudoers(list List) string {
+	lines := make([]string, 0, len(list.Entries)+1)
+	lines = append(lines, "Defaults:"+list.Account+" !requiretty")
+	for _, item := range list.Entries {
+		lines = append(lines, item.Line())
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func renderNotes(list List) string {
+	lines := make([]string, 0, len(list.Entries)+4)
+	lines = append(lines,
+		"# Effect notes for principal "+strings.ToUpper(list.Principal)+" ("+list.Account+")",
+		"#",
+		"# One line per entry in "+SudoersDirectory+"/"+list.Account+", in the same order.",
+		"",
+	)
+	for _, item := range list.Entries {
+		lines = append(lines, "- `"+item.Text()+"` — "+item.Note())
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func (b *builder) account(principal string) string {
+	return b.manifest.Principals[principal].Account
+}
+
+func (b *builder) add(principal string, command entry.Entry) {
+	key := principal + "\x00" + command.Text()
+	if b.seen[key] {
+		return
+	}
+	b.seen[key] = true
+	b.lists[principal] = append(b.lists[principal], Entry{
+		Principal: principal,
+		Account:   b.account(principal),
+		Command:   command,
+	})
+}
+
+func (b *builder) root(name string) (string, error) {
+	path, declared := b.manifest.Roots.Get(name)
+	if !declared {
+		return "", refuse(RuleForbiddenDestination, "the manifest declares no %s root", name)
+	}
+	return path, nil
+}
+
+func (b *builder) listA() error {
+	for _, family := range b.manifest.Families {
+		if err := b.familyInstallation(family); err != nil {
+			return err
+		}
+	}
+	if err := b.payloadInstallation(); err != nil {
+		return err
+	}
+	if err := b.unitInstallation(); err != nil {
+		return err
+	}
+	return b.packageInstallation()
+}
+
+func (b *builder) payloadInstallation() error {
+	configuration, err := b.root("config")
+	if err != nil {
+		return err
+	}
+	units, err := b.root("units")
+	if err != nil {
+		return err
+	}
+
+	for _, artifact := range b.manifest.Artifacts {
+		if artifact.Kind != artifactComponentBundle || !b.familyArtifact(artifact.ID) {
+			continue
+		}
+		bundle, err := b.bundle(artifact.ID)
+		if err != nil {
+			return err
+		}
+		base := bundle.PayloadRoot + "/" + bundle.Identity
+
+		b.add(PrincipalA, entry.Entry{
+			Command:   entry.Sha256sumPath,
+			Arguments: []string{"--check", base + "/SHA256SUMS"},
+			Note:      fmt.Sprintf("Verifies the digests of the %s bundle before any of its content is installed.", bundle.Identity),
+		})
+		b.add(PrincipalA, entry.Entry{
+			Command: entry.InstallPath,
+			Arguments: []string{
+				"-m", ConfigurationMode, base + "/etc/*", configuration + "/*/conf/",
+			},
+			Note: fmt.Sprintf("Installs the role configuration shipped by the %s bundle into the configuration directory of one role instance.", bundle.Identity),
+		})
+		b.add(PrincipalA, entry.Entry{
+			Command: entry.InstallPath,
+			Arguments: []string{
+				"-m", ConfigurationMode, base + "/systemd/*", units + "/",
+			},
+			Note: fmt.Sprintf("Installs the unit files shipped by the %s bundle into %s.", bundle.Identity, units),
+		})
+	}
+	return nil
+}
+
+func (b *builder) unitInstallation() error {
+	b.add(PrincipalA, entry.Entry{
+		Command:   entry.SystemctlPath,
+		Arguments: []string{"daemon-reload"},
+		Note:      "Reloads the unit files principal A has just installed.",
+	})
+
+	for _, variable := range b.manifest.VariableCountRoles() {
+		b.add(PrincipalA, entry.Entry{
+			Command:   entry.SystemctlPath,
+			Arguments: []string{"enable", variable.UnitPattern},
+			Note:      fmt.Sprintf("Enables every installed %s unit so that it starts with the host.", variable.Role),
+		})
+	}
+
+	for _, family := range b.manifest.Families {
+		for _, role := range family.Roles {
+			if role.Instances.Kind == rolemanifest.InstancesVariable {
+				continue
+			}
+			instances := role.Instances.Values
+			if role.Instances.Kind == rolemanifest.InstancesSingleton {
+				instances = []string{""}
+			}
+			for _, instance := range instances {
+				unit, err := b.roleUnit(role.Role, instance)
+				if err != nil {
+					return err
+				}
+				b.add(PrincipalA, enableUnit(unit))
+			}
+		}
+	}
+
+	for _, management := range b.manifest.ManagementRoles {
+		unit, err := b.roleUnit(management.Role, "")
+		if err != nil {
+			return err
+		}
+		b.add(PrincipalA, enableUnit(unit))
+		for _, verb := range controlVerbs {
+			control := entry.Systemctl(verb, unit)
+			control.Note = fmt.Sprintf("%s %s, a management role unit that only principal A moves.", verbNote(verb), unit)
+			b.add(PrincipalA, control)
+		}
+	}
+	return nil
+}
+
+func enableUnit(unit string) entry.Entry {
+	return entry.Entry{
+		Command:   entry.SystemctlPath,
+		Arguments: []string{"enable", unit},
+		Note:      fmt.Sprintf("Enables the installed unit %s so that it starts with the host.", unit),
+	}
+}
+
+func (b *builder) packageInstallation() error {
+	for _, wildcard := range b.manifest.Wildcards {
+		if wildcard.Position != rolemanifest.PositionOfflineRepositoryInstall {
+			continue
+		}
+		if wildcard.Principal != PrincipalA {
+			return refuse(RuleForbiddenPrincipal, "the offline repository install is declared for principal %q", wildcard.Principal)
+		}
+		b.add(PrincipalA, entry.Entry{
+			Command: entry.DnfPath,
+			Arguments: []string{
+				"-y", "--disablerepo=*", "--enablerepo=" + b.manifest.OfflineRepository, "install", "*",
+			},
+			Note: fmt.Sprintf("Installs packages from the signed offline repository %s with every other repository disabled.", b.manifest.OfflineRepository),
+		})
+	}
+	return nil
+}
+
+func (b *builder) familyArtifact(id string) bool {
+	for _, family := range b.manifest.Families {
+		if family.Artifact == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *builder) bundle(artifact string) (Bundle, error) {
+	if bundle, resolved := b.bundles[artifact]; resolved {
+		return bundle, nil
+	}
+	bundle, err := b.resolve(artifact)
+	if err != nil {
+		return Bundle{}, refuse(RuleUnresolvedArtifact, "artifact %s has no resolved bundle: %v", artifact, err)
+	}
+	b.bundles[artifact] = bundle
+	return bundle, nil
+}
+
+func (b *builder) familyInstallation(family rolemanifest.Family) error {
+	home, err := b.root("home")
+	if err != nil {
+		return err
+	}
+	homePath := home + "/" + family.Account
+
+	if familyDeclaresRoot(family, "state") {
+		state, err := b.root("state")
+		if err != nil {
+			return err
+		}
+		b.add(PrincipalA, entry.Entry{
+			Command: entry.InstallPath,
+			Arguments: []string{
+				"-d", "-m", DirectoryMode, "-o", family.Account, "-g", family.Group, state + "/*",
+			},
+			Note: fmt.Sprintf("Creates the persistent state directory of the %s family under %s, owned by %s.", family.Family, state, family.Account),
+		})
+	}
+
+	b.add(PrincipalA, entry.Entry{
+		Command:   entry.GroupaddPath,
+		Arguments: []string{"--system", family.Group},
+		Note:      fmt.Sprintf("Creates the %s system group when it is absent.", family.Group),
+	})
+
+	b.add(PrincipalA, entry.Entry{
+		Command: entry.UseraddPath,
+		Arguments: []string{
+			"--system", "--no-create-home", "--gid", family.Group,
+			"--home-dir", homePath, "--shell", entry.NologinShell, family.Account,
+		},
+		Note: fmt.Sprintf("Creates the %s system account with home %s and no login shell when it is absent.", family.Account, homePath),
+	})
+
+	if family.HomeRequired {
+		b.add(PrincipalA, entry.Entry{
+			Command: entry.InstallPath,
+			Arguments: []string{
+				"-d", "-m", DirectoryMode, "-o", family.Account, "-g", family.Group, homePath,
+			},
+			Note: fmt.Sprintf("Creates the home directory %s of %s once, when the account is created.", homePath, family.Account),
+		})
+	}
+	return nil
+}
+
+func familyDeclaresRoot(family rolemanifest.Family, name string) bool {
+	for _, role := range family.Roles {
+		for _, root := range role.PathRoots {
+			if root == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (b *builder) listB() error {
+	for _, family := range b.manifest.Families {
+		for _, role := range family.Roles {
+			if role.Instances.Kind == rolemanifest.InstancesVariable {
+				pattern, err := b.variableUnitPattern(role.Role)
+				if err != nil {
+					return err
+				}
+				for _, verb := range controlVerbs {
+					b.add(PrincipalB, unitControl(verb, pattern, family.Account))
+				}
+				continue
+			}
+			instances := role.Instances.Values
+			if role.Instances.Kind == rolemanifest.InstancesSingleton {
+				instances = []string{""}
+			}
+			for _, instance := range instances {
+				unit, err := b.roleUnit(role.Role, instance)
+				if err != nil {
+					return err
+				}
+				for _, verb := range controlVerbs {
+					b.add(PrincipalB, unitControl(verb, unit, family.Account))
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func unitControl(verb, unit, account string) entry.Entry {
+	control := entry.Systemctl(verb, unit)
+	control.Note = fmt.Sprintf("%s %s, which runs as the %s account its own unit declares.", verbNote(verb), unit, account)
+	return control
+}
+
+func verbNote(verb string) string {
+	return strings.ToUpper(verb[:1]) + verb[1:] + "s"
+}
+
+func (b *builder) variableUnitPattern(role string) (string, error) {
+	for _, variable := range b.manifest.VariableCountRoles() {
+		if variable.Role == role {
+			return variable.UnitPattern, nil
+		}
+	}
+	return "", refuse(RuleForbiddenWildcard, "the variable-count role %s declares no family wildcard", role)
+}
+
+func (b *builder) roleUnit(role, instance string) (string, error) {
+	declared, found := b.manifest.RoleInstance(role, instance)
+	if !found {
+		return "", refuse(RuleForbiddenCommand, "the manifest declares no unit for role %s instance %s", role, instance)
+	}
+	return declared.Unit, nil
+}
+
+func (b *builder) actuatorUnits() error {
+	units, err := b.root("units")
+	if err != nil {
+		return err
+	}
+
+	for _, action := range b.manifest.NativeActions {
+		bundle, err := b.bundle(action.Artifact)
+		if err != nil {
+			return err
+		}
+		executable := bundle.PayloadRoot + "/" + bundle.Identity + "/" + action.Executable
+
+		for _, instance := range action.Instances {
+			name := action.ActuatorUnitName(instance)
+			execStart := strings.Join(append([]string{executable}, action.ArgumentsFor(instance)...), " ")
+			b.units = append(b.units, Unit{
+				Unit:      name,
+				Path:      units + "/" + name,
+				Account:   action.Account,
+				ExecStart: execStart,
+				Content:   renderUnit(action, instance, execStart),
+			})
+			for _, verb := range actuatorVerbs {
+				control := entry.Systemctl(verb, name)
+				control.Note = fmt.Sprintf("%s the actuator unit that runs %s on %s as %s. %s", verbNote(verb), action.ID, instance, action.Account, action.EffectNote)
+				b.add(PrincipalB, control)
+			}
+		}
+	}
+	return nil
+}
+
+func renderUnit(action rolemanifest.NativeAction, instance, execStart string) string {
+	lines := []string{
+		"[Unit]",
+		"Description=OpenDataHub actuator " + action.ID + " on " + instance,
+		"",
+		"[Service]",
+		"Type=oneshot",
+		"User=" + action.Account,
+		"ExecStart=" + execStart,
+	}
+	return strings.Join(lines, "\n") + "\n"
+}

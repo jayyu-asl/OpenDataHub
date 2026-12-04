@@ -4,10 +4,11 @@ import (
 	"strings"
 
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 )
 
 const (
-	SystemctlPath      = "/usr/bin/systemctl"
+	SystemctlPath      = entry.SystemctlPath
 	SystemctlUnitTail  = ".service"
 	UnitPrefix         = "odh-"
 	ActuatorMarker     = "-actuator@"
@@ -100,7 +101,7 @@ func SystemctlVerb(kind agentv1.EffectKind) (string, bool) {
 }
 
 func SystemctlPrivilege(verb, unit string) string {
-	return SystemctlPath + " " + verb + " " + unit
+	return entry.Systemctl(verb, unit).Text()
 }
 
 func splitUnit(unit string) (string, string, bool) {
