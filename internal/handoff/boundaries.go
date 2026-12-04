@@ -1,15 +1,26 @@
 package handoff
 
-import "github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
+import (
+	"strings"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
+)
 
 const (
-	BoundaryPackageEntryTrust = "package_entry_trusts_the_signed_repository"
-	BoundaryAdmittedWildcards = "three_admitted_wildcard_positions"
-	BoundaryReviewedWidenings = "reviewed_widenings_are_visible_in_the_emitted_list"
-	BoundaryNoNativeRollback  = "switching_bundles_establishes_no_rollback"
-	BoundaryPayloadBoundary   = "deployed_data_lives_outside_the_immutable_payload"
-	BoundaryPreconditions     = "principal_a_and_the_data_path_are_preconditions"
-	BoundaryIntegrityAids     = "scans_and_checksums_are_never_legal_clearance"
+	BoundaryPackageEntryTrust    = "package_entry_trusts_the_signed_repository"
+	BoundaryAdmittedWildcards    = "every_emitted_wildcard_shape_is_declared"
+	BoundaryWildcardSpansPaths   = "a_wildcard_spans_separators_and_traversal"
+	BoundaryVariableCountEntry   = "a_variable_count_entry_admits_instances"
+	BoundaryUnusedBundleEntries  = "bundle_entries_are_emitted_and_not_yet_executed"
+	BoundaryPlacedManifestTrust  = "the_agent_trusts_the_placed_role_manifest"
+	BoundaryEnglishClassifying   = "refusal_classification_reads_english_sudo_output"
+	BoundaryPartialEffect        = "no_partial_effect_is_per_refused_effect"
+	BoundaryOperationOnlyRefusal = "an_operation_only_policy_refusal_attempted_nothing"
+	BoundaryReviewedWidenings    = "reviewed_widenings_are_visible_in_the_emitted_list"
+	BoundaryNoNativeRollback     = "switching_bundles_establishes_no_rollback"
+	BoundaryPayloadBoundary      = "deployed_data_lives_outside_the_immutable_payload"
+	BoundaryPreconditions        = "principal_a_and_the_data_path_are_preconditions"
+	BoundaryIntegrityAids        = "scans_and_checksums_are_never_legal_clearance"
 
 	RiskWidestAdmission    = "w3_is_the_widest_admission"
 	RiskSharedListInert    = "a_shared_list_is_inert_where_the_family_does_not_run"
@@ -28,6 +39,18 @@ type Statement struct {
 	Statement string `json:"statement"`
 }
 
+func (s *Service) emittedWildcards() []string {
+	texts := make([]string, 0, 8)
+	for _, list := range s.emitted.Lists {
+		for _, item := range list.Entries {
+			if strings.ContainsAny(item.Text(), "*?[]") {
+				texts = append(texts, "`"+item.Text()+"`")
+			}
+		}
+	}
+	return texts
+}
+
 func (s *Service) boundariesSection() Boundaries {
 	wildcards := s.manifest.Wildcards
 	if wildcards == nil {
@@ -42,7 +65,35 @@ func (s *Service) boundariesSection() Boundaries {
 			},
 			{
 				ID:        BoundaryAdmittedWildcards,
-				Statement: "Three wildcard positions are admitted and no others: variable-count role unit control, digest-verified bundle subtree install into an admitted destination root with a literal mode and owner, and the signed offline repository install for principal A.",
+				Statement: "The emitted lists carry these wildcard entries and no others: " + strings.Join(s.emittedWildcards(), "; ") + ". The role manifest declares each shape they carry.",
+			},
+			{
+				ID:        BoundaryWildcardSpansPaths,
+				Statement: "A wildcard argument matches across `/` and `..`, so an entry carrying one admits a traversing argument; the product never constructs an argument containing `..`.",
+			},
+			{
+				ID:        BoundaryVariableCountEntry,
+				Statement: "A variable-count role unit entry is not executed character for character: the Agent executes one concrete instance the entry admits, and a recorded refusal names that instance.",
+			},
+			{
+				ID:        BoundaryUnusedBundleEntries,
+				Statement: "The bundle payload, unit and `sha256sum --check` entries are emitted and reviewed, but no operation executes them yet, so digest-verified installation is not enforced end to end.",
+			},
+			{
+				ID:        BoundaryPlacedManifestTrust,
+				Statement: "The Agent admits effects from the Role Manifest as placed on the host, without verifying its digest; what it may run stays bounded by that host's List B.",
+			},
+			{
+				ID:        BoundaryEnglishClassifying,
+				Statement: "Refusal classification reads English `sudo` output: the Agent runs its commands in the C locale, while a denial the Manager reads in another language is recorded as a command failure and never as a gap.",
+			},
+			{
+				ID:        BoundaryPartialEffect,
+				Statement: "No partial effect is asserted for one refused effect; a multi-step Manager preparation records what it applied and is safe to re-run because every step creates only what is absent.",
+			},
+			{
+				ID:        BoundaryOperationOnlyRefusal,
+				Statement: "A policy refusal that names an operation and no command attempted nothing, and the packet says so rather than leaving the command and list blank.",
 			},
 			{
 				ID:        BoundaryReviewedWidenings,

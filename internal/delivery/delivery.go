@@ -35,6 +35,7 @@ const (
 	ReasonHostKeyMismatch     = "host_key_mismatch"
 	ReasonRouteUnavailable    = "route_unavailable"
 	ReasonEntryNotEmitted     = "entry_not_emitted"
+	ReasonListingRefused      = "effective_privileges_unreadable"
 	ReasonPrivilegesMissing   = "missing_privileges"
 	ReasonCommandFailed       = "command_failed"
 	ReasonStateConflict       = "state_conflict"

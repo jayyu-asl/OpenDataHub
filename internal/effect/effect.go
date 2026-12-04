@@ -252,7 +252,7 @@ func measuredState(observedState string) bool {
 
 func wantsPresent(desiredState string) bool {
 	switch desiredState {
-	case "present", "created", "installed", "placed":
+	case "present", "created", "placed":
 		return true
 	}
 	return false
@@ -268,7 +268,7 @@ func wantsAbsent(desiredState string) bool {
 
 func wantsEnrolled(desiredState string) bool {
 	switch desiredState {
-	case "enrolled", "present":
+	case "enrolled":
 		return true
 	}
 	return false

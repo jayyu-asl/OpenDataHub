@@ -194,11 +194,38 @@ func (b *builder) auditWildcard(item Entry, argument string) error {
 			return nil
 		}
 	case entry.DnfPath:
-		if item.Principal == PrincipalA && (argument == "--disablerepo=*" || argument == "*") {
+		if item.Principal == PrincipalA && b.declares(rolemanifest.PositionOfflineRepositoryInstall) && (argument == "--disablerepo=*" || argument == "*") {
 			return nil
 		}
 	}
-	return refuse(RuleForbiddenWildcard, "the argument %q of %q is a wildcard outside the three admitted positions", argument, item.Text())
+	return refuse(RuleForbiddenWildcard, "the argument %q of %q is a wildcard the role manifest does not declare", argument, item.Text())
+}
+
+func (b *builder) declares(position string) bool {
+	for _, wildcard := range b.manifest.Wildcards {
+		if wildcard.Position == position {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *builder) declaresRole(position, role string) bool {
+	for _, wildcard := range b.manifest.Wildcards {
+		if wildcard.Position == position && wildcard.Role == role {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *builder) declaresRoot(position, root string) bool {
+	for _, wildcard := range b.manifest.Wildcards {
+		if wildcard.Position == position && wildcard.Root == root {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *builder) declaredUnitPattern(argument string) bool {
@@ -206,7 +233,7 @@ func (b *builder) declaredUnitPattern(argument string) bool {
 		if !effect.Literal(variable.Role) {
 			continue
 		}
-		if argument == variable.UnitPattern && strings.Count(argument, "*") == 1 {
+		if argument == variable.UnitPattern && strings.Count(argument, "*") == 1 && b.declaresRole(rolemanifest.PositionVariableCountRoleUnit, variable.Role) {
 			return true
 		}
 	}
@@ -214,7 +241,7 @@ func (b *builder) declaredUnitPattern(argument string) bool {
 }
 
 func (b *builder) declaredBundleSubtree(argument string) bool {
-	if !strings.HasSuffix(argument, "/*") {
+	if !strings.HasSuffix(argument, "/*") || !b.declares(rolemanifest.PositionBundleSubtreeInstall) {
 		return false
 	}
 	prefix := strings.TrimSuffix(argument, "/*")
@@ -237,7 +264,10 @@ func (b *builder) declaredDestinationLeaf(argument string) bool {
 		if !declared {
 			continue
 		}
-		if argument == root+"/*" || argument == root+"/*/conf/" {
+		if argument == root+"/*" && b.declaresRoot(rolemanifest.PositionRoleDirectoryCreation, name) {
+			return true
+		}
+		if argument == root+"/*/conf/" && b.declares(rolemanifest.PositionRoleConfigurationDestination) {
 			return true
 		}
 	}

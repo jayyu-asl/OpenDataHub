@@ -27,6 +27,7 @@ const (
 var (
 	ErrNoDatabase = errors.New("coverage: the management database is not open")
 	controlVerbs  = []string{"start", "stop", "restart"}
+	actuatorVerbs = []string{"start", "stop"}
 )
 
 type Intended struct {
@@ -111,7 +112,7 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 		}
 
 		admitted := listOf(emitted, placement.Principal)
-		placement.Entries = RequiredEntries(placement.Unit)
+		placement.Entries = RequiredEntries(manifest, placement)
 		gaps := []Gap{}
 		for _, required := range placement.Entries {
 			if admits(admitted, required) {
@@ -136,12 +137,74 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 	return report
 }
 
-func RequiredEntries(unit string) []string {
+func Deployment(manifest rolemanifest.Manifest, emitted privilege.Emitted) []Gap {
+	gaps := []Gap{}
+	consider := func(role, instance, unit, authority string) {
+		principal := privilege.PrincipalB
+		if authority == rolemanifest.AuthorityManagement {
+			principal = privilege.PrincipalA
+		}
+		account := manifest.Principals[principal].Account
+		admitted := listOf(emitted, principal)
+		placement := Placement{Role: role, Instance: instance, Unit: unit, Principal: principal, Account: account}
+		for _, required := range RequiredEntries(manifest, placement) {
+			if admits(admitted, required) {
+				continue
+			}
+			gaps = append(gaps, Gap{
+				Role:      role,
+				Instance:  instance,
+				Unit:      unit,
+				Principal: principal,
+				Account:   account,
+				Hosts:     []string{},
+				Reason:    ReasonNoListEntry,
+				Entry:     required,
+			})
+		}
+	}
+
+	for _, instance := range manifest.RoleInstances() {
+		consider(instance.Role, instance.Instance, instance.Unit, instance.Authority)
+	}
+	for _, variable := range manifest.VariableCountRoles() {
+		consider(variable.Role, "*", variable.UnitPattern, variable.Authority)
+	}
+	return gaps
+}
+
+func PrincipalAEntries(unit string) []string {
 	required := make([]string, 0, len(controlVerbs))
 	for _, verb := range controlVerbs {
 		required = append(required, entry.Systemctl(verb, unit).Text())
 	}
 	return required
+}
+
+func PrincipalBEntries(manifest rolemanifest.Manifest, role, instance, unit string) []string {
+	required := PrincipalAEntries(unit)
+	for _, action := range manifest.NativeActions {
+		if action.Role != role {
+			continue
+		}
+		for _, candidate := range action.Instances {
+			if candidate != instance {
+				continue
+			}
+			actuator := action.ActuatorUnitName(instance)
+			for _, verb := range actuatorVerbs {
+				required = append(required, entry.Systemctl(verb, actuator).Text())
+			}
+		}
+	}
+	return required
+}
+
+func RequiredEntries(manifest rolemanifest.Manifest, placement Placement) []string {
+	if placement.Principal != privilege.PrincipalB {
+		return PrincipalAEntries(placement.Unit)
+	}
+	return PrincipalBEntries(manifest, placement.Role, placement.Instance, placement.Unit)
 }
 
 func PlacementOf(manifest rolemanifest.Manifest, intended Intended) (Placement, bool) {

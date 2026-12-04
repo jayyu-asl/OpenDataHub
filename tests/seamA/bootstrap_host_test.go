@@ -40,15 +40,16 @@ type fakeHost struct {
 	fingerprint string
 	listener    net.Listener
 
-	mu       sync.Mutex
-	commands []string
-	stdin    map[string][]byte
-	accounts map[string]string
-	groups   map[string]string
-	paths    map[string]string
-	units    map[string]bool
-	listing  string
-	onStart  func(unit string)
+	mu        sync.Mutex
+	commands  []string
+	stdin     map[string][]byte
+	accounts  map[string]string
+	groups    map[string]string
+	paths     map[string]string
+	units     map[string]bool
+	listing   string
+	onListing func() string
+	onStart   func(unit string)
 
 	passwordAttempts int
 	keyboardAttempts int
@@ -176,6 +177,9 @@ func (h *fakeHost) answer(command string, input []byte) (string, string, int) {
 
 	argv := strings.Fields(command)
 	if len(argv) >= 3 && argv[0] == entry.SudoPath && argv[1] == entry.NonInteractive && argv[2] == "--list" {
+		if h.onListing != nil {
+			return h.onListing(), "", 0
+		}
 		return h.listing, "", 0
 	}
 
@@ -690,6 +694,64 @@ func TestAnEffectivePrivilegeGapStopsTheBootstrapBeforeTheFirstChange(t *testing
 		}
 		if refused.Detail["refusal_kind"] != "policy_refused" {
 			t.Fatalf("refusal kind = %v, want policy_refused", refused.Detail["refusal_kind"])
+		}
+	})
+}
+
+func TestAHostWhoseListLosesAnEntryBetweenTwoStepsIsRefusedBeforeTheSecondStepRuns(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		emitted := deploymentEmitted(t)
+		lost := entry.InstallPath + " -d -m 0700 -o odh-manager -g odh-manager /var/lib/odh-manager/bootstrap"
+		key := writePrincipalKey(t)
+		host := newFakeHost(t, principalPublicKey(t, key), listingOf(emitted))
+		reads := 0
+		host.onListing = func() string {
+			reads++
+			if reads == 1 {
+				return listingOf(emitted)
+			}
+			return listingOf(emitted, lost)
+		}
+		f := newBootstrapFixture(t, db, host, emitted, nil, key)
+
+		token := operatorToken(t, f.fixture)
+		hostID := seedBootstrapHost(t, f, token, "localhost", host.fingerprint)
+		host.onStart = func(unit string) {
+			if unit == "odh-agent-enroll.service" {
+				execute(t, db, store.Bind(db.Engine(), "UPDATE host SET state = ? WHERE host_id = ?"), inventory.StateEnrolled, hostID)
+			}
+		}
+		operationID := submitBootstrap(t, f, token, hostID, "bootstrap-loses-an-entry")
+
+		response := runBootstrap(t, f, token, hostID, operationID)
+		if response.Status != http.StatusOK {
+			t.Fatalf("run bootstrap = %d (%s)", response.Status, response.Raw)
+		}
+		if response.Body["refused"] != bootstrap.ReasonPrivilegesMissing {
+			t.Fatalf("refused = %v, want %q (%s)", response.Body["refused"], bootstrap.ReasonPrivilegesMissing, response.Raw)
+		}
+
+		steps := stepsOf(t, response.Body)
+		if len(steps) != 2 {
+			t.Fatalf("steps = %v, want the applied principals step and the refused directories step", steps)
+		}
+		if steps[0]["step"] != bootstrap.StepPrincipals || steps[0]["outcome"] != "observed" {
+			t.Fatalf("the first step = %v, want the applied principals step", steps[0])
+		}
+		if steps[1]["step"] != bootstrap.StepDirectories || steps[1]["outcome"] != "failed" || steps[1]["refusal_kind"] != "policy_refused" {
+			t.Fatalf("the second step = %v, want the refused directories step", steps[1])
+		}
+		reported := stringsOf(t, steps[1]["missing_privileges"])
+		if len(reported) != 1 || reported[0] != lost {
+			t.Fatalf("missing privileges = %v, want the entry the host lost", reported)
+		}
+		for _, command := range host.privilegedCommands() {
+			if strings.Contains(command, entry.InstallPath+" -d") {
+				t.Fatalf("the host executed %q although the listing no longer covers it", command)
+			}
+		}
+		if n := count(t, db, "SELECT count(*) FROM attempt"); n != 2 {
+			t.Fatalf("attempts = %d, want one attempt per step", n)
 		}
 	})
 }

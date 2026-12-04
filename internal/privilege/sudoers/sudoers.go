@@ -30,6 +30,43 @@ var tags = map[string]bool{
 
 var rootIdentities = map[string]bool{"root": true, "ALL": true, "#0": true}
 
+var printedEscapes = map[byte]bool{'=': true, ',': true, ':': true, '#': true, '!': true}
+
+var sudoOrigins = []string{"sudo:", "sorry, user "}
+
+var sudoDenials = []string{
+	"a password is required",
+	"is not in the sudoers file",
+	"is not allowed to run sudo on",
+	"may not run sudo on",
+	"is not allowed to execute",
+	"no tty present",
+}
+
+func Refused(stderr string) bool {
+	for _, line := range strings.Split(stderr, "\n") {
+		message := strings.ToLower(strings.TrimSpace(line))
+		if !sudoOriginated(message) {
+			continue
+		}
+		for _, denial := range sudoDenials {
+			if strings.Contains(message, denial) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func sudoOriginated(message string) bool {
+	for _, origin := range sudoOrigins {
+		if strings.HasPrefix(message, origin) {
+			return true
+		}
+	}
+	return false
+}
+
 type Grant struct {
 	Runas   string
 	Tags    []string
@@ -183,9 +220,22 @@ func parsePrivilegeLine(line string) ([]Grant, error) {
 				delete(applied, "NOPASSWD")
 			}
 		}
-		grants = append(grants, Grant{Runas: runas, Tags: sortedTags(applied), Command: command})
+		grants = append(grants, Grant{Runas: runas, Tags: sortedTags(applied), Command: unescape(command)})
 	}
 	return grants, nil
+}
+
+func unescape(command string) string {
+	restored := strings.Builder{}
+	for index := 0; index < len(command); index++ {
+		if command[index] == '\\' && index+1 < len(command) && printedEscapes[command[index+1]] {
+			restored.WriteByte(command[index+1])
+			index++
+			continue
+		}
+		restored.WriteByte(command[index])
+	}
+	return restored.String()
 }
 
 func splitCommands(rest string) ([]string, error) {

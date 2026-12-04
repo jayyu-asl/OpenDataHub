@@ -642,3 +642,69 @@ func waitForHealth(t *testing.T, running *manager) {
 	}
 	t.Fatalf("the manager did not answer %s/healthz", running.address)
 }
+
+func contractPath(t *testing.T, parts ...string) string {
+	t.Helper()
+
+	absolute, err := filepath.Abs(filepath.Join(append([]string{"..", "..", "contracts"}, parts...)...))
+	if err != nil {
+		t.Fatalf("resolve the contract path: %v", err)
+	}
+	return absolute
+}
+
+func deliveryConfigBody(t *testing.T, fixture hostFixture, dsn string) string {
+	t.Helper()
+
+	root := t.TempDir()
+	mediaRoot := filepath.Join(root, "media")
+	if err := os.Mkdir(mediaRoot, 0o755); err != nil {
+		t.Fatalf("mkdir media root: %v", err)
+	}
+	keyPath := filepath.Join(root, "principal-a")
+	if err := os.WriteFile(keyPath, []byte("not read at start-up"), 0o600); err != nil {
+		t.Fatalf("write the principal key: %v", err)
+	}
+
+	return configBody(fixture, dsn) + fmt.Sprintf(`role_manifest:
+  path: %q
+  schema_path: %q
+distribution_manifest:
+  path: %q
+  schema_path: %q
+  media_root: %q
+bootstrap:
+  ssh_key_path: %q
+`,
+		contractPath(t, "roles", "starter-set.json"),
+		contractPath(t, "roles", "role-manifest.schema.json"),
+		contractPath(t, "distribution", "distribution-manifest.json"),
+		contractPath(t, "distribution", "distribution-manifest.schema.json"),
+		mediaRoot, keyPath)
+}
+
+func TestDeliveryRoutesExistOnlyWhenTheDeliveryServiceIsWired(t *testing.T) {
+	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
+		fixture := newHostFixture(t)
+
+		wired := startManager(t, writeConfig(t, deliveryConfigBody(t, fixture, database.DSN)))
+		waitForHealth(t, wired)
+		status, body := get(t, wired.address+"/api/v1/clusters/cluster-a/hosts/host-a/bundles")
+		if status == http.StatusNotFound || !strings.Contains(body, "bootstrap_required") {
+			t.Fatalf("the bundle route of a wired manager = %d (%s), want the route to exist and refuse a caller with no identity", status, body)
+		}
+		if err := wired.stop(t); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+
+		plain := startManager(t, writeConfig(t, configBody(fixture, database.DSN)))
+		waitForHealth(t, plain)
+		status, body = get(t, plain.address+"/api/v1/clusters/cluster-a/hosts/host-a/bundles")
+		if status != http.StatusNotFound {
+			t.Fatalf("the bundle route of a manager without delivery = %d (%s), want no route at all", status, body)
+		}
+		if err := plain.stop(t); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+	})
+}

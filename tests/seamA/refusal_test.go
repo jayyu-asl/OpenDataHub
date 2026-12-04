@@ -280,6 +280,35 @@ func TestAResultThatContradictsItsRefusalKindChangesNoOutcome(t *testing.T) {
 	})
 }
 
+func TestAManagerPolicyRefusalMustNameTheOperationTheCommandAndTheMissingList(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		f := newOperationFixture(t, db)
+		token := operatorToken(t, f)
+		control := reviewedEntry(t, "start", "odh-namenode-nn1.service")
+
+		submitted := submit(t, f, token, clusterOperationsPath(clusterA), submitBody("key-manager-refusal", refusalPlan(operation.EffectSafelyRetransmittable)))
+		if submitted.Status != http.StatusCreated {
+			t.Fatalf("submit status = %d (%s)", submitted.Status, submitted.Raw)
+		}
+
+		claimed := claimRefusal(t, f)
+		acknowledgeRefusal(t, f, claimed)
+		decision := reportRefusal(t, f, claimed, attempt.ResultInput{
+			Outcome:           effect.OutcomeFailed,
+			RefusalKind:       effect.RefusalPolicyRefused,
+			Probe:             operation.ProbeUnitActive,
+			MissingPrivileges: []string{control.Text()},
+			Source:            attempt.SourceManager,
+		})
+		if decision.Accepted || decision.Reason != attempt.ReasonInvalidResult {
+			t.Fatalf("a Manager policy refusal naming no operation, command or list = %+v, want invalid_result", decision)
+		}
+		if n := count(t, db, "SELECT count(*) FROM attempt WHERE attempt_id = ? AND state = ?", claimed.AttemptID, attempt.AttemptResultReceived); n != 0 {
+			t.Fatalf("recorded attempts = %d, want none", n)
+		}
+	})
+}
+
 func TestAPolicyRefusedIntentIsTerminalAndIsNeverReclaimed(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)

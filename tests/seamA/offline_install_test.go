@@ -192,6 +192,55 @@ func TestTheManagerInstallsTheDeclaredPackagesThroughTheEmittedOfflineRepository
 	})
 }
 
+func TestAnInstallHostWhoseListLosesAnEntryBetweenTwoStepsIsRefusedBeforeTheSecondStepRuns(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		f := newDeliveryEnvironment(t, db, map[string]map[string]string{
+			"hadoop": {"bin/hdfs": "#!/bin/sh\n"},
+		})
+		lost := entry.DnfPath + " -y --disablerepo=* --enablerepo=" + f.manifest.OfflineRepository + " install *"
+		f.host.onListing = func(commands []string) string {
+			for _, command := range commands {
+				if strings.HasPrefix(command, "/usr/bin/cat") {
+					return listingOf(f.emitted, lost)
+				}
+			}
+			return listingOf(f.emitted)
+		}
+
+		token := operatorToken(t, f.fixture)
+		hostID := seedDeliveryHost(t, f.deliveryFixture, token, "localhost", f.host.fingerprint, roleReference("namenode", "nn1"))
+		submitted := submit(t, f.fixture, token, deliveryInstallPath(clusterA, hostID), map[string]any{"idempotency_key": "offline-install-loses-an-entry"})
+		operationID := field(t, submitted, "operation_id")
+
+		response := submit(t, f.fixture, token, deliveryExecutionPath(clusterA, hostID), map[string]any{"operation_id": operationID})
+		if response.Status != http.StatusOK {
+			t.Fatalf("run the install = %d (%s)", response.Status, response.Raw)
+		}
+		if response.Body["refused"] != delivery.ReasonPrivilegesMissing {
+			t.Fatalf("refused = %v, want %q (%s)", response.Body["refused"], delivery.ReasonPrivilegesMissing, response.Raw)
+		}
+
+		steps := stepsOf(t, response.Body)
+		if len(steps) != 2 {
+			t.Fatalf("steps = %v, want the documents step and the packages step", steps)
+		}
+		if steps[0]["step"] != delivery.StepDocuments || steps[0]["outcome"] != "observed" {
+			t.Fatalf("the first step = %v, want the applied documents step", steps[0])
+		}
+		if steps[1]["step"] != delivery.StepPackages || steps[1]["outcome"] != "failed" || steps[1]["refusal_kind"] != "policy_refused" {
+			t.Fatalf("the second step = %v, want the refused packages step", steps[1])
+		}
+		reported := stringsOf(t, steps[1]["missing_privileges"])
+		want := entry.DnfPath + " -y --disablerepo=* --enablerepo=" + f.manifest.OfflineRepository + " install hadoop"
+		if len(reported) != 1 || reported[0] != want {
+			t.Fatalf("missing privileges = %v, want the install entry the host lost", reported)
+		}
+		if privileged := f.host.privilegedCommands(); len(privileged) != 0 {
+			t.Fatalf("the host executed %v although the listing no longer covers the install entry", privileged)
+		}
+	})
+}
+
 func TestAnInstallRunsNothingWhenEveryDeclaredPackageIsAlreadyInstalled(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, map[string]map[string]string{

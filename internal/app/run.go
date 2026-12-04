@@ -19,6 +19,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/compat"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
 	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
+	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
 	"github.com/jayyu-asl/OpenDataHub/internal/handoff"
@@ -156,6 +157,12 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return Refusal{Reason: err.Error()}
 	}
+	if privilegeSource != nil {
+		if gaps := coverage.Deployment(privilegeSource.manifest, privilegeSource.emitted); len(gaps) != 0 {
+			return Refusal{Reason: fmt.Sprintf("coverage: %s: %s/%s lacks %s", coverage.ReasonRoleNotCovered, gaps[0].Role, gaps[0].Instance, gaps[0].Entry)}
+		}
+	}
+
 	privilegeCoverage, err := coverageService(database, privilegeSource)
 	if err != nil {
 		return Refusal{Reason: err.Error()}
@@ -198,7 +205,12 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: err.Error()}
 	}
 
-	handoffService, err := handoffSource(database, privilegeSource, inventoryService, privilegePreflight, rolePreparationService)
+	deliveryService, err := deliverySource(database, authority, cfg, privilegeSource, inventoryService, attempts, operations)
+	if err != nil {
+		return Refusal{Reason: "delivery: " + err.Error()}
+	}
+
+	handoffService, err := handoffSource(database, privilegeSource, inventoryService, privilegePreflight, rolePreparationService, deliveryService)
 	if err != nil {
 		return Refusal{Reason: "handoff: " + err.Error()}
 	}
@@ -234,7 +246,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Bootstrap: bootstrapService, RolePrep: rolePreparationService, Handoff: handoffService, Compat: compatibility}
+	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Bootstrap: bootstrapService, RolePrep: rolePreparationService, Delivery: deliveryService, Handoff: handoffService, Compat: compatibility}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
@@ -256,11 +268,14 @@ func roleManifest(cfg config.Config) (rolemanifest.Manifest, bool, error) {
 }
 
 type privilegeSources struct {
-	manifest     rolemanifest.Manifest
-	emitted      privilege.Emitted
-	pinned       distribution.Manifest
-	manifestPath string
-	schemaPath   string
+	manifest       rolemanifest.Manifest
+	emitted        privilege.Emitted
+	pinned         distribution.Manifest
+	verification   distribution.Verification
+	manifestPath   string
+	schemaPath     string
+	manifestSource []byte
+	schemaSource   []byte
 }
 
 func loadPrivilegeSource(cfg config.Config, manifest rolemanifest.Manifest, declared bool) (*privilegeSources, error) {
@@ -276,12 +291,35 @@ func loadPrivilegeSource(cfg config.Config, manifest rolemanifest.Manifest, decl
 	if err != nil {
 		return nil, err
 	}
+	manifestSource, err := os.ReadFile(cfg.RoleManifest.Path)
+	if err != nil {
+		return nil, err
+	}
+	schemaSource, err := os.ReadFile(cfg.RoleManifest.SchemaPath)
+	if err != nil {
+		return nil, err
+	}
+	distributionSource, err := os.ReadFile(cfg.DistributionManifest.Path)
+	if err != nil {
+		return nil, err
+	}
+	distributionSchemaSource, err := os.ReadFile(cfg.DistributionManifest.SchemaPath)
+	if err != nil {
+		return nil, err
+	}
 	return &privilegeSources{
-		manifest:     manifest,
-		emitted:      emitted,
-		pinned:       pinned,
-		manifestPath: cfg.RoleManifest.Path,
-		schemaPath:   cfg.RoleManifest.SchemaPath,
+		manifest: manifest,
+		emitted:  emitted,
+		pinned:   pinned,
+		verification: distribution.Verification{
+			Distribution: pinned.Distribution.ID,
+			Source:       distributionSource,
+			SchemaSource: distributionSchemaSource,
+		},
+		manifestPath:   cfg.RoleManifest.Path,
+		schemaPath:     cfg.RoleManifest.SchemaPath,
+		manifestSource: manifestSource,
+		schemaSource:   schemaSource,
 	}, nil
 }
 
@@ -292,7 +330,29 @@ func coverageService(database *store.DB, source *privilegeSources) (*coverage.Se
 	return coverage.New(coverage.Options{DB: database, Manifest: source.manifest, Emitted: source.emitted})
 }
 
-func handoffSource(database *store.DB, source *privilegeSources, hosts *inventory.Service, privileges *privilegepreflight.Service, preparation *roleprep.Service) (*handoff.Service, error) {
+func deliverySource(database *store.DB, authority *epoch.Service, cfg config.Config, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service) (*delivery.Service, error) {
+	if source == nil || cfg.Bootstrap.SSHKeyPath == "" || cfg.DistributionManifest.MediaRoot == "" {
+		return nil, nil
+	}
+
+	return delivery.New(delivery.Options{
+		DB:                 database,
+		Epoch:              authority,
+		Inventory:          hosts,
+		Attempts:           attempts,
+		Operations:         operations,
+		Manifest:           source.manifest,
+		Emitted:            source.emitted,
+		Verification:       source.verification,
+		MediaRoot:          cfg.DistributionManifest.MediaRoot,
+		RoleManifest:       source.manifestSource,
+		RoleManifestSchema: source.schemaSource,
+		SSHKeyPath:         cfg.Bootstrap.SSHKeyPath,
+		Port:               portOfBootstrap(cfg),
+	})
+}
+
+func handoffSource(database *store.DB, source *privilegeSources, hosts *inventory.Service, privileges *privilegepreflight.Service, preparation *roleprep.Service, runtime handoff.RuntimeReader) (*handoff.Service, error) {
 	if source == nil {
 		return nil, nil
 	}
@@ -310,21 +370,15 @@ func handoffSource(database *store.DB, source *privilegeSources, hosts *inventor
 	if preparation != nil {
 		options.DataPaths = preparation
 	}
+	if runtime != nil {
+		options.Delivery = runtime
+	}
 	return handoff.New(options)
 }
 
 func bootstrapSource(database *store.DB, authority *epoch.Service, cfg config.Config, identity *keystore.Identity, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service) (*bootstrap.Service, error) {
 	if source == nil || cfg.Bootstrap.SSHKeyPath == "" {
 		return nil, nil
-	}
-
-	manifestSource, err := os.ReadFile(source.manifestPath)
-	if err != nil {
-		return nil, err
-	}
-	schemaSource, err := os.ReadFile(source.schemaPath)
-	if err != nil {
-		return nil, err
 	}
 
 	return bootstrap.New(bootstrap.Options{
@@ -338,8 +392,8 @@ func bootstrapSource(database *store.DB, authority *epoch.Service, cfg config.Co
 		SSHKeyPath:         cfg.Bootstrap.SSHKeyPath,
 		Port:               portOfBootstrap(cfg),
 		TrustAnchor:        identity.RootPEM,
-		RoleManifest:       manifestSource,
-		RoleManifestSchema: schemaSource,
+		RoleManifest:       source.manifestSource,
+		RoleManifestSchema: source.schemaSource,
 	})
 }
 
