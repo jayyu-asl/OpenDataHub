@@ -47,6 +47,7 @@ type RoleManifest struct {
 type DistributionManifest struct {
 	Path       string `yaml:"path"`
 	SchemaPath string `yaml:"schema_path"`
+	MediaRoot  string `yaml:"media_root"`
 }
 
 type Keystore struct {
@@ -124,7 +125,7 @@ var knownKeys = keys{
 	"database":              keys{"dsn": {}},
 	"host_contract":         keys{"path": {}},
 	"role_manifest":         keys{"path": {}, "schema_path": {}},
-	"distribution_manifest": keys{"path": {}, "schema_path": {}},
+	"distribution_manifest": keys{"path": {}, "schema_path": {}, "media_root": {}},
 	"keystore":              keys{"path": {}},
 	"bootstrap":             keys{"ssh_key_path": {}, "port": {}},
 	"controller":            keys{"dns_name": {}},
@@ -256,6 +257,9 @@ func (c Config) validate() error {
 	}
 	if err := checkManifestBlock("distribution_manifest", c.DistributionManifest.Path, c.DistributionManifest.SchemaPath); err != nil {
 		return err
+	}
+	if c.DistributionManifest.MediaRoot != "" && !filepath.IsAbs(c.DistributionManifest.MediaRoot) {
+		return fmt.Errorf("config: invalid value for distribution_manifest.media_root")
 	}
 	if (c.RoleManifest.Path != "") != (c.DistributionManifest.Path != "") {
 		return fmt.Errorf("config: role_manifest and distribution_manifest are configured together or not at all")
