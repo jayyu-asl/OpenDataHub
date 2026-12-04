@@ -64,6 +64,7 @@ type Packet struct {
 	Ledger    Ledger    `json:"ledger"`
 	Privilege Privilege `json:"privilege"`
 	Actuators Actuators `json:"actuators"`
+	Artifacts Artifacts `json:"artifacts"`
 }
 
 type Ledger struct {
@@ -150,6 +151,12 @@ func (s *Service) Packet(ctx context.Context, cluster string) (Packet, error) {
 	}
 	packet.Privilege = section
 	packet.Actuators = s.actuatorsSection()
+
+	artifacts, err := s.artifactsSection(ctx, cluster, hosts)
+	if err != nil {
+		return Packet{}, err
+	}
+	packet.Artifacts = artifacts
 	return packet, nil
 }
 

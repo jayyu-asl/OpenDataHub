@@ -748,6 +748,293 @@
                       "required": [
                         "units"
                       ]
+                    },
+                    "artifacts": {
+                      "properties": {
+                        "distribution": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "media_revision": {
+                          "type": "string"
+                        },
+                        "payload_root": {
+                          "type": "string"
+                        },
+                        "trusted_keys": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "pinned": {
+                          "items": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "string"
+                              },
+                              "identity": {
+                                "type": "string"
+                              },
+                              "payload_root": {
+                                "type": "string"
+                              },
+                              "evidence": {
+                                "items": {
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "type": "string"
+                                    },
+                                    "tool": {
+                                      "type": "string"
+                                    },
+                                    "scope": {
+                                      "type": "string"
+                                    },
+                                    "digest": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "kind",
+                                    "tool",
+                                    "scope",
+                                    "digest"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "kind",
+                              "version",
+                              "identity",
+                              "payload_root",
+                              "evidence"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "placed_documents": {
+                          "items": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "digest": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "digest"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "hosts": {
+                          "items": {
+                            "properties": {
+                              "host": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string"
+                              },
+                              "bundles": {
+                                "items": {
+                                  "properties": {
+                                    "bundle_id": {
+                                      "type": "string"
+                                    },
+                                    "identity": {
+                                      "type": "string"
+                                    },
+                                    "payload_root": {
+                                      "type": "string"
+                                    },
+                                    "selected": {
+                                      "type": "boolean"
+                                    },
+                                    "recovery_required": {
+                                      "type": "boolean"
+                                    },
+                                    "retention": {
+                                      "type": "string"
+                                    },
+                                    "retention_reason": {
+                                      "type": "string"
+                                    },
+                                    "states": {
+                                      "items": {
+                                        "properties": {
+                                          "state": {
+                                            "type": "string"
+                                          },
+                                          "reached_at": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          "reached_by": {
+                                            "type": "string"
+                                          },
+                                          "evidence": {
+                                            "properties": {
+                                              "media_revision": {
+                                                "type": "string"
+                                              },
+                                              "claim": {
+                                                "type": "string"
+                                              },
+                                              "payload_root": {
+                                                "type": "string"
+                                              },
+                                              "units": {
+                                                "items": {
+                                                  "properties": {
+                                                    "unit": {
+                                                      "type": "string"
+                                                    },
+                                                    "exec_start": {
+                                                      "type": "string"
+                                                    },
+                                                    "digest": {
+                                                      "type": "string"
+                                                    },
+                                                    "main_pid": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "additionalProperties": false,
+                                                  "type": "object",
+                                                  "required": [
+                                                    "unit",
+                                                    "exec_start",
+                                                    "digest",
+                                                    "main_pid"
+                                                  ]
+                                                },
+                                                "type": "array"
+                                              }
+                                            },
+                                            "additionalProperties": false,
+                                            "type": "object"
+                                          }
+                                        },
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "state",
+                                          "reached_at",
+                                          "reached_by",
+                                          "evidence"
+                                        ]
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "bundle_id",
+                                    "identity",
+                                    "payload_root",
+                                    "selected",
+                                    "recovery_required",
+                                    "retention",
+                                    "retention_reason",
+                                    "states"
+                                  ]
+                                },
+                                "type": "array"
+                              },
+                              "boundary": {
+                                "properties": {
+                                  "payload_root": {
+                                    "type": "string"
+                                  },
+                                  "configuration_root": {
+                                    "type": "string"
+                                  },
+                                  "state_root": {
+                                    "type": "string"
+                                  },
+                                  "log_root": {
+                                    "type": "string"
+                                  },
+                                  "home_root": {
+                                    "type": "string"
+                                  },
+                                  "placed_paths": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "native_schema_rollback": {
+                                    "type": "string"
+                                  },
+                                  "data_rollback": {
+                                    "type": "string"
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "payload_root",
+                                  "configuration_root",
+                                  "state_root",
+                                  "log_root",
+                                  "home_root",
+                                  "placed_paths",
+                                  "native_schema_rollback",
+                                  "data_rollback"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "host",
+                              "state",
+                              "bundles",
+                              "boundary"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "distribution",
+                        "version",
+                        "media_revision",
+                        "payload_root",
+                        "trusted_keys",
+                        "pinned",
+                        "placed_documents",
+                        "hosts"
+                      ]
                     }
                   },
                   "additionalProperties": false,
@@ -756,7 +1043,8 @@
                     "cluster",
                     "ledger",
                     "privilege",
-                    "actuators"
+                    "actuators",
+                    "artifacts"
                   ]
                 }
               }
