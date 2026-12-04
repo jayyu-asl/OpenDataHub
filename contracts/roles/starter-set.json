@@ -496,6 +496,21 @@
     {
       "position": "offline_repository_install",
       "principal": "a"
+    },
+    {
+      "position": "role_directory_creation",
+      "root": "state"
+    },
+    {
+      "position": "role_directory_creation",
+      "root": "log"
+    },
+    {
+      "position": "role_directory_creation",
+      "root": "config"
+    },
+    {
+      "position": "role_configuration_destination"
     }
   ],
   "bootstrap": {
