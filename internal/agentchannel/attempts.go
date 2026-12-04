@@ -127,6 +127,9 @@ func (s *Server) Result(ctx context.Context, request *agentv1.ResultRequest) (*a
 		ObservedState:       request.GetObservedState(),
 		MissingPrivileges:   request.GetMissingPrivileges(),
 		EffectivePrivileges: request.GetEffectivePrivileges(),
+		Operation:           request.GetOperation(),
+		Command:             request.GetCommand(),
+		MissingList:         request.GetMissingList(),
 		EvictedThroughSeq:   request.GetEvictedThroughSeq(),
 	})
 	if err != nil {

@@ -159,6 +159,9 @@ type TargetIntent struct {
 	AttemptCount          int           `json:"attempt_count"`
 	RetryCount            int           `json:"retry_count"`
 	RefusalKind           string        `json:"refusal_kind"`
+	RefusalOperation      string        `json:"refusal_operation"`
+	RefusalCommand        string        `json:"refusal_command"`
+	RefusalMissingList    string        `json:"refusal_missing_list"`
 	CancelRequestedAt     *time.Time    `json:"cancel_requested_at" jsonschema:"nullable"`
 	DecidingObservationID string        `json:"deciding_observation_id"`
 	Attempts              []Attempt     `json:"attempts"`
@@ -176,13 +179,16 @@ type Observation struct {
 }
 
 type Attempt struct {
-	ID          string     `json:"attempt_id"`
-	Fence       int64      `json:"fence"`
-	State       string     `json:"state"`
-	RefusalKind string     `json:"refusal_kind"`
-	IssuedAt    time.Time  `json:"issued_at"`
-	AckedAt     *time.Time `json:"acked_at" jsonschema:"nullable"`
-	ResultAt    *time.Time `json:"result_at" jsonschema:"nullable"`
+	ID                 string     `json:"attempt_id"`
+	Fence              int64      `json:"fence"`
+	State              string     `json:"state"`
+	RefusalKind        string     `json:"refusal_kind"`
+	RefusalOperation   string     `json:"refusal_operation"`
+	RefusalCommand     string     `json:"refusal_command"`
+	RefusalMissingList string     `json:"refusal_missing_list"`
+	IssuedAt           time.Time  `json:"issued_at"`
+	AckedAt            *time.Time `json:"acked_at" jsonschema:"nullable"`
+	ResultAt           *time.Time `json:"result_at" jsonschema:"nullable"`
 }
 
 type StepState struct {
@@ -315,7 +321,7 @@ func New(opts Options) (*Service, error) {
 	service.selectOperation = store.Bind(engine, "SELECT operation_id, scope, kind, state, plan_digest, request_digest, plan_snapshot, requested_by, approved_by, approved_at, created_at, controller_epoch FROM operation WHERE operation_id = ? AND scope = ?")
 	service.selectSteps = store.Bind(engine, "SELECT step_id, ordinal, name, state, depends_on FROM operation_step WHERE operation_id = ? ORDER BY ordinal")
 	service.selectIntents = store.Bind(engine, "SELECT t.intent_id, t.step_id, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.preflight_refusal, t.fence, t.attempt_count, t.retry_count, t.cancel_requested_at, t.terminal_observation_id FROM target_intent t JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY s.ordinal, t.target_ref")
-	service.selectAttempts = store.Bind(engine, "SELECT a.attempt_id, a.intent_id, a.fence, a.state, a.refusal_kind, a.issued_at, a.acked_at, a.result_at FROM attempt a JOIN target_intent t ON t.intent_id = a.intent_id JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY a.fence")
+	service.selectAttempts = store.Bind(engine, "SELECT a.attempt_id, a.intent_id, a.fence, a.state, a.refusal_kind, a.refusal_operation, a.refusal_command, a.refusal_missing_list, a.issued_at, a.acked_at, a.result_at FROM attempt a JOIN target_intent t ON t.intent_id = a.intent_id JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY a.fence")
 	service.selectObservation = store.Bind(engine, "SELECT o.observation_id, o.intent_id, o.attempt_id, o.probe, o.observed_state, o.satisfies_success, o.terminal, o.observed_at FROM observation o JOIN target_intent t ON t.intent_id = o.intent_id JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY o.observed_at, o.observation_id")
 	return service, nil
 }
@@ -900,7 +906,7 @@ func (s *Service) readAttempts(ctx context.Context, operationID string, steps []
 		var record Attempt
 		var intentID string
 		var ackedAt, resultAt sql.NullTime
-		if err := rows.Scan(&record.ID, &intentID, &record.Fence, &record.State, &record.RefusalKind, &record.IssuedAt, &ackedAt, &resultAt); err != nil {
+		if err := rows.Scan(&record.ID, &intentID, &record.Fence, &record.State, &record.RefusalKind, &record.RefusalOperation, &record.RefusalCommand, &record.RefusalMissingList, &record.IssuedAt, &ackedAt, &resultAt); err != nil {
 			return fmt.Errorf("operation: cannot read an operation attempt: %w", err)
 		}
 		record.IssuedAt = record.IssuedAt.UTC()
@@ -920,6 +926,9 @@ func (s *Service) readAttempts(ctx context.Context, operationID string, steps []
 		intent.Attempts = append(intent.Attempts, record)
 		if record.RefusalKind != "" {
 			intent.RefusalKind = record.RefusalKind
+			intent.RefusalOperation = record.RefusalOperation
+			intent.RefusalCommand = record.RefusalCommand
+			intent.RefusalMissingList = record.RefusalMissingList
 		}
 	}
 	if err := rows.Err(); err != nil {
