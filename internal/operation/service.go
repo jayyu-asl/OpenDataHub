@@ -11,8 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -107,6 +109,7 @@ type Options struct {
 	Epoch      EpochAuthority
 	Attempts   *attempt.Manager
 	Coverage   CoverageGate
+	Derivation privilege.Derivation
 	Privileges PrivilegeGate
 }
 
@@ -116,6 +119,7 @@ type Service struct {
 	epoch      EpochAuthority
 	attempts   *attempt.Manager
 	coverage   CoverageGate
+	derivation privilege.Derivation
 	privileges PrivilegeGate
 
 	insertOperation   string
@@ -300,7 +304,7 @@ func New(opts Options) (*Service, error) {
 	}
 
 	engine := opts.DB.Engine()
-	service := &Service{db: opts.DB, engine: engine, epoch: opts.Epoch, attempts: opts.Attempts, coverage: opts.Coverage, privileges: opts.Privileges}
+	service := &Service{db: opts.DB, engine: engine, epoch: opts.Epoch, attempts: opts.Attempts, coverage: opts.Coverage, derivation: opts.Derivation, privileges: opts.Privileges}
 
 	insert := "INSERT INTO operation (operation_id, idempotency_key, kind, scope, plan_digest, plan_snapshot, request_digest, state, requested_by, approved_by, approved_at, controller_epoch, created_at) " +
 		"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(6), ?, CURRENT_TIMESTAMP(6))"
@@ -325,6 +329,10 @@ func (s *Service) Submit(ctx context.Context, submission Submission) (Result, er
 
 	record, err := prepare(submission)
 	if err != nil {
+		return Result{}, err
+	}
+
+	if err := s.refuseUndeclaredTargets(submission.Plan); err != nil {
 		return Result{}, err
 	}
 
@@ -355,6 +363,27 @@ func (s *Service) Submit(ctx context.Context, submission Submission) (Result, er
 		return Result{}, err
 	}
 	return Result{Operation: recorded, Replayed: replayed}, nil
+}
+
+func (s *Service) refuseUndeclaredTargets(plan Plan) error {
+	for _, step := range plan.Steps {
+		for _, target := range step.Targets {
+			service, _, instance, err := splitRef(target.Ref)
+			if err != nil {
+				continue
+			}
+			if _, declared := s.derivation.Effect(target.Probe, target.DesiredState, service, instance, false); declared {
+				continue
+			}
+			return api.Deny(api.CodeConflict, map[string]string{
+				"reason":   ReasonUnitNotDeclared,
+				"service":  service,
+				"instance": instance,
+				"probe":    target.Probe,
+			})
+		}
+	}
+	return nil
 }
 
 func (s *Service) Get(ctx context.Context, scope string, operationID string) (Operation, error) {
