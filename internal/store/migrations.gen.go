@@ -317,7 +317,7 @@ CREATE TABLE IF NOT EXISTS host_privilege_gap (
 
 CREATE INDEX IF NOT EXISTS host_privilege_gap_host ON host_privilege_gap (host_id, role, instance);
 `},
-		{Version: "1300", Name: "host_role_data_path", SQL: `CREATE TABLE IF NOT EXISTS host_role_data_path (
+		{Version: "1500", Name: "host_role_data_path", SQL: `CREATE TABLE IF NOT EXISTS host_role_data_path (
     host_id      varchar(64)  NOT NULL,
     role         varchar(255) NOT NULL,
     instance     varchar(255) NOT NULL DEFAULT '',
@@ -685,7 +685,7 @@ CREATE TABLE IF NOT EXISTS host_privilege_gap (
     KEY host_privilege_gap_host (host_id, role, instance)
 ) ENGINE = InnoDB;
 `},
-		{Version: "1300", Name: "host_role_data_path", SQL: `CREATE TABLE IF NOT EXISTS host_role_data_path (
+		{Version: "1500", Name: "host_role_data_path", SQL: `CREATE TABLE IF NOT EXISTS host_role_data_path (
     host_id      varchar(64)  NOT NULL,
     role         varchar(255) NOT NULL,
     instance     varchar(255) NOT NULL DEFAULT '',
