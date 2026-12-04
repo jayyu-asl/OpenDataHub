@@ -1,0 +1,156 @@
+package effect_test
+
+import (
+	"testing"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+)
+
+func TestAnAdmittedUnitCarriesOneFamilyAndOneLiteralInstance(t *testing.T) {
+	admitted := []string{
+		"odh-hdfs-datanode.service",
+		"odh-yarn-nodemanager.service",
+		"odh-hive-hms1.service",
+		"odh-trino-coordinator.service",
+	}
+	for _, unit := range admitted {
+		if !effect.AdmittedUnit(unit) {
+			t.Fatalf("%s = not admitted, want admitted", unit)
+		}
+		if got := effect.UnitFamily(unit); got == "" {
+			t.Fatalf("%s carries no family", unit)
+		}
+	}
+
+	refused := map[string]string{
+		"odh-unknownfamily-datanode.service": "an unknown family",
+		"odh-hdfs-$(reboot).service":         "an argv",
+		"odh-hdfs-/bin/sh.service":           "a path",
+		"odh-hdfs-datanode":                  "no unit suffix",
+		"hdfs-datanode.service":              "no product prefix",
+		"odh-hdfs-actuator@nn1.service":      "an actuator unit",
+		"odh--datanode.service":              "an empty family",
+		"odh-hdfs-.service":                  "an empty instance",
+		"/usr/bin/systemctl start x":         "a command line",
+		"systemctl start odh-hdfs-a.service": "a command line",
+		"odh-hdfs-data node.service":         "a space",
+	}
+	for unit, description := range refused {
+		if effect.AdmittedUnit(unit) {
+			t.Fatalf("%s (%s) = admitted, want refused", unit, description)
+		}
+	}
+}
+
+func TestAnActuatorUnitIsAdmittedOnlyThroughItsOwnPattern(t *testing.T) {
+	if !effect.AdmittedActuatorUnit(effect.ActuatorUnitName("hdfs", "nn1")) {
+		t.Fatal("the derived actuator unit is not admitted")
+	}
+	if effect.AdmittedActuatorUnit(effect.UnitName("hdfs", "datanode")) {
+		t.Fatal("a plain unit was admitted as an actuator unit")
+	}
+	if effect.AdmittedActuatorUnit("odh-hdfs-actuator@;reboot.service") {
+		t.Fatal("an argv-like actuator instance was admitted")
+	}
+}
+
+func TestAnEffectIsDerivedFromTheDeclaredProbeAndDesiredState(t *testing.T) {
+	cases := []struct {
+		probe   string
+		desired string
+		kind    string
+		unit    string
+	}{
+		{probe: effect.ProbeUnitActive, desired: "running", kind: "unit_start", unit: "odh-hdfs-datanode.service"},
+		{probe: effect.ProbeUnitActive, desired: "restarted", kind: "unit_restart", unit: "odh-hdfs-datanode.service"},
+		{probe: effect.ProbeUnitInactive, desired: "stopped", kind: "unit_stop", unit: "odh-hdfs-datanode.service"},
+		{probe: effect.ProbeActuatorResult, desired: "running", kind: "actuator_start", unit: "odh-hdfs-actuator@nn1.service"},
+		{probe: effect.ProbeActuatorResult, desired: "stopped", kind: "actuator_stop", unit: "odh-hdfs-actuator@nn1.service"},
+		{probe: effect.ProbePatroniLeader, desired: "leader", kind: "patroni_call", unit: ""},
+	}
+	for _, tc := range cases {
+		derived, ok := effect.Derive(tc.probe, tc.desired, "hdfs", instanceFor(tc.probe))
+		if !ok {
+			t.Fatalf("%s/%s derived no effect", tc.probe, tc.desired)
+		}
+		if got := effect.KindName(derived.Kind); got != tc.kind {
+			t.Fatalf("%s/%s kind = %s, want %s", tc.probe, tc.desired, got, tc.kind)
+		}
+		if derived.Unit != tc.unit {
+			t.Fatalf("%s/%s unit = %q, want %q", tc.probe, tc.desired, derived.Unit, tc.unit)
+		}
+	}
+
+	if _, ok := effect.Derive("no_such_probe", "running", "hdfs", "datanode"); ok {
+		t.Fatal("an unknown probe derived an effect")
+	}
+}
+
+func TestSatisfactionComesFromTheProbeAndTheDesiredState(t *testing.T) {
+	cases := []struct {
+		probe    string
+		desired  string
+		observed string
+		want     bool
+	}{
+		{probe: effect.ProbeUnitActive, desired: "running", observed: "active", want: true},
+		{probe: effect.ProbeUnitActive, desired: "running", observed: "inactive", want: false},
+		{probe: effect.ProbeUnitActive, desired: "running", observed: "failed", want: false},
+		{probe: effect.ProbeUnitActive, desired: "stopped", observed: "active", want: false},
+		{probe: effect.ProbeUnitInactive, desired: "stopped", observed: "inactive", want: true},
+		{probe: effect.ProbeUnitInactive, desired: "stopped", observed: "active", want: false},
+		{probe: effect.ProbeActuatorResult, desired: "running", observed: "active", want: true},
+		{probe: effect.ProbeActuatorResult, desired: "stopped", observed: "inactive", want: true},
+		{probe: effect.ProbePatroniLeader, desired: "leader", observed: "leader", want: true},
+		{probe: effect.ProbePatroniLeader, desired: "leader", observed: "replica", want: false},
+		{probe: effect.ProbePatroniReplica, desired: "replica", observed: "replica", want: true},
+		{probe: "no_such_probe", desired: "running", observed: "active", want: false},
+	}
+	for _, tc := range cases {
+		if got := effect.Satisfies(tc.probe, tc.desired, tc.observed); got != tc.want {
+			t.Fatalf("Satisfies(%s, %s, %s) = %v, want %v", tc.probe, tc.desired, tc.observed, got, tc.want)
+		}
+	}
+}
+
+func TestALiteralTargetNeverCarriesAnArgument(t *testing.T) {
+	literal := []string{"datanode", "nn1", "af-sch1", "rng2", "hms1"}
+	for _, token := range literal {
+		if !effect.Literal(token) {
+			t.Fatalf("%q = not literal, want literal", token)
+		}
+	}
+	refused := []string{"", "-rf", "a b", "a/b", "a;b", "a|b", "$(id)", "`id`", "a&b", "a>b", "*", "a'b", "a\"b", "../etc"}
+	for _, token := range refused {
+		if effect.Literal(token) {
+			t.Fatalf("%q = literal, want refused", token)
+		}
+	}
+}
+
+func instanceFor(probe string) string {
+	if probe == effect.ProbeActuatorResult {
+		return "nn1"
+	}
+	return "datanode"
+}
+
+func TestOnlyAMeasuredStateCanProveTheEffectIsNotInPlace(t *testing.T) {
+	if !effect.ObservedNotApplied(effect.ProbeUnitActive, "running", effect.StateInactive) {
+		t.Fatal("an inactive unit after a start does not prove the effect is absent")
+	}
+	if !effect.ObservedNotApplied(effect.ProbeUnitInactive, "stopped", effect.StateActive) {
+		t.Fatal("an active unit after a stop does not prove the effect is absent")
+	}
+	if effect.ObservedNotApplied(effect.ProbeUnitActive, "running", effect.StateActive) {
+		t.Fatalf("%s after a start proved the effect absent", effect.StateActive)
+	}
+	if effect.ObservedNotApplied(effect.ProbeUnitInactive, "stopped", effect.StateInactive) {
+		t.Fatalf("%s after a stop proved the effect absent", effect.StateInactive)
+	}
+	for _, observed := range []string{"", "unknown", "inactive; reboot"} {
+		if effect.ObservedNotApplied(effect.ProbeUnitActive, "running", observed) {
+			t.Fatalf("%q proved the effect absent", observed)
+		}
+	}
+}

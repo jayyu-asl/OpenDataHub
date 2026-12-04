@@ -1,0 +1,72 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
+	"github.com/jayyu-asl/OpenDataHub/internal/audit"
+	"github.com/jayyu-asl/OpenDataHub/internal/auth"
+	"github.com/jayyu-asl/OpenDataHub/internal/compat"
+	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
+	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
+	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
+	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/store"
+	"github.com/jayyu-asl/OpenDataHub/internal/version"
+)
+
+type Dependencies struct {
+	Store     *store.DB
+	Auth      *auth.Service
+	Identity  *keystore.Identity
+	UI        http.Handler
+	Epoch     *epoch.Service
+	Inventory *inventory.Service
+	Operation *operation.Service
+	Compat    *compat.Service
+}
+
+func Registry(deps Dependencies) *api.Registry {
+	registry := api.NewRegistry()
+	api.RegisterStatus(registry, api.StatusDeps{
+		Version: version.Current(),
+		Ready:   deps.ready,
+	})
+	api.RegisterAudit(registry, api.AuditDeps{Verify: deps.verifyAudit})
+	auth.Register(registry, deps.Auth)
+	epoch.Register(registry, deps.Epoch)
+	inventory.Register(registry, deps.Inventory)
+	operation.Register(registry, deps.Operation)
+	compat.Register(registry, deps.Compat)
+	if deps.UI != nil {
+		registry.SetFallback(deps.UI)
+	}
+	return registry
+}
+
+func Spec() ([]byte, error) {
+	return Registry(Dependencies{}).Spec()
+}
+
+func (d Dependencies) Authorizer() api.Authorizer {
+	if d.Auth == nil {
+		return nil
+	}
+	return d.Auth
+}
+
+func (d Dependencies) ready(ctx context.Context) error {
+	if d.Store == nil {
+		return errors.New("app: the management database is not open")
+	}
+	return d.Store.SQL().PingContext(ctx)
+}
+
+func (d Dependencies) verifyAudit(ctx context.Context) (audit.Result, error) {
+	if d.Store == nil {
+		return audit.Result{}, errors.New("app: the management database is not open")
+	}
+	return audit.Verify(ctx, d.Store)
+}
