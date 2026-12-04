@@ -1,9 +1,11 @@
 package seama_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -19,6 +21,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
+	"github.com/jayyu-asl/OpenDataHub/internal/cli"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
@@ -904,4 +907,148 @@ func documentDigestOf(pinned distribution.Manifest, id string) string {
 		}
 	}
 	return ""
+}
+
+func statementOf(t *testing.T, statements []any, id string) string {
+	t.Helper()
+
+	for _, item := range statements {
+		record := object(t, item)
+		if record["id"] == id {
+			text, _ := record["statement"].(string)
+			if text == "" {
+				t.Fatalf("the statement %s carries no text: %v", id, record)
+			}
+			return text
+		}
+	}
+	t.Fatalf("the section carries no statement %s: %v", id, statements)
+	return ""
+}
+
+func TestThePacketCarriesAllFiveGeneratedSections(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		env := newHandoffEnvironment(t, db)
+		token := operatorToken(t, env.fixture)
+		seedHandoffHost(t, env, token, "localhost", roleReference("namenode", "nn1"))
+
+		packet := readPacket(t, env, token)
+		for _, section := range []string{"ledger", "privilege", "actuators", "artifacts", "boundaries"} {
+			if _, present := packet[section]; !present {
+				t.Fatalf("the packet carries no %s section: %v", section, packet)
+			}
+		}
+		if packet["cluster"] != clusterA {
+			t.Fatalf("the packet names the cluster %v", packet["cluster"])
+		}
+	})
+}
+
+func TestTheDeclaredBoundariesAndResidualRisksAreStated(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		env := newHandoffEnvironment(t, db)
+		token := operatorToken(t, env.fixture)
+		seedHandoffHost(t, env, token, "localhost", roleReference("namenode", "nn1"))
+
+		packet := readPacket(t, env, token)
+		boundaries := object(t, packet["boundaries"])
+
+		declared := items(t, boundaries["declared"])
+		trust := statementOf(t, declared, handoff.BoundaryPackageEntryTrust)
+		if !strings.Contains(trust, "signed offline repository") || !strings.Contains(trust, "not the argument vector") {
+			t.Fatalf("the package entry boundary = %q", trust)
+		}
+		statementOf(t, declared, handoff.BoundaryAdmittedWildcards)
+		statementOf(t, declared, handoff.BoundaryReviewedWidenings)
+		statementOf(t, declared, handoff.BoundaryNoNativeRollback)
+		statementOf(t, declared, handoff.BoundaryPayloadBoundary)
+		statementOf(t, declared, handoff.BoundaryPreconditions)
+		statementOf(t, declared, handoff.BoundaryIntegrityAids)
+
+		risks := items(t, boundaries["residual_risks"])
+		widest := statementOf(t, risks, handoff.RiskWidestAdmission)
+		if !strings.Contains(widest, "repository signing") || !strings.Contains(widest, "closure review") {
+			t.Fatalf("the widest admission risk = %q", widest)
+		}
+		statementOf(t, risks, handoff.RiskSharedListInert)
+		statementOf(t, risks, handoff.RiskActuatorIdentity)
+		statementOf(t, risks, handoff.RiskNoPerHostException)
+
+		wildcards := items(t, boundaries["wildcards"])
+		if len(wildcards) != len(env.manifest.Wildcards) {
+			t.Fatalf("the packet carries %d wildcard positions, want the %d the manifest declares", len(wildcards), len(env.manifest.Wildcards))
+		}
+		positions := map[string]bool{}
+		for _, item := range wildcards {
+			positions[object(t, item)["position"].(string)] = true
+		}
+		for _, position := range []string{
+			rolemanifest.PositionVariableCountRoleUnit,
+			rolemanifest.PositionBundleSubtreeInstall,
+			rolemanifest.PositionOfflineRepositoryInstall,
+		} {
+			if !positions[position] {
+				t.Fatalf("the packet carries no %s wildcard position: %v", position, wildcards)
+			}
+		}
+	})
+}
+
+func TestThePacketIsReadableThroughTheCommandLine(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		env := newHandoffEnvironment(t, db)
+		token := operatorToken(t, env.fixture)
+		seedHandoffHost(t, env, token, "localhost", roleReference("namenode", "nn1"))
+
+		out := &bytes.Buffer{}
+		errOut := &bytes.Buffer{}
+		if err := cli.Execute([]string{
+			"getClusterHandoffPacket",
+			"--cluster", clusterA,
+			"--server", env.server.URL,
+			"--token", token,
+			"--json",
+		}, out, errOut); err != nil {
+			t.Fatalf("getClusterHandoffPacket: %v (%s)", err, errOut.String())
+		}
+
+		var packet struct {
+			Cluster string `json:"cluster"`
+			Ledger  struct {
+				Roles []struct {
+					Account string `json:"account"`
+				} `json:"roles"`
+			} `json:"ledger"`
+			Privilege struct {
+				Files []struct {
+					Path string `json:"path"`
+				} `json:"files"`
+			} `json:"privilege"`
+			Actuators struct {
+				Units []struct {
+					Unit string `json:"unit"`
+				} `json:"units"`
+			} `json:"actuators"`
+			Artifacts struct {
+				MediaRevision string `json:"media_revision"`
+			} `json:"artifacts"`
+			Boundaries struct {
+				Declared []struct {
+					ID string `json:"id"`
+				} `json:"declared"`
+			} `json:"boundaries"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &packet); err != nil {
+			t.Fatalf("the command line output %q is not JSON: %v", out.String(), err)
+		}
+		if packet.Cluster != clusterA || len(packet.Ledger.Roles) != 1 || packet.Ledger.Roles[0].Account != "odh-hdfs" {
+			t.Fatalf("the command line read %s", out.String())
+		}
+		if len(packet.Privilege.Files) != 4 || len(packet.Actuators.Units) == 0 {
+			t.Fatalf("the command line read %s", out.String())
+		}
+		if packet.Artifacts.MediaRevision != env.pinned.MediaRevision || len(packet.Boundaries.Declared) == 0 {
+			t.Fatalf("the command line read %s", out.String())
+		}
+	})
 }
