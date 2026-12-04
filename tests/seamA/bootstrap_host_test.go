@@ -216,6 +216,10 @@ func (h *fakeHost) answer(command string, input []byte) (string, string, int) {
 		return "", "", 0
 	}
 
+	if len(argv) > 3 && argv[0] == entry.SudoPath && argv[1] == entry.NonInteractive && argv[2] == "-l" && argv[3] == "--" {
+		return strings.Join(argv[4:], " ") + "\n", "", 0
+	}
+
 	if argv[0] == entry.SudoPath && argv[1] == entry.NonInteractive {
 		return h.privileged(argv[2:])
 	}
@@ -276,9 +280,13 @@ func (h *fakeHost) executed() []string {
 func (h *fakeHost) privilegedCommands() []string {
 	found := make([]string, 0, len(h.commands))
 	for _, command := range h.executed() {
-		if strings.HasPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" ") && !strings.HasSuffix(command, " --list") {
-			found = append(found, command)
+		if !strings.HasPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" ") {
+			continue
 		}
+		if strings.HasSuffix(command, " --list") || strings.Contains(command, " -l -- ") {
+			continue
+		}
+		found = append(found, command)
 	}
 	return found
 }

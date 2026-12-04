@@ -56,6 +56,7 @@ type roleHost struct {
 	listing   string
 	onListing func() string
 	failures  map[string]string
+	refusals  map[string]bool
 }
 
 func newRoleHost(t *testing.T, authorized ssh.PublicKey, listing string) *roleHost {
@@ -86,6 +87,7 @@ func newRoleHost(t *testing.T, authorized ssh.PublicKey, listing string) *roleHo
 		groups:   map[string]string{"odh-manager": "odh-manager:x:1000:"},
 		paths:    map[string]string{},
 		exists:   map[string]bool{},
+		refusals: map[string]bool{},
 		mounts:   []fakeMount{{target: "/", source: "/dev/sda1", fstype: "xfs", availableKB: 20480000}},
 		listing:  listing,
 		failures: map[string]string{},
@@ -190,10 +192,24 @@ func (h *roleHost) answer(command string, input []byte) (string, string, int) {
 	if argv[0] == "/usr/bin/df" {
 		return h.df(), "", 0
 	}
+	if h.probing(argv) {
+		return h.probe(argv)
+	}
 	if argv[0] == entry.SudoPath && len(argv) > 2 && argv[1] == entry.NonInteractive {
 		return h.privileged(argv[2:])
 	}
 	return "", "bash: " + argv[0] + ": command not found\n", 127
+}
+
+func (h *roleHost) probing(argv []string) bool {
+	return len(argv) > 3 && argv[0] == entry.SudoPath && argv[1] == entry.NonInteractive && argv[2] == "-l" && argv[3] == "--"
+}
+
+func (h *roleHost) probe(argv []string) (string, string, int) {
+	if refused := h.refusals[argv[4]]; refused {
+		return "", "sudo: a password is required\n", 1
+	}
+	return strings.Join(argv[4:], " ") + "\n", "", 0
 }
 
 func (h *roleHost) getent(argv []string) (string, string, int) {
@@ -320,9 +336,13 @@ func (h *roleHost) executed() []string {
 func (h *roleHost) privilegedCommands() []string {
 	found := make([]string, 0, len(h.commands))
 	for _, command := range h.executed() {
-		if strings.HasPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" ") && !strings.HasSuffix(command, " --list") {
-			found = append(found, command)
+		if !strings.HasPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" ") {
+			continue
 		}
+		if strings.HasSuffix(command, " --list") || strings.Contains(command, " -l -- ") {
+			continue
+		}
+		found = append(found, command)
 	}
 	return found
 }
@@ -356,6 +376,12 @@ func (h *roleHost) failOn(command, stderr string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.failures[command] = stderr
+}
+
+func (h *roleHost) refuseOn(command string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.refusals[command] = true
 }
 
 func (h *roleHost) directory(path string) {
@@ -923,6 +949,7 @@ func TestAManagerPolicyRefusalNamesTheOperationTheCommandAndTheMissingList(t *te
 		key := writePrincipalKey(t)
 		host := newRoleHost(t, principalPublicKey(t, key), listingOf(emitted))
 		host.failOn(entry.GroupaddPath, "sudo: a password is required\n")
+		host.refuseOn(entry.GroupaddPath)
 		f := newRolePreparationFixture(t, db, host, emitted, key)
 
 		token := operatorToken(t, f.fixture)
