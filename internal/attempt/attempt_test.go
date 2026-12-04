@@ -10,6 +10,8 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
@@ -38,15 +40,26 @@ func newFixture(t *testing.T, db *store.DB) *fixture {
 	t.Helper()
 
 	epoch := holdingEpoch{}
-	operations, err := operation.New(operation.Options{DB: db, Epoch: epoch})
+	derivation := declaredDerivation(t)
+	operations, err := operation.New(operation.Options{DB: db, Epoch: epoch, Derivation: derivation})
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}
-	manager, err := attempt.New(attempt.Options{DB: db, Epoch: epoch, Lease: 30 * time.Second})
+	manager, err := attempt.New(attempt.Options{DB: db, Epoch: epoch, Lease: 30 * time.Second, Derivation: derivation})
 	if err != nil {
 		t.Fatalf("build the attempt manager: %v", err)
 	}
 	return &fixture{db: db, engine: db.Engine(), operations: operations, manager: manager}
+}
+
+func declaredDerivation(t *testing.T) privilege.Derivation {
+	t.Helper()
+
+	manifest, err := rolemanifest.Load("../../contracts/roles/starter-set.json", "../../contracts/roles/role-manifest.schema.json")
+	if err != nil {
+		t.Fatalf("load the declared role manifest: %v", err)
+	}
+	return privilege.NewDerivation(manifest)
 }
 
 func (f *fixture) submit(t *testing.T, key string, plan operation.Plan) operation.Operation {
@@ -255,12 +268,104 @@ func singleTargetPlan() operation.Plan {
 	return operation.Plan{Steps: []operation.Step{{
 		Name: "restart-datanode",
 		Targets: []operation.Target{{
-			Ref:          "hdfs/" + testHost + "/datanode",
+			Ref:          "datanode/" + testHost + "/dn7",
 			DesiredState: "running",
 			Probe:        effect.ProbeUnitActive,
 			EffectClass:  operation.EffectObserveFirst,
 		}},
 	}}}
+}
+
+func TestAClaimedAttemptCarriesTheUnitTheManifestDeclares(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		f := newFixture(t, db)
+		f.submit(t, "unit-1", operation.Plan{Steps: []operation.Step{
+			{
+				Name: "start-namenode",
+				Targets: []operation.Target{{
+					Ref:          "namenode/" + testHost + "/nn1",
+					DesiredState: "running",
+					Probe:        effect.ProbeUnitActive,
+					EffectClass:  operation.EffectObserveFirst,
+				}},
+			},
+			{
+				Name:      "start-datanode",
+				DependsOn: []string{"start-namenode"},
+				Targets: []operation.Target{{
+					Ref:          "datanode/" + testHost + "/dn7",
+					DesiredState: "running",
+					Probe:        effect.ProbeUnitActive,
+					EffectClass:  operation.EffectObserveFirst,
+				}},
+			},
+			{
+				Name:      "transition-namenode",
+				DependsOn: []string{"start-datanode"},
+				Targets: []operation.Target{{
+					Ref:          "namenode-transition-to-active/" + testHost + "/nn1",
+					DesiredState: "running",
+					Probe:        effect.ProbeActuatorResult,
+					EffectClass:  operation.EffectObserveFirst,
+				}},
+			},
+		}})
+
+		claimed := map[string]attempt.Claimed{}
+		for range 3 {
+			work := f.claim(t, testAgentA, testHost)
+			if !work.HasWork {
+				t.Fatal("the operation carries work that no claim received")
+			}
+			claimed[work.TargetRef] = work
+		}
+
+		fixed := claimed["namenode/"+testHost+"/nn1"].Effect
+		if fixed.Kind != effect.KindUnitStart || fixed.Unit != "odh-namenode-nn1.service" {
+			t.Fatalf("fixed role effect = %+v, want the declared unit", fixed)
+		}
+		variable := claimed["datanode/"+testHost+"/dn7"].Effect
+		if variable.Kind != effect.KindUnitStart || variable.Unit != "odh-datanode-dn7.service" {
+			t.Fatalf("variable-count role effect = %+v, want the unit the declared wildcard admits", variable)
+		}
+		actuator := claimed["namenode-transition-to-active/"+testHost+"/nn1"].Effect
+		if actuator.Kind != effect.KindActuatorStart || actuator.Unit != "odh-hdfs-actuator-namenode-transition-to-active@nn1.service" {
+			t.Fatalf("native action effect = %+v, want the declared actuator unit", actuator)
+		}
+	})
+}
+
+func TestAnAttemptManagerThatDoesNotDeclareTheUnitDispatchesNothing(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		f := newFixture(t, db)
+		record := f.submit(t, "undeclared-1", singleTargetPlan())
+		intent := intentOf(t, record)
+
+		strict, err := attempt.New(attempt.Options{
+			DB:         db,
+			Epoch:      holdingEpoch{},
+			Derivation: privilege.NewDerivation(rolemanifest.Manifest{}),
+		})
+		if err != nil {
+			t.Fatalf("build the attempt manager: %v", err)
+		}
+		claimed, err := strict.Claim(context.Background(), attempt.ClaimInput{AgentID: testAgentA, Host: testHost})
+		if err != nil {
+			t.Fatalf("claim: %v", err)
+		}
+		if claimed.HasWork {
+			t.Fatalf("claim = %+v, want no work for a unit no manifest declares", claimed)
+		}
+		if n := f.count(t, "SELECT count(*) FROM attempt"); n != 0 {
+			t.Fatalf("attempts = %d, want none", n)
+		}
+		if stored := f.intent(t, intent.ID); stored.state != operation.StateNotRun || stored.fence != 0 {
+			t.Fatalf("intent = %+v, want the untouched not_run intent", stored)
+		}
+		if rows := f.audits(t, "attempt_issue"); len(rows) != 0 {
+			t.Fatalf("attempt_issue audits = %+v, want none", rows)
+		}
+	})
 }
 
 func intentOf(t *testing.T, record operation.Operation) operation.TargetIntent {
@@ -667,7 +772,7 @@ func TestTerminalDerivationFollowsTheIntentsOfTheOperation(t *testing.T) {
 			{
 				Name: "start-datanode",
 				Targets: []operation.Target{{
-					Ref:          "hdfs/" + testHost + "/datanode",
+					Ref:          "datanode/" + testHost + "/dn7",
 					DesiredState: "running",
 					Probe:        effect.ProbeUnitActive,
 					EffectClass:  operation.EffectObserveFirst,
@@ -677,7 +782,7 @@ func TestTerminalDerivationFollowsTheIntentsOfTheOperation(t *testing.T) {
 				Name:      "stop-nodemanager",
 				DependsOn: []string{"start-datanode"},
 				Targets: []operation.Target{{
-					Ref:          "yarn/" + testHost + "/nodemanager",
+					Ref:          "nodemanager/" + testHost + "/nm1",
 					DesiredState: "stopped",
 					Probe:        effect.ProbeUnitInactive,
 					EffectClass:  operation.EffectObserveFirst,
@@ -778,7 +883,7 @@ func TestWithoutTheEpochNoAttemptIsCreated(t *testing.T) {
 		record := f.submit(t, "epoch-1", singleTargetPlan())
 		intent := intentOf(t, record)
 
-		standby, err := attempt.New(attempt.Options{DB: db, Epoch: standbyEpoch{}})
+		standby, err := attempt.New(attempt.Options{DB: db, Epoch: standbyEpoch{}, Derivation: declaredDerivation(t)})
 		if err != nil {
 			t.Fatalf("build the standby attempt manager: %v", err)
 		}
@@ -810,7 +915,7 @@ func TestWithoutTheEpochNoAttemptIsAcknowledgedRenewedOrRecorded(t *testing.T) {
 		held := f.intent(t, intent.ID)
 		audits := f.count(t, "SELECT count(*) FROM management_audit")
 
-		standby, err := attempt.New(attempt.Options{DB: db, Epoch: standbyEpoch{}})
+		standby, err := attempt.New(attempt.Options{DB: db, Epoch: standbyEpoch{}, Derivation: declaredDerivation(t)})
 		if err != nil {
 			t.Fatalf("build the standby attempt manager: %v", err)
 		}

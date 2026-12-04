@@ -30,7 +30,7 @@ func outcomePlan(effectClass string) map[string]any {
 			map[string]any{
 				"name": "start-datanode",
 				"targets": []any{
-					operationTarget("hdfs/"+operationHostA+"/datanode", "running", operation.ProbeUnitActive, effectClass),
+					operationTarget("datanode/"+operationHostA+"/dn7", "running", operation.ProbeUnitActive, effectClass),
 				},
 			},
 		},
@@ -43,27 +43,27 @@ func dependentPlan() map[string]any {
 			map[string]any{
 				"name": "stop-datanode",
 				"targets": []any{
-					operationTarget("hdfs/"+operationHostA+"/datanode", "stopped", operation.ProbeUnitInactive, operation.EffectObserveFirst),
+					operationTarget("datanode/"+operationHostA+"/dn7", "stopped", operation.ProbeUnitInactive, operation.EffectObserveFirst),
 				},
 			},
 			map[string]any{
 				"name":       "start-nodemanager",
 				"depends_on": []any{"stop-datanode"},
 				"targets": []any{
-					operationTarget("yarn/"+operationHostB+"/nodemanager", "running", operation.ProbeUnitActive, operation.EffectObserveFirst),
+					operationTarget("nodemanager/"+operationHostB+"/nm1", "running", operation.ProbeUnitActive, operation.EffectObserveFirst),
 				},
 			},
 			map[string]any{
 				"name":       "verify-metastore",
 				"depends_on": []any{"start-nodemanager"},
 				"targets": []any{
-					operationTarget("hive/"+operationHostB+"/metastore", "running", operation.ProbeUnitActive, operation.EffectObserveFirst),
+					operationTarget("hive-metastore/"+operationHostB+"/hms1", "running", operation.ProbeUnitActive, operation.EffectObserveFirst),
 				},
 			},
 			map[string]any{
 				"name": "restart-namenode",
 				"targets": []any{
-					operationTarget("hdfs/"+operationHostC+"/namenode", "running", operation.ProbeUnitActive, operation.EffectObserveFirst),
+					operationTarget("namenode/"+operationHostC+"/nn1", "running", operation.ProbeUnitActive, operation.EffectObserveFirst),
 				},
 			},
 		},
@@ -396,7 +396,7 @@ func TestObserveFirstProbesBeforeItReeffects(t *testing.T) {
 		if probe.Effect.Kind != effect.KindProbe {
 			t.Fatalf("retry effect = %s, want a probe-only attempt", effect.KindName(probe.Effect.Kind))
 		}
-		if probe.Effect.Unit != "odh-hdfs-datanode.service" {
+		if probe.Effect.Unit != "odh-datanode-dn7.service" {
 			t.Fatalf("probe unit = %q, want the literal unit", probe.Effect.Unit)
 		}
 		if probe.Fence != first.Fence+1 {

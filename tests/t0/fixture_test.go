@@ -36,6 +36,8 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore/keystoretest"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
@@ -100,6 +102,16 @@ type fixture struct {
 	guest        *http.Client
 }
 
+func declaredDerivation(t *testing.T) privilege.Derivation {
+	t.Helper()
+
+	manifest, err := rolemanifest.Load("../../contracts/roles/starter-set.json", "../../contracts/roles/role-manifest.schema.json")
+	if err != nil {
+		t.Fatalf("load the declared role manifest: %v", err)
+	}
+	return privilege.NewDerivation(manifest)
+}
+
 func newFixture(t *testing.T, db *store.DB, dsn string) *fixture {
 	t.Helper()
 
@@ -138,11 +150,11 @@ agent:
 	if err != nil {
 		t.Fatalf("build the epoch service: %v", err)
 	}
-	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: authority, Lease: t0Lease})
+	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: authority, Lease: t0Lease, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the attempt manager: %v", err)
 	}
-	operations, err := operation.New(operation.Options{DB: db, Epoch: authority, Attempts: attempts})
+	operations, err := operation.New(operation.Options{DB: db, Epoch: authority, Attempts: attempts, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}
@@ -373,7 +385,7 @@ func (f *fixture) seedWork(t *testing.T, agentID string, host string, key string
 		Plan: operation.Plan{Steps: []operation.Step{{
 			Name: "start-datanode",
 			Targets: []operation.Target{{
-				Ref:          "hdfs/" + host + "/datanode",
+				Ref:          "datanode/" + host + "/dn7",
 				DesiredState: "running",
 				Probe:        operation.ProbeUnitActive,
 				EffectClass:  operation.EffectObserveFirst,
