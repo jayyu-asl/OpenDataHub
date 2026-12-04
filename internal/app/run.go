@@ -25,6 +25,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/preflight"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilegepreflight"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/ui"
@@ -124,13 +125,30 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "auth: " + err.Error()}
 	}
 
+	manifest, declared, err := roleManifest(cfg)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+
+	var privilegePreflight *privilegepreflight.Service
+	var recorder attempt.PrivilegeRecorder
+	var privilegeGate operation.PrivilegeGate
+	if declared {
+		privilegePreflight, err = privilegepreflight.New(privilegepreflight.Options{DB: database, Manifest: manifest, Epoch: authority})
+		if err != nil {
+			return Refusal{Reason: "privilegepreflight: " + err.Error()}
+		}
+		recorder = privilegePreflight
+		privilegeGate = privilegePreflight
+	}
+
 	retry := cfg.Retry.Policy()
-	attempts, err := attempt.New(attempt.Options{DB: database, Epoch: authority, RetryMax: retry.MaxAutomatic})
+	attempts, err := attempt.New(attempt.Options{DB: database, Epoch: authority, RetryMax: retry.MaxAutomatic, Privileges: recorder})
 	if err != nil {
 		return Refusal{Reason: "attempt: " + err.Error()}
 	}
 
-	privilegeCoverage, err := coverageSource(database, cfg)
+	privilegeCoverage, err := coverageSource(database, cfg, manifest, declared)
 	if err != nil {
 		return Refusal{Reason: err.Error()}
 	}
@@ -139,7 +157,7 @@ func Run(ctx context.Context, opts Options) error {
 		gate = privilegeCoverage
 	}
 
-	operations, err := operation.New(operation.Options{DB: database, Epoch: authority, Attempts: attempts, Coverage: gate})
+	operations, err := operation.New(operation.Options{DB: database, Epoch: authority, Attempts: attempts, Coverage: gate, Privileges: privilegeGate})
 	if err != nil {
 		return Refusal{Reason: "operation: " + err.Error()}
 	}
@@ -193,7 +211,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Compat: compatibility}
+	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Compat: compatibility}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
@@ -203,15 +221,22 @@ func Run(ctx context.Context, opts Options) error {
 	return serve(ctx, server, listener, channel.GRPCServer(channelTLS), agentListener)
 }
 
-func coverageSource(database *store.DB, cfg config.Config) (*coverage.Service, error) {
+func roleManifest(cfg config.Config) (rolemanifest.Manifest, bool, error) {
 	if cfg.RoleManifest.Path == "" {
+		return rolemanifest.Manifest{}, false, nil
+	}
+	manifest, err := rolemanifest.Load(cfg.RoleManifest.Path, cfg.RoleManifest.SchemaPath)
+	if err != nil {
+		return rolemanifest.Manifest{}, false, err
+	}
+	return manifest, true, nil
+}
+
+func coverageSource(database *store.DB, cfg config.Config, manifest rolemanifest.Manifest, declared bool) (*coverage.Service, error) {
+	if !declared {
 		return nil, nil
 	}
 
-	manifest, err := rolemanifest.Load(cfg.RoleManifest.Path, cfg.RoleManifest.SchemaPath)
-	if err != nil {
-		return nil, err
-	}
 	pinned, err := distribution.Load(cfg.DistributionManifest.Path, cfg.DistributionManifest.SchemaPath)
 	if err != nil {
 		return nil, err

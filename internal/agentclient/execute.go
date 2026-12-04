@@ -15,6 +15,8 @@ import (
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/sudoers"
 )
 
 const (
@@ -35,6 +37,13 @@ var privilegeRefusals = []string{
 	"may not run sudo",
 }
 
+var listingRefusals = []string{
+	"a password is required",
+	"is not in the sudoers file",
+	"may not run sudo",
+	"not allowed to run sudo",
+}
+
 type commandRunner func(ctx context.Context, path string, arguments ...string) (string, string, error)
 
 type Executor struct {
@@ -45,19 +54,24 @@ type Executor struct {
 }
 
 type Worked struct {
-	RefusalKind       string
-	Probe             string
-	ObservedState     string
-	MissingPrivileges []string
-	Operation         string
-	Command           string
-	MissingList       string
+	RefusalKind         string
+	Probe               string
+	ObservedState       string
+	MissingPrivileges   []string
+	Operation           string
+	Command             string
+	MissingList         string
+	EffectivePrivileges []string
 }
 
 func (e Executor) Execute(ctx context.Context, work *agentv1.Effect, probe string) Worked {
 	control, refusal := e.admit(work, probe)
 	if refusal != nil {
 		return *refusal
+	}
+
+	if work.GetKind() == effect.KindPrivilegeList {
+		return e.listing(ctx, probe)
 	}
 
 	if _, err := e.act(ctx, control); err != nil {
@@ -75,6 +89,10 @@ func (e Executor) Observe(ctx context.Context, work *agentv1.Effect, probe strin
 	_, refusal := e.admit(work, probe)
 	if refusal != nil {
 		return *refusal
+	}
+
+	if work.GetKind() == effect.KindPrivilegeList {
+		return e.listing(ctx, probe)
 	}
 
 	observed, err := e.observe(ctx, work, probe)
@@ -124,6 +142,11 @@ func (e Executor) admit(work *agentv1.Effect, probe string) (privilege.Control, 
 			return privilege.Control{}, policyRefusal(work, probe, work.GetTarget())
 		}
 		return privilege.Control{}, nil
+	case effect.KindPrivilegeList:
+		if probe != effect.ProbeEffectivePrivileges || work.GetUnit() != "" || work.GetTarget() != "" {
+			return privilege.Control{}, policyRefusal(work, probe, refusedTarget(work))
+		}
+		return privilege.Control{}, nil
 	default:
 		return privilege.Control{}, unknownRefusal(work, probe, "unknown_effect")
 	}
@@ -156,6 +179,44 @@ func policyRefusal(work *agentv1.Effect, probe, refused string) *Worked {
 		ObservedState: observed,
 		Operation:     effect.KindName(work.GetKind()),
 	}
+}
+
+func (e Executor) listing(ctx context.Context, probe string) Worked {
+	argv := entry.ListArgv()
+	callCtx, cancel := context.WithTimeout(ctx, commandTimeout)
+	defer cancel()
+	stdout, stderr, err := e.runner()(callCtx, argv[0], argv[1:]...)
+	if err != nil {
+		if refusedListing(stderr) {
+			return Worked{Probe: probe, ObservedState: effect.StateNoEffectivePrivileges}
+		}
+		return Worked{
+			RefusalKind:   effect.RefusalCommandFailed,
+			Probe:         probe,
+			ObservedState: errorDigestHead + digest([]byte(nativeError("sudo -n -l", stderr, err).Error())),
+			Operation:     effect.KindName(effect.KindPrivilegeList),
+		}
+	}
+
+	parsed, parseErr := sudoers.ParseListing(stdout)
+	if parseErr != nil {
+		return Worked{Probe: probe, ObservedState: effect.StateListingUnreadable}
+	}
+	admitted := parsed.Admitted()
+	if len(admitted) == 0 {
+		return Worked{Probe: probe, ObservedState: effect.StateNoEffectivePrivileges}
+	}
+	return Worked{Probe: probe, ObservedState: effect.StateListed, EffectivePrivileges: admitted}
+}
+
+func refusedListing(stderr string) bool {
+	message := strings.ToLower(stderr)
+	for _, phrase := range listingRefusals {
+		if strings.Contains(message, phrase) {
+			return true
+		}
+	}
+	return false
 }
 
 func (e Executor) act(ctx context.Context, control privilege.Control) (string, error) {
