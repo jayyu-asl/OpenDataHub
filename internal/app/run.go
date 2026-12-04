@@ -57,6 +57,7 @@ type Options struct {
 	ConfigPath    string
 	Listener      net.Listener
 	AgentListener net.Listener
+	Trust         distribution.Trust
 }
 
 func Run(ctx context.Context, opts Options) error {
@@ -153,7 +154,11 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "attempt: " + err.Error()}
 	}
 
-	privilegeSource, err := loadPrivilegeSource(cfg, manifest, declared)
+	trust := opts.Trust
+	if trust.IsZero() {
+		trust = distribution.PinnedTrust()
+	}
+	privilegeSource, err := loadPrivilegeSource(cfg, manifest, declared, trust)
 	if err != nil {
 		return Refusal{Reason: err.Error()}
 	}
@@ -278,15 +283,16 @@ type privilegeSources struct {
 	schemaSource   []byte
 }
 
-func loadPrivilegeSource(cfg config.Config, manifest rolemanifest.Manifest, declared bool) (*privilegeSources, error) {
+func loadPrivilegeSource(cfg config.Config, manifest rolemanifest.Manifest, declared bool, trust distribution.Trust) (*privilegeSources, error) {
 	if !declared {
 		return nil, nil
 	}
 
-	pinned, err := distribution.Load(cfg.DistributionManifest.Path, cfg.DistributionManifest.SchemaPath)
+	signed, err := distribution.LoadVerified(cfg.DistributionManifest.Path, cfg.DistributionManifest.SchemaPath, trust)
 	if err != nil {
 		return nil, err
 	}
+	pinned := signed.Manifest
 	emitted, err := privilege.Emit(manifest, privilege.DistributionResolver(pinned))
 	if err != nil {
 		return nil, err
@@ -299,22 +305,16 @@ func loadPrivilegeSource(cfg config.Config, manifest rolemanifest.Manifest, decl
 	if err != nil {
 		return nil, err
 	}
-	distributionSource, err := os.ReadFile(cfg.DistributionManifest.Path)
-	if err != nil {
-		return nil, err
-	}
-	distributionSchemaSource, err := os.ReadFile(cfg.DistributionManifest.SchemaPath)
-	if err != nil {
-		return nil, err
-	}
 	return &privilegeSources{
 		manifest: manifest,
 		emitted:  emitted,
 		pinned:   pinned,
 		verification: distribution.Verification{
 			Distribution: pinned.Distribution.ID,
-			Source:       distributionSource,
-			SchemaSource: distributionSchemaSource,
+			Source:       signed.Source,
+			SchemaSource: signed.SchemaSource,
+			Signature:    signed.Signature,
+			Trust:        trust,
 		},
 		manifestPath:   cfg.RoleManifest.Path,
 		schemaPath:     cfg.RoleManifest.SchemaPath,

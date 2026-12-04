@@ -2,7 +2,10 @@ package app_test
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +22,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
+	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore/keystoretest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
@@ -291,7 +295,7 @@ type manager struct {
 	err error
 }
 
-func startManager(t *testing.T, configPath string) *manager {
+func startManager(t *testing.T, configPath string, supplied ...app.Options) *manager {
 	t.Helper()
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -309,8 +313,15 @@ func startManager(t *testing.T, configPath string) *manager {
 		finished:   make(chan struct{}),
 		cancel:     cancel,
 	}
+	var options app.Options
+	if len(supplied) > 0 {
+		options = supplied[0]
+	}
+	options.ConfigPath = configPath
+	options.Listener = listener
+	options.AgentListener = agentListener
 	go func() {
-		err := app.Run(ctx, app.Options{ConfigPath: configPath, Listener: listener, AgentListener: agentListener})
+		err := app.Run(ctx, options)
 		_ = listener.Close()
 		_ = agentListener.Close()
 		running.mu.Lock()
@@ -653,7 +664,7 @@ func contractPath(t *testing.T, parts ...string) string {
 	return absolute
 }
 
-func deliveryConfigBody(t *testing.T, fixture hostFixture, dsn string) string {
+func deliveryConfigBody(t *testing.T, fixture hostFixture, dsn string) (string, distribution.Trust) {
 	t.Helper()
 
 	root := t.TempDir()
@@ -665,6 +676,7 @@ func deliveryConfigBody(t *testing.T, fixture hostFixture, dsn string) string {
 	if err := os.WriteFile(keyPath, []byte("not read at start-up"), 0o600); err != nil {
 		t.Fatalf("write the principal key: %v", err)
 	}
+	signed := newSignedManifest(t, checkedInDistribution(t))
 
 	return configBody(fixture, dsn) + fmt.Sprintf(`role_manifest:
   path: %q
@@ -678,16 +690,17 @@ bootstrap:
 `,
 		contractPath(t, "roles", "starter-set.json"),
 		contractPath(t, "roles", "role-manifest.schema.json"),
-		contractPath(t, "distribution", "distribution-manifest.json"),
+		signed.path,
 		contractPath(t, "distribution", "distribution-manifest.schema.json"),
-		mediaRoot, keyPath)
+		mediaRoot, keyPath), signed.trust
 }
 
 func TestDeliveryRoutesExistOnlyWhenTheDeliveryServiceIsWired(t *testing.T) {
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		fixture := newHostFixture(t)
 
-		wired := startManager(t, writeConfig(t, deliveryConfigBody(t, fixture, database.DSN)))
+		configPath, trust := deliveryConfigBody(t, fixture, database.DSN)
+		wired := startManager(t, writeConfig(t, configPath), app.Options{Trust: trust})
 		waitForHealth(t, wired)
 		status, body := get(t, wired.address+"/api/v1/clusters/cluster-a/hosts/host-a/bundles")
 		if status == http.StatusNotFound || !strings.Contains(body, "bootstrap_required") {
@@ -704,6 +717,140 @@ func TestDeliveryRoutesExistOnlyWhenTheDeliveryServiceIsWired(t *testing.T) {
 			t.Fatalf("the bundle route of a manager without delivery = %d (%s), want no route at all", status, body)
 		}
 		if err := plain.stop(t); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+	})
+}
+
+func checkedInDistribution(t *testing.T) []byte {
+	t.Helper()
+
+	source, err := os.ReadFile(contractPath(t, "distribution", "distribution-manifest.json"))
+	if err != nil {
+		t.Fatalf("read the checked-in distribution: %v", err)
+	}
+	return source
+}
+
+type signedManifest struct {
+	path  string
+	trust distribution.Trust
+}
+
+func newSignedManifest(t *testing.T, signed []byte) signedManifest {
+	t.Helper()
+
+	const keyID = "manager-process-test"
+
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("draw a signing key: %v", err)
+	}
+	trust, err := distribution.NewTrust(distribution.Key{ID: keyID, PublicKey: public})
+	if err != nil {
+		t.Fatalf("admit the test trust material: %v", err)
+	}
+
+	path := filepath.Join(t.TempDir(), "distribution-manifest.json")
+	if err := os.WriteFile(path, checkedInDistribution(t), 0o600); err != nil {
+		t.Fatalf("write the distribution manifest: %v", err)
+	}
+	document, err := json.Marshal(map[string]string{
+		"key_id":    keyID,
+		"signature": base64.StdEncoding.EncodeToString(ed25519.Sign(private, signed)),
+	})
+	if err != nil {
+		t.Fatalf("encode the signature: %v", err)
+	}
+	if err := os.WriteFile(distribution.SignaturePath(path), document, 0o600); err != nil {
+		t.Fatalf("write the signature: %v", err)
+	}
+	return signedManifest{path: path, trust: trust}
+}
+
+func distributionConfigBody(t *testing.T, fixture hostFixture, dsn, manifestPath string) string {
+	t.Helper()
+
+	return configBody(fixture, dsn) + fmt.Sprintf(`role_manifest:
+  path: %q
+  schema_path: %q
+distribution_manifest:
+  path: %q
+  schema_path: %q
+`,
+		contractPath(t, "roles", "starter-set.json"),
+		contractPath(t, "roles", "role-manifest.schema.json"),
+		manifestPath,
+		contractPath(t, "distribution", "distribution-manifest.schema.json"))
+}
+
+func TestRunRefusesADistributionManifestItCannotVerify(t *testing.T) {
+	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
+		cases := []struct {
+			name     string
+			manifest func(t *testing.T) (string, distribution.Trust)
+			expected string
+		}{
+			{
+				name: "absent signature",
+				manifest: func(t *testing.T) (string, distribution.Trust) {
+					return contractPath(t, "distribution", "distribution-manifest.json"), distribution.Trust{}
+				},
+				expected: "distribution: signature_missing",
+			},
+			{
+				name: "untrusted key",
+				manifest: func(t *testing.T) (string, distribution.Trust) {
+					return newSignedManifest(t, checkedInDistribution(t)).path, distribution.Trust{}
+				},
+				expected: "distribution: untrusted_key",
+			},
+			{
+				name: "signature over other bytes",
+				manifest: func(t *testing.T) (string, distribution.Trust) {
+					signed := newSignedManifest(t, []byte(`{"schema_version":1}`))
+					return signed.path, signed.trust
+				},
+				expected: "distribution: signature_invalid",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				fixture := newHostFixture(t)
+				manifestPath, trust := tc.manifest(t)
+				configPath := writeConfig(t, distributionConfigBody(t, fixture, database.DSN, manifestPath))
+
+				err := app.Run(context.Background(), app.Options{ConfigPath: configPath, Trust: trust})
+				if err == nil {
+					t.Fatal("the manager started with a distribution manifest it cannot verify")
+				}
+				var refusal app.Refusal
+				if !errors.As(err, &refusal) {
+					t.Fatalf("err = %v, want a refusal", err)
+				}
+				if !strings.Contains(refusal.Reason, tc.expected) {
+					t.Fatalf("reason = %q, want it to contain %q", refusal.Reason, tc.expected)
+				}
+			})
+		}
+	})
+}
+
+func TestRunStartsWithAnInjectedTrustAndASignedDistribution(t *testing.T) {
+	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
+		fixture := newHostFixture(t)
+		signed := newSignedManifest(t, checkedInDistribution(t))
+		configPath := writeConfig(t, distributionConfigBody(t, fixture, database.DSN, signed.path))
+
+		running := startManager(t, configPath, app.Options{Trust: signed.trust})
+		waitForHealth(t, running)
+
+		status, body := get(t, running.address+"/api/v1/version")
+		if status != http.StatusOK {
+			t.Fatalf("version status = %d (%s)", status, body)
+		}
+		if err := running.stop(t); err != nil {
 			t.Fatalf("run: %v", err)
 		}
 	})

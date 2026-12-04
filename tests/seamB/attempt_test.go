@@ -131,7 +131,7 @@ func TestTheAgentReportsATypedRefusalThatTheManagerDecides(t *testing.T) {
 
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f := newFixture(t, database.DSN)
-		manager := start(t, controllerBinary, []string{"--config", f.config(t)}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager := f.startManager(t, controllerBinary, f.config(t))
 		waitForChannel(t, manager, f.agentAddress)
 
 		db := openDatabase(t, database.DSN)
@@ -191,7 +191,7 @@ func TestAnUndeclaredTargetIsRefusedBeforeTheAgentSeesIt(t *testing.T) {
 
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f := newFixture(t, database.DSN)
-		manager := start(t, controllerBinary, []string{"--config", f.config(t)}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager := f.startManager(t, controllerBinary, f.config(t))
 		waitForChannel(t, manager, f.agentAddress)
 
 		db := openDatabase(t, database.DSN)
@@ -269,7 +269,7 @@ func TestASatisfyingObservationFromTheAgentCompletesTheIntent(t *testing.T) {
 
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f := newFixture(t, database.DSN)
-		manager := start(t, controllerBinary, []string{"--config", f.config(t)}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager := f.startManager(t, controllerBinary, f.config(t))
 		waitForChannel(t, manager, f.agentAddress)
 
 		db := openDatabase(t, database.DSN)
@@ -430,7 +430,7 @@ func TestAClaimWithoutAnAgentCertificateIsRefused(t *testing.T) {
 
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f := newFixture(t, database.DSN)
-		manager := start(t, controllerBinary, []string{"--config", f.config(t)}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager := f.startManager(t, controllerBinary, f.config(t))
 		waitForChannel(t, manager, f.agentAddress)
 
 		rootPEM, err := os.ReadFile(f.rootPEMPath)
@@ -465,7 +465,7 @@ func TestTheAgentSeesTheCancelFlagAndReportsTheObservedStop(t *testing.T) {
 
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f := newFixture(t, database.DSN)
-		manager := start(t, controllerBinary, []string{"--config", f.config(t)}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager := f.startManager(t, controllerBinary, f.config(t))
 		waitForChannel(t, manager, f.agentAddress)
 
 		db := openDatabase(t, database.DSN)
