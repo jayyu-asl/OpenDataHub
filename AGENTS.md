@@ -10,6 +10,8 @@ Code carries no comments (`.go`, `.rs`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.
 
 Every worktree lives at `.worktrees/<name>/` inside the repo, created with `git worktree add .worktrees/<ticket> -b <branch> <base>`; `.gitignore` covers the directory. The managed allocator cannot do this: `worktree: true` puts its leaves beside the checkout and rejects a path inside it, so `/implement-spec` implementers and every other isolated lane create the worktree with that command and launch the child with `cwd` set to it and no `worktree` flag. Remove it with `git worktree remove .worktrees/<ticket>` once the lane is merged; the harness's `worktree.cleanup` only knows managed worktrees. `scripts/check.sh` fails when a linked worktree sits outside `.worktrees/`.
 
+Shared notes for one run live at .worktrees/notes/<spec-name>/. The orchestrator creates the directory once, before the first dispatch, and hands every subagent the same absolute path; exploration notes and per-ticket notes then land in one place. .worktrees/ is ignored, so notes never reach a commit.
+
 ## Agent skills
 
 ### Issue tracker
