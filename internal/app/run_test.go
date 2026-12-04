@@ -181,7 +181,7 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 		{
 			name: "unknown key",
 			config: func(t *testing.T, fixture hostFixture) string {
-				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")+"tls:\n  cert: /etc/odh/tls.crt\n")
+				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")+"tls:\n  cert: /etc/odh-manager/ca/tls.crt\n")
 			},
 			expected: "config: unknown key tls",
 		},
