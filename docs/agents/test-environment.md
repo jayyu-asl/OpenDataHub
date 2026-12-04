@@ -38,6 +38,14 @@ docker run --rm --network host -v /tmp/probe.txt:/probe.txt:ro rockylinux:9 \
 
 The host itself is RHEL 8.10 and carries `sudo` and `visudo`, and it is still not a bounded substrate: a T0 self-check runs in a container and its record states that container behaviour is not the admitted operating system's behaviour.
 
+## Shared-machine hazards
+
+`tests/seamB` `TestTheAgentReportsTypedRefusalsThatTheManagerDecides` fails whenever some other process on this machine answers Patroni REST on `127.0.0.1:8008`. It fails identically on a clean checkout and passes when the port is free, so it is the environment and not the change under test:
+
+```sh
+ss -ltnp | grep 8008   # occupied -> wait and re-run; do not edit the test
+```
+
 ## Tools
 
 - `protoc`, `protoc-gen-go` and `protoc-gen-go-grpc` are on `PATH` under `~/.local/bin`. The repo has no protoc script and no proto drift test, so a change to `contracts/agent/v1/agent.proto` regenerates `agent.gen.go` and `agent_grpc.gen.go` by hand.
