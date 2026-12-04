@@ -16,6 +16,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilegepreflight"
+	"github.com/jayyu-asl/OpenDataHub/internal/roleprep"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/version"
 )
@@ -31,6 +32,7 @@ type Dependencies struct {
 	Coverage  *coverage.Service
 	Preflight *privilegepreflight.Service
 	Bootstrap *bootstrap.Service
+	RolePrep  *roleprep.Service
 	Compat    *compat.Service
 }
 
@@ -48,6 +50,7 @@ func Registry(deps Dependencies) *api.Registry {
 	coverage.Register(registry, deps.Coverage)
 	privilegepreflight.Register(registry, deps.Preflight)
 	bootstrap.Register(registry, deps.Bootstrap)
+	roleprep.Register(registry, deps.RolePrep)
 	compat.Register(registry, deps.Compat)
 	if deps.UI != nil {
 		registry.SetFallback(deps.UI)
