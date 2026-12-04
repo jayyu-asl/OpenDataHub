@@ -1039,6 +1039,78 @@ var documentJSON = []byte(`{
                         "placed_documents",
                         "hosts"
                       ]
+                    },
+                    "boundaries": {
+                      "properties": {
+                        "wildcards": {
+                          "items": {
+                            "properties": {
+                              "position": {
+                                "type": "string"
+                              },
+                              "role": {
+                                "type": "string"
+                              },
+                              "principal": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "position",
+                              "role",
+                              "principal"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "declared": {
+                          "items": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "statement": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "statement"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "residual_risks": {
+                          "items": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "statement": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "statement"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "wildcards",
+                        "declared",
+                        "residual_risks"
+                      ]
                     }
                   },
                   "additionalProperties": false,
@@ -1048,7 +1120,8 @@ var documentJSON = []byte(`{
                     "ledger",
                     "privilege",
                     "actuators",
-                    "artifacts"
+                    "artifacts",
+                    "boundaries"
                   ]
                 }
               }
