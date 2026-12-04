@@ -203,3 +203,11 @@ _Avoid_: sudo rule, template, privileged helper
 **Effect Note**:
 The one-line statement of what a privilege entry does, shipped beside the list in a reviewed companion file so that approval does not require reading sudoers syntax.
 _Avoid_: comment inside the sudoers file
+
+**Intended Roles**:
+The Service Role Instances an inventory host is meant to run, recorded on that host as data. They are read, not enforced: recording one neither installs anything nor decides where a role runs.
+_Avoid_: placement, installed roles, host assignment
+
+**Privilege Coverage**:
+The computed property that every Service Role Instance a Customer Deployment intends to place carries the privilege entries its authority requires on the shared list that governs it. An uncovered role fails the deployment at plan time and is closed by a reviewed change to the shared list, never by a wider list.
+_Avoid_: privilege preflight (which reads what a host actually grants), permission check
