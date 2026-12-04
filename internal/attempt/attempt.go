@@ -57,6 +57,7 @@ const (
 
 	KindHostBootstrap       = "host_bootstrap"
 	KindHostRolePreparation = "host_role_preparation"
+	KindOfflineInstall      = "offline_install"
 	HolderManager           = "manager"
 
 	SourceAgent   = "agent"
@@ -240,16 +241,12 @@ WHERE (t.state = 'not_run'
   AND t.host = ?
   AND o.state IN ('approved', 'running', 'unresolved')`
 
-func ManagerExecuted(kind string) bool {
-	return kind == KindHostBootstrap || kind == KindHostRolePreparation
+func ManagedKind(kind string) bool {
+	return kind == KindHostBootstrap || kind == KindHostRolePreparation || kind == KindOfflineInstall
 }
 
-func managerKinds() string {
-	return "('" + KindHostBootstrap + "', '" + KindHostRolePreparation + "')"
-}
-
-func agentKinds() string {
-	return "('" + KindHostBootstrap + "', '" + KindHostRolePreparation + "')"
+func managedKinds() string {
+	return "'" + KindHostBootstrap + "', '" + KindHostRolePreparation + "', '" + KindOfflineInstall + "'"
 }
 
 type intentRow struct {
@@ -291,13 +288,13 @@ func New(opts Options) (*Manager, error) {
 
 	manager := &Manager{db: opts.DB, engine: opts.DB.Engine(), epoch: opts.Epoch, lease: lease, retryMax: retryMax, derivation: opts.Derivation, privileges: opts.Privileges}
 	manager.selectClaimable = store.Bind(manager.engine, claimableSelect+`
-  AND o.kind NOT IN `+agentKinds()+`
+  AND o.kind NOT IN (`+managedKinds()+`)
 ORDER BY t.intent_id
 LIMIT 1
 FOR UPDATE OF t SKIP LOCKED`)
 	manager.selectManaged = store.Bind(manager.engine, claimableSelect+`
   AND o.operation_id = ?
-  AND o.kind IN `+managerKinds()+`
+  AND o.kind IN (`+managedKinds()+`)
 ORDER BY s.ordinal, t.intent_id
 LIMIT 1
 FOR UPDATE OF t SKIP LOCKED`)
