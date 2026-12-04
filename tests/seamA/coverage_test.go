@@ -98,11 +98,11 @@ func newCoverageFixture(t *testing.T, db *store.DB, emitted privilege.Emitted) *
 	if err != nil {
 		t.Fatalf("build the coverage service: %v", err)
 	}
-	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: holdingEpoch{}})
+	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: holdingEpoch{}, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the attempt engine: %v", err)
 	}
-	operations, err := operation.New(operation.Options{DB: db, Epoch: holdingEpoch{}, Attempts: attempts, Coverage: coverageService})
+	operations, err := operation.New(operation.Options{DB: db, Epoch: holdingEpoch{}, Attempts: attempts, Coverage: coverageService, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}
