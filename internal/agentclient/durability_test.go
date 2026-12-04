@@ -2,6 +2,7 @@ package agentclient
 
 import (
 	"context"
+	"errors"
 	"io"
 	"sync"
 	"testing"
@@ -12,6 +13,9 @@ import (
 
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentstore"
+	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 )
 
 type fakeChannel struct {
@@ -88,13 +92,14 @@ func (f *fakeChannel) lastResult() *agentv1.ResultRequest {
 }
 
 type executionCounter struct {
-	mu       sync.Mutex
-	executed int
+	mu        sync.Mutex
+	executed  int
+	admission privilege.Admission
 }
 
 func (c *executionCounter) executor() Executor {
-	return Executor{Run: func(_ context.Context, _ string, arguments ...string) (string, string, error) {
-		if len(arguments) > 0 && arguments[0] == "is-active" {
+	return Executor{Admission: c.admission, Run: func(_ context.Context, path string, arguments ...string) (string, string, error) {
+		if path != entry.SudoPath {
 			return "active", "", nil
 		}
 		c.mu.Lock()
@@ -115,7 +120,7 @@ func claimFor(attemptID string, fence int64) *agentv1.ClaimResponse {
 		HasWork:   true,
 		AttemptId: attemptID,
 		Fence:     fence,
-		Effect:    &agentv1.Effect{Kind: agentv1.EffectKind_EFFECT_KIND_UNIT_START, Unit: "odh-hdfs-datanode.service"},
+		Effect:    &agentv1.Effect{Kind: agentv1.EffectKind_EFFECT_KIND_UNIT_START, Unit: "odh-namenode-nn1.service"},
 		Probe:     "unit_active",
 	}
 }
@@ -190,7 +195,7 @@ func TestAClaimForARecordedAttemptIsNotExecutedAgain(t *testing.T) {
 	store := openDurableStore(t, t.TempDir(), 1024)
 	pendingResult(t, store, "attempt-1", 1)
 	channel := &fakeChannel{resultAccepted: true}
-	executions := &executionCounter{}
+	executions := &executionCounter{admission: testAdmission(t)}
 
 	if err := deliverClaim(context.Background(), channel, "agent-1", store, executions.executor(), claimFor("attempt-1", 1), io.Discard); err != nil {
 		t.Fatalf("deliver the recorded attempt: %v", err)
@@ -212,7 +217,7 @@ func TestAnAcknowledgedAttemptIsNeitherExecutedNorReportedAgain(t *testing.T) {
 	store := openDurableStore(t, t.TempDir(), 1024)
 	pendingResult(t, store, "attempt-1", 1)
 	channel := &fakeChannel{resultAccepted: true}
-	executions := &executionCounter{}
+	executions := &executionCounter{admission: testAdmission(t)}
 
 	if err := deliverClaim(context.Background(), channel, "agent-1", store, executions.executor(), claimFor("attempt-1", 1), io.Discard); err != nil {
 		t.Fatalf("deliver the recorded attempt: %v", err)
@@ -235,7 +240,7 @@ func TestAnInterruptedExecutionIsReportedWithoutRunningAgain(t *testing.T) {
 		t.Fatalf("record the execution: %v", err)
 	}
 	channel := &fakeChannel{resultAccepted: true}
-	executions := &executionCounter{}
+	executions := &executionCounter{admission: testAdmission(t)}
 
 	if err := deliverClaim(context.Background(), channel, "agent-1", store, executions.executor(), claimFor("attempt-1", 1), io.Discard); err != nil {
 		t.Fatalf("deliver the interrupted attempt: %v", err)
@@ -259,7 +264,7 @@ func TestAClaimForAnEvictedAttemptIsNotExecutedAndCarriesTheWatermark(t *testing
 	pendingResult(t, store, "attempt-2", 1)
 
 	channel := &fakeChannel{resultAccepted: true}
-	executions := &executionCounter{}
+	executions := &executionCounter{admission: testAdmission(t)}
 	if err := deliverClaim(context.Background(), channel, "agent-1", store, executions.executor(), claimFor("attempt-1", 1), io.Discard); err != nil {
 		t.Fatalf("deliver the evicted attempt: %v", err)
 	}
@@ -290,7 +295,7 @@ func TestAPermanentlyRefusedResultIsFinal(t *testing.T) {
 	pendingResult(t, store, "attempt-1", 1)
 	channel := &fakeChannel{resultReason: "authority_lost"}
 
-	if err := deliverClaim(context.Background(), channel, "agent-1", store, (&executionCounter{}).executor(), claimFor("attempt-1", 1), io.Discard); err != nil {
+	if err := deliverClaim(context.Background(), channel, "agent-1", store, (&executionCounter{admission: testAdmission(t)}).executor(), claimFor("attempt-1", 1), io.Discard); err != nil {
 		t.Fatalf("deliver the recorded attempt: %v", err)
 	}
 
@@ -310,7 +315,7 @@ func TestATransientFailureKeepsTheResultPending(t *testing.T) {
 	pendingResult(t, store, "attempt-1", 1)
 	channel := &fakeChannel{resultAccepted: true, outages: deliveryAttempts}
 
-	if err := deliverClaim(context.Background(), channel, "agent-1", store, (&executionCounter{}).executor(), claimFor("attempt-1", 1), io.Discard); err != nil {
+	if err := deliverClaim(context.Background(), channel, "agent-1", store, (&executionCounter{admission: testAdmission(t)}).executor(), claimFor("attempt-1", 1), io.Discard); err != nil {
 		t.Fatalf("deliver the recorded attempt: %v", err)
 	}
 
@@ -328,7 +333,7 @@ func TestAnEpochNotHeldRefusalKeepsTheResultPending(t *testing.T) {
 	pendingResult(t, store, "attempt-1", 1)
 	channel := &fakeChannel{resultReason: "epoch_not_held"}
 
-	if err := deliverClaim(context.Background(), channel, "agent-1", store, (&executionCounter{}).executor(), claimFor("attempt-1", 1), io.Discard); err != nil {
+	if err := deliverClaim(context.Background(), channel, "agent-1", store, (&executionCounter{admission: testAdmission(t)}).executor(), claimFor("attempt-1", 1), io.Discard); err != nil {
 		t.Fatalf("deliver the recorded attempt: %v", err)
 	}
 
@@ -340,6 +345,39 @@ func TestAnEpochNotHeldRefusalKeepsTheResultPending(t *testing.T) {
 	}
 	if pending, err := store.Pending(); err != nil || len(pending) != 1 {
 		t.Fatalf("pending = %v, %v, want the result kept for the next session", pending, err)
+	}
+}
+
+func TestAPolicyRefusalReportsTheOperationTheCommandAndTheMissingList(t *testing.T) {
+	store := openDurableStore(t, t.TempDir(), 1024)
+	channel := &fakeChannel{ackAccepted: true, resultAccepted: true}
+	executor := Executor{
+		Admission: testAdmission(t),
+		Run: func(_ context.Context, _ string, arguments ...string) (string, string, error) {
+			denial := errors.New("sudo: a password is required")
+			return "", denial.Error(), denial
+		},
+	}
+
+	if err := deliverClaim(context.Background(), channel, "agent-1", store, executor, claimFor("attempt-9", 1), io.Discard); err != nil {
+		t.Fatalf("deliver the refused claim: %v", err)
+	}
+
+	sent := channel.lastResult()
+	if sent.GetOutcome() != effect.OutcomeFailed || sent.GetRefusalKind() != effect.RefusalPolicyRefused {
+		t.Fatalf("result = %+v, want a failed policy refusal", sent)
+	}
+	if sent.GetOperation() != "unit_start" {
+		t.Fatalf("operation = %q, want unit_start", sent.GetOperation())
+	}
+	if sent.GetCommand() != "/usr/bin/systemctl start odh-namenode-nn1.service" {
+		t.Fatalf("command = %q, want the literal entry the Agent ran", sent.GetCommand())
+	}
+	if sent.GetMissingList() != "odh-agent" {
+		t.Fatalf("missing list = %q, want the list the entry belongs to", sent.GetMissingList())
+	}
+	if len(sent.GetMissingPrivileges()) != 1 || sent.GetMissingPrivileges()[0] != sent.GetCommand() {
+		t.Fatalf("missing privileges = %+v, want the literal command line", sent.GetMissingPrivileges())
 	}
 }
 

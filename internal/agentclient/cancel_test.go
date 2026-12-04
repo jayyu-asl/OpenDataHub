@@ -13,6 +13,7 @@ import (
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentstore"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 )
 
 type cancellingChannel struct {
@@ -45,7 +46,7 @@ func (c *cancellingChannel) recorded() *agentv1.ResultRequest {
 
 func interruptibleRunner(executed chan struct{}, stopped chan struct{}) commandRunner {
 	return func(ctx context.Context, path string, arguments ...string) (string, string, error) {
-		if len(arguments) > 0 && arguments[0] == "is-active" {
+		if path != entry.SudoPath {
 			return "inactive", "", nil
 		}
 		close(executed)
@@ -72,7 +73,7 @@ func claimedAttempt(cancelRequested bool) *agentv1.ClaimResponse {
 		Fence:           7,
 		Probe:           effect.ProbeUnitActive,
 		EffectClass:     "observe_first",
-		Effect:          &agentv1.Effect{Kind: effect.KindUnitStart, Unit: "odh-hdfs-datanode.service"},
+		Effect:          &agentv1.Effect{Kind: effect.KindUnitStart, Unit: "odh-namenode-nn1.service"},
 		LeaseExpiresAt:  timestamppb.New(time.Now().Add(400 * time.Millisecond)),
 		CancelRequested: cancelRequested,
 	}
@@ -81,7 +82,7 @@ func claimedAttempt(cancelRequested bool) *agentv1.ClaimResponse {
 func TestTheAgentStopsTheRunningEffectWhenTheManagerReportsTheCancel(t *testing.T) {
 	executed := make(chan struct{})
 	stopped := make(chan struct{})
-	executor := Executor{Run: interruptibleRunner(executed, stopped)}
+	executor := Executor{Admission: testAdmission(t), Run: interruptibleRunner(executed, stopped)}
 	client := &cancellingChannel{}
 
 	out := &strings.Builder{}
@@ -121,7 +122,7 @@ func TestTheAgentStopsTheRunningEffectWhenTheManagerReportsTheCancel(t *testing.
 func TestAClaimThatAlreadyCarriesTheCancelProbesWithoutEffecting(t *testing.T) {
 	executed := make(chan struct{})
 	stopped := make(chan struct{})
-	executor := Executor{Run: interruptibleRunner(executed, stopped)}
+	executor := Executor{Admission: testAdmission(t), Run: interruptibleRunner(executed, stopped)}
 	client := &cancellingChannel{}
 
 	out := &strings.Builder{}
