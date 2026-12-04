@@ -87,10 +87,10 @@ Three admitted positions. Everything else literal.
 | Id | Admitted pattern | Why the surrounding literals bound it |
 | --- | --- | --- |
 | W1 | `/usr/bin/systemctl <start\|stop\|restart> odh-<family>-*.service` for variable-count families only | The verb, path and family prefix are literal; `systemd` only acts on units present on that host, and fixed-vocabulary families are enumerated literally instead |
-| W2 | `/usr/bin/install -m <mode> -o <owner> /opt/odh/bundles/<bundle-id>/<subtree>/* /etc/odh/roles/*/conf/` | Source is an immutable, digest-verified bundle subtree; the destination root, mode and owner are literal and only the role-instance leaf is wildcarded, so the wildcard cannot read outside the bundle or write outside the admitted root |
+| W2 | `/usr/bin/install -m <mode> /opt/odh/bundles/<bundle-id>/<subtree>/* /etc/<artifact>/<role>/conf/` | The wildcard is source-only: it names the files of an immutable, digest-verified bundle subtree, and the destination, mode and owner are literal, so the wildcard cannot write outside the bundle or write anywhere but the one declared configuration directory |
 | W3 | `/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *` (A only) | The repository is the signed closed set; the residual risk is that a compromised A may install any package the closure contains, which repository signing and closure review own |
 
-Forbidden wildcard positions: executable path, the destination root itself (`/etc/odh/`, `/var/lib/odh/`, `/var/log/odh/` and `/etc/systemd/system/` are always literal, and only the leaf below them may be wildcarded), the `systemctl` verb, any component binary (`hdfs`, `yarn`, `kinit`, `patronictl`) in a list, keytab path, principal, and any `*` following `sh -c` or `env`.
+Every directory the platform creates is literal, so a wildcard is never admitted in a destination. Forbidden wildcard positions: the executable path, any destination — a configuration directory, a log directory, a home or `/etc/systemd/system/`, all of which the role manifest renders to one literal path — the `systemctl` verb, any component binary (`hdfs`, `yarn`, `kinit`, `patronictl`) in a list, keytab path, principal, and any `*` following `sh -c` or `env`.
 
 `sudoers` matches the whole command line with `fnmatch`, where `*` also spans `/`. That is why a wildcard is admitted only where the literal text around it already fixes the path, the family or the repository.
 
@@ -121,7 +121,7 @@ An action that must run with a component's identity is packaged as an **actuator
 
 Component management is three surfaces, and native commands are the smallest of them.
 
-1. **Declared configuration** is the main surface. ODH generates, validates and writes each role's configuration into `/etc/odh/roles/<role-instance>/`, detects drift, and restarts to make a change effective. Configuration groups, role overrides, pre- and post-change validation all live here; start and stop are how configuration becomes effective, not what management is.
+1. **Declared configuration** is the main surface. ODH generates, validates and writes each role's configuration into that role's literal configuration directory, `/etc/<artifact>/<role>/conf/`, detects drift, and restarts to make a change effective. Configuration groups, role overrides, pre- and post-change validation all live here; start and stop are how configuration becomes effective, not what management is.
 2. **Unit lifecycle** covers install, enable, start, stop, restart, version replacement and retirement. A owns files and installation, B owns unit state.
 3. **Native administrative actions** exist only where a component's own API or SQL cannot express the operation, and each is an admitted actuator unit with a literal command, shipped and reviewed with its bundle, or a component's own REST or RPC interface.
 
@@ -152,11 +152,19 @@ Shared by every host, granted to A:
 
 ```
 Defaults:odh-manager !requiretty
-odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/lib/odh/roles/*
 odh-manager ALL=(root) NOPASSWD: /usr/sbin/groupadd --system odh-hdfs
-odh-manager ALL=(root) NOPASSWD: /usr/sbin/useradd --system --no-create-home --gid odh-hdfs --shell /sbin/nologin odh-hdfs
+odh-manager ALL=(root) NOPASSWD: /usr/sbin/useradd --system --no-create-home --gid odh-hdfs --home-dir /var/lib/odh-hdfs --shell /sbin/nologin odh-hdfs
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/namenode/conf
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/journalnode/conf
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/datanode/conf
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/log/odh-hdfs
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/lib/odh-hdfs
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/odh-manager/conf
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/odh-manager/ca
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/odh-agent/conf
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/odh-agent/ca
 odh-manager ALL=(root) NOPASSWD: /usr/bin/sha256sum --check /opt/odh/bundles/hadoop-3.5.0/SHA256SUMS
-odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/odh/roles/*/conf/
+odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/namenode/conf/
 odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/systemd/* /etc/systemd/system/
 odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload
 odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-datanode-*.service
@@ -165,7 +173,7 @@ odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-manager.service
 odh-manager ALL=(root) NOPASSWD: /usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *
 ```
 
-Account, directory, payload and unit entries are repeated once per family the product can deploy, not once per host.
+Account, directory, payload and unit entries are repeated once per role and per family the product can deploy, not once per host. `contracts/privilege/golden/etc/sudoers.d/odh-manager` is the complete emitted list.
 
 ## List B — routine operation
 
@@ -186,7 +194,7 @@ odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-yarn-actuator@*.servi
 
 There is no `hdfs`, `yarn`, `kinit`, `patronictl` or other component binary on this list. Those run inside their own units, as their own accounts.
 
-B's list never contains `dnf`, `useradd`, `groupadd`, `install`, `tar`, `systemctl enable`, `systemctl daemon-reload`, any write into `/etc/systemd/system`, `/etc/odh` or `/opt/odh/bundles`, or the unit of a management role.
+B's list never contains `dnf`, `useradd`, `groupadd`, `install`, `tar`, `systemctl enable`, `systemctl daemon-reload`, any write into `/etc/systemd/system`, an `/etc/<artifact>/` configuration directory or `/opt/odh/bundles`, or the unit of a management role.
 
 ## Discovering what is missing
 
@@ -220,7 +228,7 @@ Defaults for platform-packaged services. Native packages keep their own tested a
 
 | Service roles | Default owner | Paths that must be declared and proved |
 | --- | --- | --- |
-| Manager, Agent | `odh-manager`, `odh-agent` | `/etc/odh`, `/var/lib/odh/manager`, `/var/lib/odh/agent`, separate protected key and trust stores, scoped sockets and logs |
+| Manager, Agent | `odh-manager`, `odh-agent` | `/etc/odh-manager/conf`, `/etc/odh-manager/ca`, `/etc/odh-agent/conf`, `/etc/odh-agent/ca`, `/var/lib/odh-agent`, `/var/log/odh-manager`, `/var/log/odh-agent`, separate protected key and trust stores, scoped sockets |
 | NameNode, ZKFC, JournalNode, DataNode, ZooKeeper voter | `odh-hdfs`, `odh-zookeeper` | name and edits directories, journal edits, each block volume, voter data and transaction log, per-role keytab and certificate |
 | ResourceManager, NodeManager, Spark driver and executors | `odh-yarn` daemon; admitted workload account for actual execution | RM state, NodeManager local and spill directories, container logs, aggregation destination, matching client and node-local Spark runtime |
 | Hive Metastore, Ranger Admin and sync role | `odh-hms`, `odh-ranger` | external database or schema ownership, protected client configuration, native audit and spool, bounded caches |
@@ -230,7 +238,9 @@ Defaults for platform-packaged services. Native packages keep their own tested a
 | Platform-managed FreeIPA and OS components | package-native accounts, groups and units | native directory, KDC, CA and log locations |
 | Prometheus, Alertmanager, Alloy, VictoriaLogs | `odh-prometheus`, `odh-alertmanager`, `odh-alloy`, `odh-victorialogs` | explicit TSDB, alert state, spool, retention and storage paths |
 
-Layout defaults: immutable payload under `/opt/odh/bundles/<bundle-identity>/`, role configuration under `/etc/odh/roles/<role-instance-id>/`, persistent state under `/var/lib/odh/roles/<role-instance-id>/`, local logs under `/var/log/odh/roles/<role-instance-id>/` where the journal is not used. Root-owned executable and policy areas stay separate from daemon-writable state and from delivery repositories.
+Layout defaults: immutable payload under `/opt/odh/bundles/<bundle-identity>/`; role configuration under `/etc/<artifact>/<role>/conf/` (0755, `root:root`); local logs under `/var/log/<account>/` (0750, the family account) where the journal is not used; homes under `/var/lib/<account>` only where the manifest declares `home_required`. The Manager and the Agent use `/etc/odh-manager/conf`, `/etc/odh-manager/ca`, `/var/log/odh-manager`, `/etc/odh-agent/conf`, `/etc/odh-agent/ca`, `/var/log/odh-agent`, and the Agent's own state and enrollment token live in `/var/lib/odh-agent`. Every one of those directories is literal: no directory the platform creates carries a wildcard, a cluster name or a role-instance id. Root-owned executable and policy areas stay separate from daemon-writable state and from delivery repositories.
+
+The role-instance id stays an identity — it names the ledger row and the operation step — and appears in no path. A component's local persistent content is its home where the manifest requires one, otherwise an operator-confirmed data path. Nothing is created under a per-role state root, because the platform has no state to keep there.
 
 ODH-created accounts carry `/var/lib/<account>` as their home value, created only at account creation and only for a documented role requirement. A home is not the role's data directory. An admitted existing account is reused untouched; a missing required home is reported, never repaired. No global UID or GID numbers are prescribed.
 

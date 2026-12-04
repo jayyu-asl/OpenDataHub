@@ -1,6 +1,6 @@
 # List A carries the entries that create the declared configuration root and the declared local-log root of a role instance
 
-- Status: accepted
+- Status: partially superseded (ADR-0018)
 - Date: 2026-12-04
 
 Role preparation creates the declared paths of every role instance a host is meant to carry. The emitted List A already carried the persistent-state entry of each family, `install -d -m 0750 -o <account> -g <group> /var/lib/odh/roles/*`, and the home entry of a family whose manifest says `home_required`. It carried nothing for the declared configuration root or the declared local-log root, so a host could not be prepared for a role without widening the shared list at run time, which ADR-0005 forbids.
@@ -32,4 +32,4 @@ Decided on [Spec ② — accounts, homes and role paths created only when absent
 - **A host missing one of the eight entries stops before the first change.** Role preparation compares principal A's effective privileges with the entries its plan requires, and the gap is reported as the exact missing lines.
 - **Role configuration stays root-owned, state and logs stay role-owned.** The four roots remain separate, and no daemon-writable path lies inside the immutable payload root.
 - **A role's data path is never created by the platform.** A confirmed data path whose mount has disappeared refuses only the role that depends on it; unrelated roles stay available.
-- **The bundle configuration entry still needs its `conf/` leaf.** Creating that leaf needs a wildcard above the leaf and therefore another reviewed change to this list; it belongs to the ticket that installs role configuration.
+- **The entry shapes are superseded.** ADR-0018 replaced the wildcarded configuration and log entries with one literal entry per rendered configuration directory and one per account, retired the state root and retired the fourth wildcard position, so the `conf/` leaf this ADR left for a later change no longer exists. What survives is this ADR's reason for the entries: role configuration is root-owned and policy-like, local logs belong to the account that writes them.
