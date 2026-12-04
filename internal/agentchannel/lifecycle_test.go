@@ -476,12 +476,14 @@ func agentConfig(t *testing.T, f *channelFixture, hostname, fingerprint, stateDi
 	}
 	heartbeat := 50 * time.Millisecond
 	return agentconfig.Config{
-		Manager:    agentconfig.Manager{Address: net.JoinHostPort(testDNSName, port)},
-		CAPath:     rootPath,
-		StateDir:   stateDir,
-		Hostname:   hostname,
-		SSHHostKey: fingerprint,
-		Heartbeat:  &heartbeat,
+		Manager:            agentconfig.Manager{Address: net.JoinHostPort(testDNSName, port)},
+		CAPath:             rootPath,
+		StateDir:           stateDir,
+		Hostname:           hostname,
+		SSHHostKey:         fingerprint,
+		RoleManifest:       "../../contracts/roles/starter-set.json",
+		RoleManifestSchema: "../../contracts/roles/role-manifest.schema.json",
+		Heartbeat:          &heartbeat,
 	}
 }
 

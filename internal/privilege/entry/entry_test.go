@@ -38,6 +38,24 @@ func TestTheExecutedCommandLineAndTheEmittedTextComeFromOneEntry(t *testing.T) {
 	}
 }
 
+func TestTheAgentRunsTheEntryThroughNonInteractiveSudo(t *testing.T) {
+	systemctl := entry.Systemctl("stop", "odh-namenode-nn2.service")
+
+	argv := systemctl.SudoArgv()
+	want := []string{"/usr/bin/sudo", "-n", "/usr/bin/systemctl", "stop", "odh-namenode-nn2.service"}
+	if len(argv) != len(want) {
+		t.Fatalf("sudo argv = %v, want %v", argv, want)
+	}
+	for index := range want {
+		if argv[index] != want[index] {
+			t.Fatalf("sudo argv = %v, want %v", argv, want)
+		}
+	}
+	if got := strings.Join(argv[2:], " "); got != systemctl.Text() {
+		t.Fatalf("the executed command line %q is not the emitted entry %q", got, systemctl.Text())
+	}
+}
+
 func TestAnEntryWithoutArgumentsCarriesNoTrailingSpace(t *testing.T) {
 	reload := entry.Systemctl("daemon-reload", "")
 

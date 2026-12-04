@@ -14,6 +14,7 @@ import (
 
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 )
 
 const (
@@ -30,12 +31,15 @@ var privilegeRefusals = []string{
 	"permission denied",
 	"must be root",
 	"interactive authentication required",
+	"is not in the sudoers file",
+	"may not run sudo",
 }
 
 type commandRunner func(ctx context.Context, path string, arguments ...string) (string, string, error)
 
 type Executor struct {
 	PatroniAddress string
+	Admission      privilege.Admission
 	Run            commandRunner
 	Get            func(ctx context.Context, address string) ([]byte, error)
 }
@@ -45,27 +49,30 @@ type Worked struct {
 	Probe             string
 	ObservedState     string
 	MissingPrivileges []string
+	Operation         string
+	Command           string
+	MissingList       string
 }
 
 func (e Executor) Execute(ctx context.Context, work *agentv1.Effect, probe string) Worked {
-	refusal := validateWork(work, probe)
+	control, refusal := e.admit(work, probe)
 	if refusal != nil {
 		return *refusal
 	}
 
-	if _, err := e.act(ctx, work); err != nil {
-		return e.failure(work, err)
+	if _, err := e.act(ctx, control); err != nil {
+		return e.failure(work, control, err)
 	}
 
 	observed, err := e.observe(ctx, work, probe)
 	if err != nil {
-		return e.failure(work, err)
+		return e.failure(work, control, err)
 	}
 	return measured(work.GetKind(), probe, observed)
 }
 
 func (e Executor) Observe(ctx context.Context, work *agentv1.Effect, probe string) Worked {
-	refusal := validateWork(work, probe)
+	_, refusal := e.admit(work, probe)
 	if refusal != nil {
 		return *refusal
 	}
@@ -85,77 +92,82 @@ func measured(kind agentv1.EffectKind, probe, observed string) Worked {
 	return worked
 }
 
-func validateWork(work *agentv1.Effect, probe string) *Worked {
+func (e Executor) admit(work *agentv1.Effect, probe string) (privilege.Control, *Worked) {
 	if work == nil || work.GetKind() == effect.KindUnspecified {
-		return &Worked{
-			RefusalKind:   effect.RefusalPolicyRefused,
-			Probe:         probe,
-			ObservedState: "unknown_effect",
-		}
+		return privilege.Control{}, unknownRefusal(work, probe, "unknown_effect")
 	}
 	if !effect.ProbeKnown(probe) {
-		return &Worked{
-			RefusalKind:   effect.RefusalPolicyRefused,
-			Probe:         probe,
-			ObservedState: "unknown_probe",
-		}
+		return privilege.Control{}, unknownRefusal(work, probe, "unknown_probe")
 	}
 
+	verb, _ := effect.SystemctlVerb(work.GetKind())
 	switch work.GetKind() {
 	case effect.KindUnitStart, effect.KindUnitStop, effect.KindUnitRestart:
-		if !effect.Literal(work.GetUnit()) || !effect.AdmittedUnit(work.GetUnit()) {
-			return policyRefusal(work, probe, work.GetUnit())
+		control, admitted := e.Admission.UnitControl(verb, work.GetUnit())
+		if !admitted || work.GetTarget() != "" {
+			return privilege.Control{}, policyRefusal(work, probe, refusedTarget(work))
 		}
+		return control, nil
 	case effect.KindActuatorStart, effect.KindActuatorStop:
-		if !effect.Literal(work.GetUnit()) || !effect.AdmittedActuatorUnit(work.GetUnit()) {
-			return policyRefusal(work, probe, work.GetUnit())
+		control, admitted := e.Admission.ActuatorControl(verb, work.GetUnit())
+		if !admitted || work.GetTarget() != "" {
+			return privilege.Control{}, policyRefusal(work, probe, refusedTarget(work))
 		}
+		return control, nil
 	case effect.KindProbe:
-		if !effect.Literal(work.GetUnit()) || !(effect.AdmittedUnit(work.GetUnit()) || effect.AdmittedActuatorUnit(work.GetUnit())) {
-			return policyRefusal(work, probe, work.GetUnit())
+		if !e.Admission.Declares(work.GetUnit()) || work.GetTarget() != "" {
+			return privilege.Control{}, policyRefusal(work, probe, refusedTarget(work))
 		}
+		return privilege.Control{}, nil
 	case effect.KindPatroniCall:
 		if work.GetTarget() != effect.PatroniTarget {
-			return policyRefusal(work, probe, work.GetTarget())
+			return privilege.Control{}, policyRefusal(work, probe, work.GetTarget())
 		}
+		return privilege.Control{}, nil
 	default:
-		return &Worked{RefusalKind: effect.RefusalPolicyRefused, Probe: probe, ObservedState: "unknown_effect"}
+		return privilege.Control{}, unknownRefusal(work, probe, "unknown_effect")
 	}
-	if work.GetTarget() != "" && work.GetKind() != effect.KindPatroniCall {
-		return policyRefusal(work, probe, work.GetTarget())
+}
+
+func refusedTarget(work *agentv1.Effect) string {
+	if work.GetTarget() != "" {
+		return work.GetTarget()
 	}
-	return nil
+	return work.GetUnit()
+}
+
+func unknownRefusal(work *agentv1.Effect, probe, observed string) *Worked {
+	return &Worked{
+		RefusalKind:   effect.RefusalPolicyRefused,
+		Probe:         probe,
+		ObservedState: observed,
+		Operation:     effect.KindName(work.GetKind()),
+	}
 }
 
 func policyRefusal(work *agentv1.Effect, probe, refused string) *Worked {
-	verb, _ := effect.SystemctlVerb(work.GetKind())
-	unit := work.GetUnit()
 	observed := "refused_target"
 	if len(refused) > observedLimit {
 		observed = "refused_target=" + digest([]byte(refused))
 	}
-	privileges := make([]string, 0, 1)
-	if verb != "" && unit != "" {
-		privileges = append(privileges, effect.SystemctlPrivilege(verb, unit))
-	}
 	return &Worked{
-		RefusalKind:       effect.RefusalPolicyRefused,
-		Probe:             probe,
-		ObservedState:     observed,
-		MissingPrivileges: privileges,
+		RefusalKind:   effect.RefusalPolicyRefused,
+		Probe:         probe,
+		ObservedState: observed,
+		Operation:     effect.KindName(work.GetKind()),
 	}
 }
 
-func (e Executor) act(ctx context.Context, work *agentv1.Effect) (string, error) {
-	verb, ok := effect.SystemctlVerb(work.GetKind())
-	if !ok || work.GetKind() == effect.KindProbe {
+func (e Executor) act(ctx context.Context, control privilege.Control) (string, error) {
+	if control.Unit == "" {
 		return "", nil
 	}
 	callCtx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
-	stdout, stderr, err := e.runner()(callCtx, effect.SystemctlPath, verb, work.GetUnit())
+	argv := control.SudoArgv()
+	stdout, stderr, err := e.runner()(callCtx, argv[0], argv[1:]...)
 	if err != nil {
-		return "", nativeError(verb+" "+work.GetUnit(), stderr, err)
+		return "", nativeError(control.Text(), stderr, err)
 	}
 	return stdout, nil
 }
@@ -198,19 +210,28 @@ func (e Executor) patroniRole(ctx context.Context) (string, error) {
 	return strings.ToLower(strings.TrimSpace(document.Role)), nil
 }
 
-func (e Executor) failure(work *agentv1.Effect, err error) Worked {
+func (e Executor) failure(work *agentv1.Effect, control privilege.Control, err error) Worked {
 	refusal := effect.RefusalCommandFailed
 	privileges := make([]string, 0, 1)
+	command := ""
+	missingList := ""
+	if control.Unit != "" {
+		command = control.Text()
+	}
 	if refusedByPrivilege(err) {
 		refusal = effect.RefusalPolicyRefused
-		if verb, ok := effect.SystemctlVerb(work.GetKind()); ok && work.GetUnit() != "" {
-			privileges = append(privileges, effect.SystemctlPrivilege(verb, work.GetUnit()))
+		if command != "" {
+			privileges = append(privileges, command)
+			missingList = control.Account
 		}
 	}
 	return Worked{
 		RefusalKind:       refusal,
 		ObservedState:     errorDigestHead + digest([]byte(err.Error())),
 		MissingPrivileges: privileges,
+		Operation:         effect.KindName(work.GetKind()),
+		Command:           command,
+		MissingList:       missingList,
 	}
 }
 

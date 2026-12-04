@@ -128,7 +128,7 @@ func TestAgentRefusesToRunBeforeEnrollmentExists(t *testing.T) {
 
 	root := t.TempDir()
 	configPath := filepath.Join(root, "agent.yaml")
-	body := "manager:\n  address: \"127.0.0.1:9443\"\nca_path: \"" + filepath.Join(root, "root.pem") + "\"\nstate_dir: \"" + root + "\"\n"
+	body := "manager:\n  address: \"127.0.0.1:9443\"\nca_path: \"" + filepath.Join(root, "root.pem") + "\"\nstate_dir: \"" + root + "\"\nrole_manifest: \"" + filepath.Join(repositoryRoot(t), "contracts", "roles", "starter-set.json") + "\"\nrole_manifest_schema: \"" + filepath.Join(repositoryRoot(t), "contracts", "roles", "role-manifest.schema.json") + "\"\n"
 	if err := os.WriteFile(configPath, []byte(body), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
