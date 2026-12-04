@@ -54,35 +54,35 @@ func TestAnActuatorUnitIsAdmittedOnlyThroughItsOwnPattern(t *testing.T) {
 	}
 }
 
-func TestAnEffectIsDerivedFromTheDeclaredProbeAndDesiredState(t *testing.T) {
+func TestAnEffectKindIsDerivedFromTheDeclaredProbeAndDesiredState(t *testing.T) {
 	cases := []struct {
 		probe   string
 		desired string
 		kind    string
-		unit    string
 	}{
-		{probe: effect.ProbeUnitActive, desired: "running", kind: "unit_start", unit: "odh-hdfs-datanode.service"},
-		{probe: effect.ProbeUnitActive, desired: "restarted", kind: "unit_restart", unit: "odh-hdfs-datanode.service"},
-		{probe: effect.ProbeUnitInactive, desired: "stopped", kind: "unit_stop", unit: "odh-hdfs-datanode.service"},
-		{probe: effect.ProbeActuatorResult, desired: "running", kind: "actuator_start", unit: "odh-hdfs-actuator@nn1.service"},
-		{probe: effect.ProbeActuatorResult, desired: "stopped", kind: "actuator_stop", unit: "odh-hdfs-actuator@nn1.service"},
-		{probe: effect.ProbePatroniLeader, desired: "leader", kind: "patroni_call", unit: ""},
+		{probe: effect.ProbeUnitActive, desired: "running", kind: "unit_start"},
+		{probe: effect.ProbeUnitActive, desired: "restarted", kind: "unit_restart"},
+		{probe: effect.ProbeUnitActive, desired: "leader", kind: "probe"},
+		{probe: effect.ProbeUnitInactive, desired: "stopped", kind: "unit_stop"},
+		{probe: effect.ProbeUnitInactive, desired: "running", kind: "probe"},
+		{probe: effect.ProbeActuatorResult, desired: "running", kind: "actuator_start"},
+		{probe: effect.ProbeActuatorResult, desired: "stopped", kind: "actuator_stop"},
+		{probe: effect.ProbeActuatorResult, desired: "leader", kind: "probe"},
+		{probe: effect.ProbePatroniLeader, desired: "leader", kind: "patroni_call"},
+		{probe: effect.ProbePatroniReplica, desired: "replica", kind: "patroni_call"},
 	}
 	for _, tc := range cases {
-		derived, ok := effect.Derive(tc.probe, tc.desired, "hdfs", instanceFor(tc.probe))
+		kind, ok := effect.Kind(tc.probe, tc.desired)
 		if !ok {
-			t.Fatalf("%s/%s derived no effect", tc.probe, tc.desired)
+			t.Fatalf("%s/%s derived no effect kind", tc.probe, tc.desired)
 		}
-		if got := effect.KindName(derived.Kind); got != tc.kind {
+		if got := effect.KindName(kind); got != tc.kind {
 			t.Fatalf("%s/%s kind = %s, want %s", tc.probe, tc.desired, got, tc.kind)
-		}
-		if derived.Unit != tc.unit {
-			t.Fatalf("%s/%s unit = %q, want %q", tc.probe, tc.desired, derived.Unit, tc.unit)
 		}
 	}
 
-	if _, ok := effect.Derive("no_such_probe", "running", "hdfs", "datanode"); ok {
-		t.Fatal("an unknown probe derived an effect")
+	if _, ok := effect.Kind("no_such_probe", "running"); ok {
+		t.Fatal("an unknown probe derived an effect kind")
 	}
 }
 
@@ -128,13 +128,6 @@ func TestALiteralTargetNeverCarriesAnArgument(t *testing.T) {
 	}
 }
 
-func instanceFor(probe string) string {
-	if probe == effect.ProbeActuatorResult {
-		return "nn1"
-	}
-	return "datanode"
-}
-
 func TestOnlyAMeasuredStateCanProveTheEffectIsNotInPlace(t *testing.T) {
 	if !effect.ObservedNotApplied(effect.ProbeUnitActive, "running", effect.StateInactive) {
 		t.Fatal("an inactive unit after a start does not prove the effect is absent")
@@ -159,15 +152,15 @@ func TestReadingEffectivePrivilegesIsAnEffectThatRunsNoCommand(t *testing.T) {
 	if !effect.ProbeKnown(effect.ProbeEffectivePrivileges) {
 		t.Fatal("the effective privileges probe is outside the vocabulary")
 	}
-	derived, ok := effect.Derive(effect.ProbeEffectivePrivileges, "listed", "privilege-preflight", "listing")
+	kind, ok := effect.Kind(effect.ProbeEffectivePrivileges, "listed")
 	if !ok {
 		t.Fatal("the effective privileges probe derived no effect")
 	}
-	if got := effect.KindName(derived.Kind); got != "privilege_list" {
+	if got := effect.KindName(kind); got != "privilege_list" {
 		t.Fatalf("kind = %s, want privilege_list", got)
 	}
-	if derived.Unit != "" || derived.Target != "" {
-		t.Fatalf("the read carries unit %q and target %q, want none", derived.Unit, derived.Target)
+	if verb, runs := effect.SystemctlVerb(kind); runs {
+		t.Fatalf("the read carries the systemctl verb %q, want none", verb)
 	}
 }
 

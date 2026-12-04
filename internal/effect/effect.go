@@ -133,35 +133,35 @@ func KindName(kind agentv1.EffectKind) string {
 	return ""
 }
 
-func Derive(probe, desiredState, family, instance string) (TypedEffect, bool) {
+func Kind(probe, desiredState string) (agentv1.EffectKind, bool) {
 	switch probe {
 	case ProbeUnitActive:
 		switch {
 		case wantsRestart(desiredState):
-			return TypedEffect{Kind: KindUnitRestart, Unit: UnitName(family, instance)}, true
+			return KindUnitRestart, true
 		case wantsRunning(desiredState):
-			return TypedEffect{Kind: KindUnitStart, Unit: UnitName(family, instance)}, true
+			return KindUnitStart, true
 		}
-		return TypedEffect{Kind: KindProbe, Unit: UnitName(family, instance)}, true
+		return KindProbe, true
 	case ProbeUnitInactive:
 		if wantsStopped(desiredState) {
-			return TypedEffect{Kind: KindUnitStop, Unit: UnitName(family, instance)}, true
+			return KindUnitStop, true
 		}
-		return TypedEffect{Kind: KindProbe, Unit: UnitName(family, instance)}, true
+		return KindProbe, true
 	case ProbeActuatorResult:
 		switch {
 		case wantsRunning(desiredState):
-			return TypedEffect{Kind: KindActuatorStart, Unit: ActuatorUnitName(family, instance)}, true
+			return KindActuatorStart, true
 		case wantsStopped(desiredState):
-			return TypedEffect{Kind: KindActuatorStop, Unit: ActuatorUnitName(family, instance)}, true
+			return KindActuatorStop, true
 		}
-		return TypedEffect{Kind: KindProbe, Unit: ActuatorUnitName(family, instance)}, true
+		return KindProbe, true
 	case ProbePatroniLeader, ProbePatroniReplica:
-		return TypedEffect{Kind: KindPatroniCall, Target: PatroniTarget}, true
+		return KindPatroniCall, true
 	case ProbeEffectivePrivileges:
-		return TypedEffect{Kind: KindPrivilegeList}, true
+		return KindPrivilegeList, true
 	}
-	return TypedEffect{}, false
+	return KindUnspecified, false
 }
 
 func Satisfies(probe, desiredState, observedState string) bool {

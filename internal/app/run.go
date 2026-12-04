@@ -129,6 +129,7 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return Refusal{Reason: err.Error()}
 	}
+	derivation := privilege.NewDerivation(manifest)
 
 	var privilegePreflight *privilegepreflight.Service
 	var recorder attempt.PrivilegeRecorder
@@ -143,7 +144,7 @@ func Run(ctx context.Context, opts Options) error {
 	}
 
 	retry := cfg.Retry.Policy()
-	attempts, err := attempt.New(attempt.Options{DB: database, Epoch: authority, RetryMax: retry.MaxAutomatic, Privileges: recorder})
+	attempts, err := attempt.New(attempt.Options{DB: database, Epoch: authority, RetryMax: retry.MaxAutomatic, Derivation: derivation, Privileges: recorder})
 	if err != nil {
 		return Refusal{Reason: "attempt: " + err.Error()}
 	}
@@ -157,7 +158,7 @@ func Run(ctx context.Context, opts Options) error {
 		gate = privilegeCoverage
 	}
 
-	operations, err := operation.New(operation.Options{DB: database, Epoch: authority, Attempts: attempts, Coverage: gate, Privileges: privilegeGate})
+	operations, err := operation.New(operation.Options{DB: database, Epoch: authority, Attempts: attempts, Coverage: gate, Derivation: derivation, Privileges: privilegeGate})
 	if err != nil {
 		return Refusal{Reason: "operation: " + err.Error()}
 	}
