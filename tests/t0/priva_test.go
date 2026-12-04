@@ -182,8 +182,20 @@ func runPRIVA(t *testing.T) {
 		if commands[0] != entry.SudoPath+" "+entry.NonInteractive+" --list" {
 			t.Fatalf("the first privileged command was %q, want the read of the effective privileges", commands[0])
 		}
+		reads := 0
+		for _, command := range commands {
+			if command == t0PrivilegedPrefix+"--list" {
+				reads++
+			}
+		}
+		if reads < len(report.Steps) {
+			t.Fatalf("the container read the effective privileges %d times, want one before every step", reads)
+		}
 		for _, command := range commands[1:] {
 			text := strings.TrimPrefix(command, t0PrivilegedPrefix)
+			if text == "--list" {
+				continue
+			}
 			if !listA.Admits(text) {
 				t.Fatalf("the container ran %q, which the emitted List A does not admit", text)
 			}

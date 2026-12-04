@@ -267,6 +267,19 @@ func (c *t0Container) privileged() []string {
 	return found
 }
 
+func t0OnlyListingReads(t *testing.T, commands []string) {
+	t.Helper()
+
+	if len(commands) == 0 {
+		t.Fatal("the run never read the effective privileges")
+	}
+	for _, command := range commands {
+		if command != t0PrivilegedPrefix+"--list" {
+			t.Fatalf("the run executed %q, want only reads of the effective privileges", command)
+		}
+	}
+}
+
 func (c *t0Container) addressedTargets() []sshroute.Target {
 	c.mu.Lock()
 	defer c.mu.Unlock()
