@@ -42,7 +42,7 @@ func newUpgradeFixture(t *testing.T, db *store.DB) (*fixture, *compat.Service) {
 	if err != nil {
 		t.Fatalf("build the auth service: %v", err)
 	}
-	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: epoch})
+	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: epoch, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the attempt engine: %v", err)
 	}
@@ -50,7 +50,7 @@ func newUpgradeFixture(t *testing.T, db *store.DB) (*fixture, *compat.Service) {
 	if err != nil {
 		t.Fatalf("build the compatibility service: %v", err)
 	}
-	operations, err := operation.New(operation.Options{DB: db, Epoch: epoch, Attempts: attempts})
+	operations, err := operation.New(operation.Options{DB: db, Epoch: epoch, Attempts: attempts, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}

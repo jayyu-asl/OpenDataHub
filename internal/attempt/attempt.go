@@ -14,6 +14,7 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -101,6 +102,7 @@ type Options struct {
 	Epoch      EpochAuthority
 	Lease      time.Duration
 	RetryMax   int
+	Derivation privilege.Derivation
 	Privileges PrivilegeRecorder
 }
 
@@ -110,6 +112,7 @@ type Manager struct {
 	epoch      EpochAuthority
 	lease      time.Duration
 	retryMax   int
+	derivation privilege.Derivation
 	privileges PrivilegeRecorder
 
 	selectClaimable string
@@ -208,7 +211,7 @@ type claimRequest struct {
 	host    string
 	query   string
 	args    []any
-	derive  func(intentRow) (effect.TypedEffect, bool)
+	derive  func(*Manager, intentRow) (effect.TypedEffect, bool)
 	subject string
 }
 
@@ -271,7 +274,7 @@ func New(opts Options) (*Manager, error) {
 		retryMax = DefaultRetryMax
 	}
 
-	manager := &Manager{db: opts.DB, engine: opts.DB.Engine(), epoch: opts.Epoch, lease: lease, retryMax: retryMax, privileges: opts.Privileges}
+	manager := &Manager{db: opts.DB, engine: opts.DB.Engine(), epoch: opts.Epoch, lease: lease, retryMax: retryMax, derivation: opts.Derivation, privileges: opts.Privileges}
 	manager.selectClaimable = store.Bind(manager.engine, claimableSelect+`
   AND o.kind <> '`+KindHostBootstrap+`'
 ORDER BY t.intent_id
@@ -391,18 +394,11 @@ func (m *Manager) ClaimManaged(ctx context.Context, input ManagedClaimInput) (Ma
 	}, nil
 }
 
-func agentEffect(intent intentRow) (effect.TypedEffect, bool) {
-	derived, ok := effect.Derive(intent.probe, intent.desiredState, intent.service, instanceOf(intent.targetRef))
-	if !ok {
-		return effect.TypedEffect{}, false
-	}
-	if intent.probeOnly && derived.Kind != effect.KindProbe && derived.Kind != effect.KindPatroniCall {
-		derived.Kind = effect.KindProbe
-	}
-	return derived, true
+func agentEffect(m *Manager, intent intentRow) (effect.TypedEffect, bool) {
+	return m.derivation.Effect(intent.probe, intent.desiredState, intent.service, instanceOf(intent.targetRef), intent.probeOnly)
 }
 
-func managedEffect(intent intentRow) (effect.TypedEffect, bool) {
+func managedEffect(_ *Manager, _ intentRow) (effect.TypedEffect, bool) {
 	return effect.TypedEffect{}, true
 }
 
@@ -413,7 +409,7 @@ func (m *Manager) claim(ctx context.Context, request claimRequest) (claimOutcome
 		if err != nil || !found {
 			return err
 		}
-		derived, ok := request.derive(intent)
+		derived, ok := request.derive(m, intent)
 		if !ok {
 			return nil
 		}
