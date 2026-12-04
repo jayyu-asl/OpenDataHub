@@ -14,6 +14,11 @@ const (
 	NologinShell   = "/sbin/nologin"
 )
 
+const (
+	listFlag       = "-l"
+	listTerminator = "--"
+)
+
 type Entry struct {
 	Command   string
 	Arguments []string
@@ -40,10 +45,16 @@ func (e Entry) SudoArgv() []string {
 	return append(argv, e.Argv()...)
 }
 
+func (e Entry) PermitProbeArgv() []string {
+	argv := make([]string, 0, len(e.Arguments)+5)
+	argv = append(argv, SudoPath, NonInteractive, listFlag, listTerminator)
+	return append(argv, e.Argv()...)
+}
+
 func (e Entry) Text() string {
 	return strings.Join(e.Argv(), " ")
 }
 
 func ListArgv() []string {
-	return []string{SudoPath, NonInteractive, "-l"}
+	return []string{SudoPath, NonInteractive, listFlag}
 }
