@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"testing"
 
@@ -389,5 +390,38 @@ func TestOnlyAPermanentRefusalEndsAResult(t *testing.T) {
 		if !permanent(reason) {
 			t.Fatalf("%s is not treated as permanent", reason)
 		}
+	}
+}
+
+func TestTheEffectivePrivilegesReadReachesTheManagerAsAReport(t *testing.T) {
+	store := openDurableStore(t, t.TempDir(), 1024)
+	channel := &fakeChannel{ackAccepted: true, resultAccepted: true}
+	executor := Executor{Run: func(_ context.Context, path string, arguments ...string) (string, string, error) {
+		if path != entry.SudoPath || strings.Join(arguments, " ") != "-n -l" {
+			return "", "", errors.New("the read ran another command")
+		}
+		return "User odh-agent may run the following commands on node-a:\n    (root) NOPASSWD: /usr/bin/systemctl start odh-datanode-*.service\n", "", nil
+	}}
+
+	claim := &agentv1.ClaimResponse{
+		HasWork:   true,
+		AttemptId: "attempt-preflight",
+		Fence:     1,
+		Effect:    &agentv1.Effect{Kind: agentv1.EffectKind_EFFECT_KIND_PRIVILEGE_LIST},
+		Probe:     effect.ProbeEffectivePrivileges,
+	}
+	if err := deliverClaim(context.Background(), channel, "agent-1", store, executor, claim, io.Discard); err != nil {
+		t.Fatalf("deliver the effective privileges read: %v", err)
+	}
+
+	sent := channel.lastResult()
+	if sent.GetOutcome() != effect.OutcomeObserved || sent.GetRefusalKind() != "" {
+		t.Fatalf("result = %+v, want an observed report", sent)
+	}
+	if sent.GetObservedState() != effect.StateListed {
+		t.Fatalf("observed state = %q, want %q", sent.GetObservedState(), effect.StateListed)
+	}
+	if len(sent.GetEffectivePrivileges()) != 1 || sent.GetEffectivePrivileges()[0] != "/usr/bin/systemctl start odh-datanode-*.service" {
+		t.Fatalf("effective privileges = %+v, want the granted command", sent.GetEffectivePrivileges())
 	}
 }
