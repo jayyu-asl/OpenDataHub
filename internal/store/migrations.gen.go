@@ -344,6 +344,12 @@ CREATE TABLE IF NOT EXISTS bundle_activation_state (
 
 CREATE INDEX IF NOT EXISTS bundle_activation_state_activation ON bundle_activation_state (activation_id, state);
 `},
+		{Version: "1400", Name: "typed_refusal", SQL: `ALTER TABLE attempt ADD COLUMN IF NOT EXISTS refusal_operation varchar(64) NOT NULL DEFAULT '';
+
+ALTER TABLE attempt ADD COLUMN IF NOT EXISTS refusal_command varchar(512) NOT NULL DEFAULT '';
+
+ALTER TABLE attempt ADD COLUMN IF NOT EXISTS refusal_missing_list varchar(255) NOT NULL DEFAULT '';
+`},
 		{Version: "1500", Name: "host_role_data_path", SQL: `CREATE TABLE IF NOT EXISTS host_role_data_path (
     host_id      varchar(64)  NOT NULL,
     role         varchar(255) NOT NULL,
@@ -737,6 +743,19 @@ CREATE TABLE IF NOT EXISTS bundle_activation_state (
     CONSTRAINT bundle_activation_state_activation_reference FOREIGN KEY (activation_id) REFERENCES bundle_activation (activation_id),
     KEY bundle_activation_state_activation (activation_id, state)
 ) ENGINE = InnoDB;
+`},
+		{Version: "1400", Name: "typed_refusal", SQL: `SET @odh_attempt_refusal_operation = (SELECT IF(COUNT(*) = 0, CONCAT('ALTER TABLE attempt ADD COLUMN refusal_operation varchar(64) NOT NULL DEFAULT ', CHAR(39), CHAR(39)), 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attempt' AND COLUMN_NAME = 'refusal_operation');
+PREPARE odh_attempt_refusal_operation_stmt FROM @odh_attempt_refusal_operation;
+EXECUTE odh_attempt_refusal_operation_stmt;
+DEALLOCATE PREPARE odh_attempt_refusal_operation_stmt;
+SET @odh_attempt_refusal_command = (SELECT IF(COUNT(*) = 0, CONCAT('ALTER TABLE attempt ADD COLUMN refusal_command varchar(512) NOT NULL DEFAULT ', CHAR(39), CHAR(39)), 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attempt' AND COLUMN_NAME = 'refusal_command');
+PREPARE odh_attempt_refusal_command_stmt FROM @odh_attempt_refusal_command;
+EXECUTE odh_attempt_refusal_command_stmt;
+DEALLOCATE PREPARE odh_attempt_refusal_command_stmt;
+SET @odh_attempt_refusal_missing_list = (SELECT IF(COUNT(*) = 0, CONCAT('ALTER TABLE attempt ADD COLUMN refusal_missing_list varchar(255) NOT NULL DEFAULT ', CHAR(39), CHAR(39)), 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attempt' AND COLUMN_NAME = 'refusal_missing_list');
+PREPARE odh_attempt_refusal_missing_list_stmt FROM @odh_attempt_refusal_missing_list;
+EXECUTE odh_attempt_refusal_missing_list_stmt;
+DEALLOCATE PREPARE odh_attempt_refusal_missing_list_stmt;
 `},
 		{Version: "1500", Name: "host_role_data_path", SQL: `CREATE TABLE IF NOT EXISTS host_role_data_path (
     host_id      varchar(64)  NOT NULL,
