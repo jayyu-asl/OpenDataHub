@@ -22,15 +22,8 @@ const (
 	dfPath      = "/usr/bin/df"
 	statFormat  = "%U:%G:%a"
 	listingArgv = "--list"
+	listingText = entry.SudoPath + " " + entry.NonInteractive + " " + listingArgv
 )
-
-var privilegeRefusals = []string{
-	"not allowed",
-	"a password is required",
-	"is not in the sudoers file",
-	"may not run sudo",
-	"no tty present",
-}
 
 type outcome struct {
 	outcome     string
@@ -39,6 +32,9 @@ type outcome struct {
 	probe       string
 	observed    string
 	missing     []string
+	operation   string
+	command     string
+	missingList string
 	stop        bool
 }
 
@@ -75,6 +71,8 @@ func (r *runner) privileged(ctx context.Context, command entry.Entry) (sshroute.
 			refusalKind: effect.RefusalPolicyRefused,
 			reason:      ReasonEntryNotEmitted,
 			missing:     []string{text},
+			command:     text,
+			missingList: r.list.Account,
 			stop:        true,
 		}
 	}
@@ -98,54 +96,41 @@ func (r *runner) privileged(ctx context.Context, command entry.Entry) (sshroute.
 		reason:      ReasonCommandFailed,
 		stop:        true,
 	}
-	if refusedByPrivilege(result.Stderr) {
+	if sudoers.Refused(result.Stderr) {
 		refusal.refusalKind = effect.RefusalPolicyRefused
 		refusal.reason = ReasonPrivilegesMissing
 		refusal.missing = []string{text}
+		refusal.command = text
+		refusal.missingList = r.list.Account
 	}
 	return result, refusal
 }
 
-func refusedByPrivilege(stderr string) bool {
-	lowered := strings.ToLower(stderr)
-	for _, phrase := range privilegeRefusals {
-		if strings.Contains(lowered, phrase) {
-			return true
-		}
-	}
-	return false
-}
-
 func (r *runner) listing(ctx context.Context) (privilege.Comparison, *outcome) {
-	result, err := r.run(ctx, []string{entry.SudoPath, entry.NonInteractive, listingArgv}, nil)
-	if err != nil || result.ExitCode != 0 {
-		return privilege.Comparison{}, &outcome{
+	refused := func(reason string, missing []string) *outcome {
+		return &outcome{
 			outcome:     effect.OutcomeFailed,
 			refusalKind: effect.RefusalPolicyRefused,
-			reason:      ReasonListingRefused,
+			reason:      reason,
+			missing:     missing,
+			command:     listingText,
+			missingList: r.list.Account,
 			stop:        true,
 		}
+	}
+	result, err := r.run(ctx, []string{entry.SudoPath, entry.NonInteractive, listingArgv}, nil)
+	if err != nil || result.ExitCode != 0 {
+		return privilege.Comparison{}, refused(ReasonListingRefused, nil)
 	}
 
 	effective, err := sudoers.ParseListing(result.Stdout)
 	if err != nil {
-		return privilege.Comparison{}, &outcome{
-			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalPolicyRefused,
-			reason:      ReasonListingRefused,
-			stop:        true,
-		}
+		return privilege.Comparison{}, refused(ReasonListingRefused, nil)
 	}
 
 	comparison := privilege.Compare(r.list.Account, r.required, effective)
 	if !comparison.Covers() {
-		return comparison, &outcome{
-			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalPolicyRefused,
-			reason:      ReasonPrivilegesMissing,
-			missing:     comparison.Lines(),
-			stop:        true,
-		}
+		return comparison, refused(ReasonPrivilegesMissing, comparison.Lines())
 	}
 	return comparison, nil
 }
@@ -520,22 +505,19 @@ func (r *runner) paths(ctx context.Context, placement Placement) outcome {
 	return outcome{outcome: effect.OutcomeObserved, observed: effect.StatePresent}
 }
 
-func (s *Service) execute(ctx context.Context, session *runner, input RunInput, claimed attempt.ManagedClaimed, checked *bool) (outcome, Placement) {
+func (s *Service) execute(ctx context.Context, session *runner, input RunInput, claimed attempt.ManagedClaimed) (outcome, Placement) {
 	var result outcome
 	placement, declared := session.placementOf(claimed)
 	decided := false
-	if !*checked {
-		*checked = true
-		if _, refusal := session.listing(ctx); refusal != nil {
-			result = *refusal
-			decided = true
-		}
+	if _, refusal := session.listing(ctx); refusal != nil {
+		result = *refusal
+		decided = true
 	}
 
 	if !decided && !declared {
 		result = outcome{
 			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalPolicyRefused,
+			refusalKind: effect.RefusalWrongTargetState,
 			reason:      ReasonEntryNotEmitted,
 			stop:        true,
 		}
@@ -553,7 +535,7 @@ func (s *Service) execute(ctx context.Context, session *runner, input RunInput, 
 		default:
 			result = outcome{
 				outcome:     effect.OutcomeFailed,
-				refusalKind: effect.RefusalPolicyRefused,
+				refusalKind: effect.RefusalWrongTargetState,
 				reason:      ReasonEntryNotEmitted,
 				stop:        true,
 			}
@@ -561,6 +543,9 @@ func (s *Service) execute(ctx context.Context, session *runner, input RunInput, 
 	}
 
 	result.probe = claimed.Probe
+	if result.refusalKind != "" {
+		result.operation = claimed.Step
+	}
 	if result.missing == nil {
 		result.missing = []string{}
 	}
@@ -574,6 +559,9 @@ func (s *Service) execute(ctx context.Context, session *runner, input RunInput, 
 		Probe:             result.probe,
 		ObservedState:     result.observed,
 		MissingPrivileges: result.missing,
+		Operation:         result.operation,
+		Command:           result.command,
+		MissingList:       result.missingList,
 		CorrelationID:     input.CorrelationID,
 		Source:            attempt.SourceManager,
 		Reason:            result.reason,

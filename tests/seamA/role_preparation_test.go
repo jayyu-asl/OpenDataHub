@@ -1,6 +1,7 @@
 package seama_test
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
@@ -44,15 +45,17 @@ type roleHost struct {
 	fingerprint string
 	listener    net.Listener
 
-	mu       sync.Mutex
-	nextID   int
-	commands []string
-	accounts map[string]string
-	groups   map[string]string
-	paths    map[string]string
-	exists   map[string]bool
-	mounts   []fakeMount
-	listing  string
+	mu        sync.Mutex
+	nextID    int
+	commands  []string
+	accounts  map[string]string
+	groups    map[string]string
+	paths     map[string]string
+	exists    map[string]bool
+	mounts    []fakeMount
+	listing   string
+	onListing func() string
+	failures  map[string]string
 }
 
 func newRoleHost(t *testing.T, authorized ssh.PublicKey, listing string) *roleHost {
@@ -80,11 +83,12 @@ func newRoleHost(t *testing.T, authorized ssh.PublicKey, listing string) *roleHo
 		accounts: map[string]string{
 			"odh-manager": "odh-manager:x:1000:1000::/var/lib/odh-manager:/sbin/nologin",
 		},
-		groups:  map[string]string{"odh-manager": "odh-manager:x:1000:"},
-		paths:   map[string]string{},
-		exists:  map[string]bool{},
-		mounts:  []fakeMount{{target: "/", source: "/dev/sda1", fstype: "xfs", availableKB: 20480000}},
-		listing: listing,
+		groups:   map[string]string{"odh-manager": "odh-manager:x:1000:"},
+		paths:    map[string]string{},
+		exists:   map[string]bool{},
+		mounts:   []fakeMount{{target: "/", source: "/dev/sda1", fstype: "xfs", availableKB: 20480000}},
+		listing:  listing,
+		failures: map[string]string{},
 	}
 	go host.serve(signer, authorized)
 	return host
@@ -166,6 +170,9 @@ func (h *roleHost) answer(command string, input []byte) (string, string, int) {
 	argv := strings.Fields(command)
 
 	if len(argv) >= 3 && argv[0] == entry.SudoPath && argv[1] == entry.NonInteractive && argv[2] == "--list" {
+		if h.onListing != nil {
+			return h.onListing(), "", 0
+		}
 		return h.listing, "", 0
 	}
 	if argv[0] == "/usr/bin/getent" {
@@ -262,6 +269,9 @@ func (h *roleHost) df() string {
 }
 
 func (h *roleHost) privileged(argv []string) (string, string, int) {
+	if stderr, failing := h.failures[argv[0]]; failing {
+		return "", stderr, 1
+	}
 	switch argv[0] {
 	case entry.GroupaddPath:
 		h.nextID++
@@ -334,6 +344,12 @@ func (h *roleHost) path(path, state string) {
 	defer h.mu.Unlock()
 	h.paths[path] = state
 	h.exists[path] = true
+}
+
+func (h *roleHost) failOn(command, stderr string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.failures[command] = stderr
 }
 
 func (h *roleHost) directory(path string) {
@@ -803,6 +819,114 @@ func TestAnEffectivePrivilegeGapStopsRolePreparationBeforeTheFirstChange(t *test
 		}
 		if commands := host.privilegedCommands(); len(commands) != 0 {
 			t.Fatalf("the host executed %v before the gap was reported", commands)
+		}
+	})
+}
+
+func TestARoleHostWhoseListLosesAnEntryBetweenTwoStepsIsRefusedBeforeTheSecondStepRuns(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		emitted := deploymentEmitted(t)
+		lost := entry.InstallPath + " -d -m 0750 -o odh-zookeeper -g odh-zookeeper /var/lib/odh/roles/*"
+		key := writePrincipalKey(t)
+		host := newRoleHost(t, principalPublicKey(t, key), listingOf(emitted))
+		reads := 0
+		host.onListing = func() string {
+			reads++
+			if reads == 1 {
+				return listingOf(emitted)
+			}
+			return listingOf(emitted, lost)
+		}
+		f := newRolePreparationFixture(t, db, host, emitted, key)
+
+		token := operatorToken(t, f.fixture)
+		hostID := seedRoleHost(t, f, token, "localhost", host.fingerprint, []map[string]any{
+			{"role": "zookeeper-voter", "instance": "zk1"},
+		})
+
+		submitted := submitRolePreparation(t, f, token, hostID, "role-preparation-loses-an-entry")
+		report := runRole(t, f, token, hostID, submitted, "zookeeper-voter")
+
+		if report["refused"] != roleprep.ReasonPrivilegesMissing {
+			t.Fatalf("refused = %v, want %q (%v)", report["refused"], roleprep.ReasonPrivilegesMissing, report)
+		}
+		accounts := stepReportOf(t, report, "accounts/zookeeper-voter/"+clusterA+"-zookeeper-voter-zk1")
+		if accounts["outcome"] != "observed" {
+			t.Fatalf("the first step = %v, want the applied accounts step", accounts)
+		}
+		paths := stepReportOf(t, report, "paths/zookeeper-voter/"+clusterA+"-zookeeper-voter-zk1")
+		if paths["outcome"] != "failed" || paths["refusal_kind"] != "policy_refused" {
+			t.Fatalf("the second step = %v, want the refused paths step", paths)
+		}
+		reported := stringsOf(t, paths["missing_privileges"])
+		if len(reported) != 1 || reported[0] != lost {
+			t.Fatalf("missing privileges = %v, want the entry the host lost", reported)
+		}
+		for _, command := range host.privilegedCommands() {
+			if strings.Contains(command, "/var/lib/odh/roles/") {
+				t.Fatalf("the host executed %q although the listing no longer covers it", command)
+			}
+		}
+	})
+}
+
+func TestAFailureThatMerelyResemblesADenialIsACommandFailure(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		emitted := deploymentEmitted(t)
+		key := writePrincipalKey(t)
+		host := newRoleHost(t, principalPublicKey(t, key), listingOf(emitted))
+		host.failOn(entry.GroupaddPath, "groupadd: the group is not allowed to be created by this service\n")
+		f := newRolePreparationFixture(t, db, host, emitted, key)
+
+		token := operatorToken(t, f.fixture)
+		hostID := seedRoleHost(t, f, token, "localhost", host.fingerprint, []map[string]any{
+			{"role": "namenode", "instance": "nn1"},
+		})
+
+		submitted := submitRolePreparation(t, f, token, hostID, "role-preparation-resembles-a-denial")
+		report := runRole(t, f, token, hostID, submitted, "namenode")
+
+		accounts := stepReportOf(t, report, "accounts/namenode/"+clusterA+"-namenode-nn1")
+		if accounts["refusal_kind"] != "command_failed" || accounts["reason"] != roleprep.ReasonCommandFailed {
+			t.Fatalf("a failure sudo did not write was recorded as %v: %v", accounts["refusal_kind"], accounts)
+		}
+	})
+}
+
+func TestAManagerPolicyRefusalNamesTheOperationTheCommandAndTheMissingList(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		emitted := deploymentEmitted(t)
+		key := writePrincipalKey(t)
+		host := newRoleHost(t, principalPublicKey(t, key), listingOf(emitted))
+		host.failOn(entry.GroupaddPath, "sudo: a password is required\n")
+		f := newRolePreparationFixture(t, db, host, emitted, key)
+
+		token := operatorToken(t, f.fixture)
+		hostID := seedRoleHost(t, f, token, "localhost", host.fingerprint, []map[string]any{
+			{"role": "namenode", "instance": "nn1"},
+		})
+
+		submitted := submitRolePreparation(t, f, token, hostID, "role-preparation-sudo-denial")
+		report := runRole(t, f, token, hostID, submitted, "namenode")
+
+		accounts := stepReportOf(t, report, "accounts/namenode/"+clusterA+"-namenode-nn1")
+		if accounts["refusal_kind"] != "policy_refused" {
+			t.Fatalf("a denial sudo wrote was recorded as %v: %v", accounts["refusal_kind"], accounts)
+		}
+
+		var operation, command, missingList string
+		query := "SELECT refusal_operation, refusal_command, refusal_missing_list FROM attempt WHERE refusal_kind = 'policy_refused'"
+		if err := db.SQL().QueryRowContext(context.Background(), db.Rebind(query)).Scan(&operation, &command, &missingList); err != nil {
+			t.Fatalf("read the recorded refusal: %v", err)
+		}
+		if operation != "accounts/namenode/"+clusterA+"-namenode-nn1" {
+			t.Fatalf("refusal operation = %q, want the step that was refused", operation)
+		}
+		if command != entry.GroupaddPath+" --system odh-hdfs" {
+			t.Fatalf("refusal command = %q, want the literal command line", command)
+		}
+		if missingList != "odh-manager" {
+			t.Fatalf("refusal missing list = %q, want the list the entry belongs to", missingList)
 		}
 	})
 }

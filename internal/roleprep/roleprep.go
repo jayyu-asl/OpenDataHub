@@ -450,7 +450,6 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 	}
 	report := RunReport{OperationID: recorded.ID, Host: host.DNSName, Steps: []StepReport{}, MissingPrivileges: []string{}}
 
-	privilegesChecked := false
 	for {
 		claimed, err := s.attempts.ClaimManaged(ctx, attempt.ManagedClaimInput{
 			Holder:      attempt.HolderManager,
@@ -464,7 +463,7 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 			break
 		}
 
-		outcome, placement := s.execute(ctx, session, input, claimed, &privilegesChecked)
+		outcome, placement := s.execute(ctx, session, input, claimed)
 		step := StepReport{
 			Step:              claimed.Step,
 			Role:              placement.Role,

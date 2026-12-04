@@ -182,3 +182,28 @@ func TestTheEffectivePrivilegesReadSatisfiesWhateverItReports(t *testing.T) {
 		}
 	}
 }
+
+func TestEachProbeCarriesOneVocabularyOfDesiredStates(t *testing.T) {
+	cases := []struct {
+		probe    string
+		desired  string
+		observed string
+	}{
+		{probe: effect.ProbePathPresent, desired: "installed", observed: effect.StatePresent},
+		{probe: effect.ProbeAccountPresent, desired: "installed", observed: effect.StatePresent},
+		{probe: effect.ProbePackageInstalled, desired: "installed", observed: effect.StatePresent},
+		{probe: effect.ProbeAgentEnrolled, desired: "present", observed: effect.StateEnrolled},
+	}
+	for _, tc := range cases {
+		if effect.Satisfies(tc.probe, tc.desired, tc.observed) {
+			t.Fatalf("the %s probe accepted the activation-state word %q", tc.probe, tc.desired)
+		}
+	}
+
+	if !effect.Satisfies(effect.ProbePathPresent, "present", effect.StatePresent) {
+		t.Fatal("the path probe refused its own vocabulary")
+	}
+	if !effect.Satisfies(effect.ProbeAgentEnrolled, "enrolled", effect.StateEnrolled) {
+		t.Fatal("the enrolled probe refused its own vocabulary")
+	}
+}

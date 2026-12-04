@@ -236,6 +236,26 @@ _Avoid_: installed version, selected bundle, expected runtime
 A document a Platform Distribution places on a host — today the Role Manifest and its published schema — whose id and sha256 digest the Distribution Manifest pins. A placed document that does not reproduce its pinned digest is refused and the refusal is recorded.
 _Avoid_: staged file, configuration file, host contract manifest
 
+**Bootstrap**:
+The Manager-led preparation of one inventory host over SSH as Principal A with the host key pinned to the inventory fingerprint, ending in an enrolled Agent. It is a Management Operation like any other: an approved plan, per-target intents, observations and audit, and it never mutates a target without an approved record.
+_Avoid_: installation, provisioning, onboarding
+
+**Role Preparation**:
+The Manager-led preparation of the accounts, homes and declared paths of the Service Role Instances a host intends to place, over the same SSH route as Bootstrap. It creates only what is absent, reuses an existing account untouched, and reports rather than repairs what it did not create.
+_Avoid_: Bootstrap (which prepares the host and enrolls the Agent), configuration rendering
+
+**Policy Refusal**:
+The refusal kind recorded when an authorization gap stopped an operation: only a denial that `sudo` itself wrote is one. It names the operation, the literal command line and the list that is missing the entry, leaves no partial effect and is never retried automatically.
+_Avoid_: permission error, command failure, sudo error
+
+**Command Failure**:
+The refusal kind recorded when a command was permitted and attempted and did not succeed, including a failure whose text merely resembles a denial. It is never read as an authorization gap.
+_Avoid_: policy refusal, native error (the host's own prose, which is recorded as a digest)
+
+**Wrong Target State**:
+The refusal kind recorded when a command was permitted and ran and the observed state afterwards contradicts the desired state. It is a state disagreement, not an authorization gap and not a broken command.
+_Avoid_: command failure, drift (which is a later comparison, not a refusal)
+
 **Handoff Packet**:
 The single generated document a customer's review is: the per-role account, home, login and path ledger; both privilege lists as the bytes that are installed, beside what the recorded deployment says for each host; one `ExecStart` line per actuator unit with the role account it runs as; the artifact and runtime identities; and the declared boundaries and residual risks. It is generated from the Role Manifest and the recorded deployment and pins no identity of its own.
 _Avoid_: handover document, security whitepaper, compliance report

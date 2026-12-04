@@ -51,6 +51,8 @@ type deliveryHost struct {
 	units     map[string]hostUnit
 	digests   map[string]string
 	refuse    map[string]string
+	listing   string
+	onListing func(commands []string) string
 }
 
 func newDeliveryHost(t *testing.T, authorized ssh.PublicKey) *deliveryHost {
@@ -168,6 +170,11 @@ func (h *deliveryHost) answer(command string) (string, string, int) {
 	}
 
 	switch {
+	case len(argv) >= 3 && argv[0] == entry.SudoPath && argv[1] == entry.NonInteractive && argv[2] == "--list":
+		if h.onListing != nil {
+			return h.onListing(append([]string{}, h.commands...)), "", 0
+		}
+		return h.listing, "", 0
 	case argv[0] == "/usr/bin/cat" && len(argv) == 2:
 		if content, present := h.documents[argv[1]]; present {
 			return string(content), "", 0
@@ -229,7 +236,7 @@ func (h *deliveryHost) executed() []string {
 func (h *deliveryHost) privilegedCommands() []string {
 	found := make([]string, 0, 8)
 	for _, command := range h.executed() {
-		if strings.HasPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" ") {
+		if strings.HasPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" ") && !strings.HasSuffix(command, " --list") {
 			found = append(found, command)
 		}
 	}
@@ -372,6 +379,10 @@ func signedTestDistribution(t *testing.T, mediaRoot string, bundles map[string]m
 
 func newDeliveryFixture(t *testing.T, db *store.DB, host *deliveryHost, manifest rolemanifest.Manifest, roleSource, schemaSource []byte, emitted privilege.Emitted, verification distribution.Verification, mediaRoot, keyPath string) *deliveryFixture {
 	t.Helper()
+
+	host.mu.Lock()
+	host.listing = listingOf(emitted)
+	host.mu.Unlock()
 
 	service, err := auth.New(auth.Options{
 		DB:              db,

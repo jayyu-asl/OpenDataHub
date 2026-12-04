@@ -359,11 +359,11 @@
   "placed_documents": [
     {
       "id": "role-manifest",
-      "digest": "sha256:4a9584dc9977a89d2143bdcab45058d661f4e7c089d81230f031a213c221a082"
+      "digest": "sha256:56724ca0564462e738d11c194df7272b7926e739c985610c379615b9731247b9"
     },
     {
       "id": "role-manifest-schema",
-      "digest": "sha256:6fb29d5bc55f51257f023ff89ce918115b8264c62d459a7e782d68e744feecf5"
+      "digest": "sha256:beccbd33cb5bf082e898edbdab3bc4c40432c32b2b59659f12937b4bb6a26c04"
     }
   ]
 }

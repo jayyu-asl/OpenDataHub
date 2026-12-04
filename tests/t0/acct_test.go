@@ -179,8 +179,10 @@ func runACCT(t *testing.T) {
 		if report.State != operation.StateCompleted {
 			t.Fatalf("the preparation of an existing account = %+v", report)
 		}
-		if after := len(container.privileged()); after != before+1 {
-			t.Fatalf("reusing the existing account ran %d privileged commands, want only the read of the effective privileges", after-before)
+		added := container.privileged()[before:]
+		t0OnlyListingReads(t, added)
+		if len(added) != len(report.Steps) {
+			t.Fatalf("reusing the existing account read the effective privileges %d times, want one per step", len(added))
 		}
 
 		state, declared := manifest.Roots.Get(privilege.RootState)
@@ -197,9 +199,7 @@ func runACCT(t *testing.T) {
 		before = len(container.privileged())
 		operations = t0RolePreparationOperations(t, f, token, host.HostID, "acct-path")
 		t0Refused(t, t0RunRolePreparation(t, f, token, host.HostID, operations[primaryRef]), roleprep.ReasonPathConflict)
-		if after := len(container.privileged()); after != before+1 {
-			t.Fatalf("a path conflict ran %d privileged commands, want no repair", after-before)
-		}
+		t0OnlyListingReads(t, container.privileged()[before:])
 		if container.state(owned) != "root:root:700" {
 			t.Fatalf("the previously owned path %s is %q, want it left untouched", owned, container.state(owned))
 		}
@@ -210,9 +210,7 @@ func runACCT(t *testing.T) {
 		before = len(container.privileged())
 		operations = t0RolePreparationOperations(t, f, token, host.HostID, "acct-home")
 		t0Refused(t, t0RunRolePreparation(t, f, token, host.HostID, operations[primaryRef]), roleprep.ReasonHomeAbsent)
-		if after := len(container.privileged()); after != before+1 {
-			t.Fatalf("a missing home ran %d privileged commands, want no repair", after-before)
-		}
+		t0OnlyListingReads(t, container.privileged()[before:])
 		if container.present(primaryHome) {
 			t.Fatalf("the missing home %s was repaired", primaryHome)
 		}
@@ -273,9 +271,7 @@ func runACCT(t *testing.T) {
 		before = len(container.privileged())
 		operations = t0RolePreparationOperations(t, f, token, host.HostID, "acct-data-path")
 		t0Refused(t, t0RunRolePreparation(t, f, token, host.HostID, operations[otherRef]), roleprep.ReasonDataPathAbsent)
-		if after := len(container.privileged()); after != before+1 {
-			t.Fatalf("an absent data path ran %d privileged commands, want no repair", after-before)
-		}
+		t0OnlyListingReads(t, container.privileged()[before:])
 		if container.present(dataPath) {
 			t.Fatalf("the platform created the data path %s it does not own", dataPath)
 		}
@@ -292,9 +288,7 @@ func runACCT(t *testing.T) {
 		if step.RefusalKind != effect.RefusalWrongTargetState {
 			t.Fatalf("the dropped mount = %+v, want a wrong target state", step)
 		}
-		if after := len(container.privileged()); after != before+1 {
-			t.Fatalf("a dropped mount ran %d privileged commands, want no repair", after-before)
-		}
+		t0OnlyListingReads(t, container.privileged()[before:])
 		if !container.present(dataPath) {
 			t.Fatalf("the pathname %s was removed by a refused preparation", dataPath)
 		}
@@ -302,7 +296,7 @@ func runACCT(t *testing.T) {
 
 		observed = append(observed,
 			engine+": as "+accountA+" in a container with real sudo the admitted List A entries created the "+primaryFamily.Account+" account, its home "+primaryHome+" and the declared role paths, and created no home for "+otherFamily.Account+", whose family declares none",
-			engine+": an existing account was reused untouched with no privileged command but the read, a previously owned path was refused with "+roleprep.ReasonPathConflict+" and left as it was, and a missing required home was reported as "+roleprep.ReasonHomeAbsent+" and never repaired",
+			engine+": an existing account was reused untouched with no privileged command but the reads of the effective privileges, a previously owned path was refused with "+roleprep.ReasonPathConflict+" and left as it was, and a missing required home was reported as "+roleprep.ReasonHomeAbsent+" and never repaired",
 			engine+": a UID held by another account was refused with "+roleprep.ReasonUIDConflict+" and a GID held by another declared group with "+roleprep.ReasonGIDConflict+", while the independent role instance on the same host completed",
 			engine+": the data path confirmed on the mount the host actually has was verified before any change, a mount dropped after enrollment refused only the dependent role with "+roleprep.ReasonMountAbsent+" while the pathname stayed present, and a removed data path was refused with "+roleprep.ReasonDataPathAbsent+" without the platform creating it",
 		)

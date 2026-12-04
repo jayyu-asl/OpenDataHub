@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -27,16 +28,6 @@ const (
 	observedLimit   = 200
 	errorDigestHead = "native_error="
 )
-
-var sudoDenials = []string{
-	"a password is required",
-	"is not in the sudoers file",
-	"is not allowed to run sudo on",
-	"may not run sudo on",
-	"is not allowed to execute",
-}
-
-var sudoOrigins = []string{"sudo:", "sorry, user "}
 
 type commandRunner func(ctx context.Context, path string, arguments ...string) (string, string, error)
 
@@ -186,7 +177,7 @@ func (e Executor) listing(ctx context.Context, probe string) Worked {
 	defer cancel()
 	stdout, stderr, err := e.runner()(callCtx, argv[0], argv[1:]...)
 	if err != nil {
-		if sudoRefused(stderr) {
+		if sudoers.Refused(stderr) {
 			return Worked{Probe: probe, ObservedState: effect.StateNoEffectivePrivileges}
 		}
 		return Worked{
@@ -206,30 +197,6 @@ func (e Executor) listing(ctx context.Context, probe string) Worked {
 		return Worked{Probe: probe, ObservedState: effect.StateNoEffectivePrivileges}
 	}
 	return Worked{Probe: probe, ObservedState: effect.StateListed, EffectivePrivileges: admitted}
-}
-
-func sudoRefused(stderr string) bool {
-	for _, line := range strings.Split(stderr, "\n") {
-		message := strings.ToLower(strings.TrimSpace(line))
-		if !sudoOriginated(message) {
-			continue
-		}
-		for _, denial := range sudoDenials {
-			if strings.Contains(message, denial) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func sudoOriginated(message string) bool {
-	for _, origin := range sudoOrigins {
-		if strings.HasPrefix(message, origin) {
-			return true
-		}
-	}
-	return false
 }
 
 func (e Executor) act(ctx context.Context, control privilege.Control) (string, error) {
@@ -327,6 +294,7 @@ func (e Executor) fetcher() func(ctx context.Context, address string) ([]byte, e
 
 func runCommand(ctx context.Context, path string, arguments ...string) (string, string, error) {
 	command := exec.CommandContext(ctx, path, arguments...)
+	command.Env = append(os.Environ(), "LC_ALL=C")
 	var stdout, stderr strings.Builder
 	command.Stdout = &stdout
 	command.Stderr = &stderr
@@ -373,7 +341,7 @@ func sudoDenied(err error) bool {
 	if !errors.As(err, &failure) {
 		return false
 	}
-	return sudoRefused(failure.message)
+	return sudoers.Refused(failure.message)
 }
 
 func trimObserved(stdout string) string {
