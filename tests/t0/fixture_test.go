@@ -287,7 +287,7 @@ func (f *fixture) enrol(t *testing.T) enrolledAgent {
 	if _, err := f.inventory.CreateCluster(ctx, f.administrator(), t0Cluster); err != nil {
 		t.Fatalf("create the cluster: %v", err)
 	}
-	host, err := f.inventory.CreateHost(ctx, f.administrator(), t0Cluster, t0HostName, t0Fingerprint)
+	host, err := f.inventory.CreateHost(ctx, f.administrator(), t0Cluster, t0HostName, t0Fingerprint, nil)
 	if err != nil {
 		t.Fatalf("create the host: %v", err)
 	}
