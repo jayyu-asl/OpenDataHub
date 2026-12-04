@@ -70,6 +70,7 @@ func TestT0SelfChecks(t *testing.T) {
 		{caseID: t0CaseAUDM, run: runAUDM},
 		{caseID: t0CasePRIVP, run: runPRIVP},
 		{caseID: t0CasePRIVA, run: runPRIVA},
+		{caseID: t0CasePRIVB, run: runPRIVB},
 	} {
 		t.Run(scenario.caseID, scenario.run)
 	}
@@ -92,7 +93,7 @@ func TestT0SelfChecks(t *testing.T) {
 		}
 	}
 
-	for _, caseID := range []string{t0CaseRECM, t0CaseUPGA, t0CaseTWOCL, t0CaseAUDM, t0CasePRIVP, t0CasePRIVA} {
+	for _, caseID := range []string{t0CaseRECM, t0CaseUPGA, t0CaseTWOCL, t0CaseAUDM, t0CasePRIVP, t0CasePRIVA, t0CasePRIVB} {
 		notBefore, ran := t0ScenarioStart[caseID]
 		if !ran {
 			continue
