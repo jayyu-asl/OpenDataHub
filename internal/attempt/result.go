@@ -628,10 +628,16 @@ func refusalRecord(input ResultInput) bool {
 	if input.RefusalKind == "" {
 		return input.Operation == "" && input.Command == "" && input.MissingList == ""
 	}
-	if input.MissingList != "" {
-		return input.RefusalKind == effect.RefusalPolicyRefused && input.Operation != "" && input.Command != ""
+	if input.RefusalKind != effect.RefusalPolicyRefused {
+		return input.MissingList == ""
 	}
-	return input.RefusalKind != effect.RefusalPolicyRefused || input.Command == ""
+	if input.Operation == "" {
+		return false
+	}
+	if input.Command == "" {
+		return input.MissingList == "" && observationSource(input) != SourceManager
+	}
+	return input.MissingList != ""
 }
 
 func listingRead(observed string) bool {	switch observed {
