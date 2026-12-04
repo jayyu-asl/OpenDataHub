@@ -48,6 +48,10 @@ func NewTrust(keys ...Key) (Trust, error) {
 	return Trust{keys: admitted}, nil
 }
 
+func (t Trust) IsZero() bool {
+	return t.keys == nil
+}
+
 func (t Trust) KeyIDs() []string {
 	identifiers := make([]string, 0, len(t.keys))
 	for id := range t.keys {
