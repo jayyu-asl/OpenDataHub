@@ -76,10 +76,15 @@ type EpochAuthority interface {
 	Value() int64
 }
 
+type CoverageGate interface {
+	Refuse(ctx context.Context, scope string) error
+}
+
 type Options struct {
 	DB       *store.DB
 	Epoch    EpochAuthority
 	Attempts *attempt.Manager
+	Coverage CoverageGate
 }
 
 type Service struct {
@@ -87,6 +92,7 @@ type Service struct {
 	engine   store.Engine
 	epoch    EpochAuthority
 	attempts *attempt.Manager
+	coverage CoverageGate
 
 	insertOperation   string
 	selectOperation   string
@@ -269,7 +275,7 @@ func New(opts Options) (*Service, error) {
 	}
 
 	engine := opts.DB.Engine()
-	service := &Service{db: opts.DB, engine: engine, epoch: opts.Epoch, attempts: opts.Attempts}
+	service := &Service{db: opts.DB, engine: engine, epoch: opts.Epoch, attempts: opts.Attempts, coverage: opts.Coverage}
 
 	insert := "INSERT INTO operation (operation_id, idempotency_key, kind, scope, plan_digest, plan_snapshot, request_digest, state, requested_by, approved_by, approved_at, controller_epoch, created_at) " +
 		"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(6), ?, CURRENT_TIMESTAMP(6))"
@@ -286,6 +292,12 @@ func New(opts Options) (*Service, error) {
 }
 
 func (s *Service) Submit(ctx context.Context, submission Submission) (Result, error) {
+	if s.coverage != nil {
+		if err := s.coverage.Refuse(ctx, submission.Scope); err != nil {
+			return Result{}, err
+		}
+	}
+
 	record, err := prepare(submission)
 	if err != nil {
 		return Result{}, err

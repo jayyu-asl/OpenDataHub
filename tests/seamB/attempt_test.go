@@ -62,7 +62,7 @@ func provision(t *testing.T, db *store.DB, f *fixture) provisioned {
 		t.Fatalf("create the cluster: %v", err)
 	}
 	fingerprint, publicKeyPath := sshHostKey(t, f.root)
-	host, err := service.CreateHost(ctx, operator, clusterName, hostName, fingerprint)
+	host, err := service.CreateHost(ctx, operator, clusterName, hostName, fingerprint, nil)
 	if err != nil {
 		t.Fatalf("create the host: %v", err)
 	}
