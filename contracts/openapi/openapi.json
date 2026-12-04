@@ -533,13 +533,193 @@
                       "required": [
                         "roles"
                       ]
+                    },
+                    "privilege": {
+                      "properties": {
+                        "files": {
+                          "items": {
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "content": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "content"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "lists": {
+                          "items": {
+                            "properties": {
+                              "principal": {
+                                "type": "string"
+                              },
+                              "account": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "notes_path": {
+                                "type": "string"
+                              },
+                              "entries": {
+                                "type": "integer"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "principal",
+                              "account",
+                              "path",
+                              "notes_path",
+                              "entries"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "hosts": {
+                          "items": {
+                            "properties": {
+                              "host": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string"
+                              },
+                              "account": {
+                                "type": "string"
+                              },
+                              "granted": {
+                                "type": "integer"
+                              },
+                              "missing": {
+                                "items": {
+                                  "properties": {
+                                    "role": {
+                                      "type": "string"
+                                    },
+                                    "instance": {
+                                      "type": "string"
+                                    },
+                                    "unit": {
+                                      "type": "string"
+                                    },
+                                    "principal": {
+                                      "type": "string"
+                                    },
+                                    "account": {
+                                      "type": "string"
+                                    },
+                                    "hosts": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    },
+                                    "entry": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "role",
+                                    "instance",
+                                    "unit",
+                                    "principal",
+                                    "account",
+                                    "hosts",
+                                    "reason",
+                                    "entry"
+                                  ]
+                                },
+                                "type": "array"
+                              },
+                              "refusals": {
+                                "items": {
+                                  "properties": {
+                                    "ref": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "type": "string"
+                                    },
+                                    "operation": {
+                                      "type": "string"
+                                    },
+                                    "command": {
+                                      "type": "string"
+                                    },
+                                    "missing_list": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "ref",
+                                    "kind",
+                                    "operation",
+                                    "command",
+                                    "missing_list"
+                                  ]
+                                },
+                                "type": "array"
+                              },
+                              "recorded_at": {
+                                "oneOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "host",
+                              "state",
+                              "account",
+                              "granted",
+                              "missing",
+                              "refusals",
+                              "recorded_at"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "files",
+                        "lists",
+                        "hosts"
+                      ]
                     }
                   },
                   "additionalProperties": false,
                   "type": "object",
                   "required": [
                     "cluster",
-                    "ledger"
+                    "ledger",
+                    "privilege"
                   ]
                 }
               }
