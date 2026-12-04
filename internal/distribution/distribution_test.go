@@ -303,6 +303,9 @@ func testDistribution(t *testing.T) (distribution.Manifest, distribution.Media) 
 		PayloadRoot:   "/opt/odh/bundles",
 		AdmittedCells: []distribution.Cell{{OSID: "rhel", OSMajor: 9, Arch: "x86_64"}},
 		Artifacts:     []distribution.Artifact{testArtifact(t, "one", one), testArtifact(t, "two", two)},
+		PlacedDocuments: []distribution.Document{
+			{ID: "role-manifest", Digest: documentDigest([]byte("{}\n"))},
+		},
 	}
 	body, err := json.Marshal(document)
 	if err != nil {

@@ -37,6 +37,10 @@ func recordedVerification(t *testing.T) distribution.Verification {
 			testArtifact(t, "one", media.Bundles[0].Entries),
 			testArtifact(t, "two", media.Bundles[1].Entries),
 		},
+		PlacedDocuments: []distribution.Document{
+			{ID: "role-manifest", Digest: documentDigest([]byte("{}\n"))},
+			{ID: "role-manifest-schema", Digest: documentDigest([]byte("{}\n"))},
+		},
 	})
 	if err != nil {
 		t.Fatalf("encode the test distribution: %v", err)
@@ -177,6 +181,77 @@ func TestARefusalThatCannotBeRecordedFailsClosed(t *testing.T) {
 		_, err := distribution.VerifyRecorded(context.Background(), db, testAttribution(), verification)
 		if !errors.Is(err, audit.ErrUnattributable) {
 			t.Fatalf("error = %v, want the unattributable record to fail the verification", err)
+		}
+	})
+}
+
+func TestAPlacedDocumentThatIsNotWhatTheDistributionPinnedIsRecorded(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		verification := recordedVerification(t)
+		documents := []distribution.PlacedDocument{
+			{ID: "role-manifest", Content: []byte("{}\n")},
+			{ID: "role-manifest-schema", Content: []byte("{ }\n")},
+		}
+
+		err := distribution.VerifyDocumentsRecorded(context.Background(), db, testAttribution(), verification, documents)
+		requireRefusal(t, err, distribution.CodeDigestMismatch)
+
+		recorded := recordedCodes(t, db)
+		if len(recorded) != 1 {
+			t.Fatalf("recorded refusals = %d, want one", len(recorded))
+		}
+		if !strings.Contains(recorded[0], distribution.CodeDigestMismatch) || !strings.Contains(recorded[0], "role-manifest-schema") {
+			t.Fatalf("recorded refusal = %s, want the refused document named", recorded[0])
+		}
+	})
+}
+
+func TestARunningExecutableTheReleaseDidNotPinIsRecorded(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		verification := recordedVerification(t)
+		entries := verification.Media.Bundles[0].Entries
+		manifest, err := distribution.Verified(verification.Source, verification.SchemaSource, verification.Signature, verification.Trust)
+		if err != nil {
+			t.Fatalf("verify the signed manifest: %v", err)
+		}
+		reference, err := manifest.Resolve("one")
+		if err != nil {
+			t.Fatalf("resolve the pinned bundle: %v", err)
+		}
+		observed := []distribution.Observed{{Path: reference.PayloadRoot + "/bin/one", Digest: documentDigest([]byte("something else\n"))}}
+
+		err = distribution.VerifyRuntimeRecorded(context.Background(), db, testAttribution(), verification, "one", entries, observed)
+		requireRefusal(t, err, distribution.CodeDigestMismatch)
+
+		recorded := recordedCodes(t, db)
+		if len(recorded) != 1 {
+			t.Fatalf("recorded refusals = %d, want one", len(recorded))
+		}
+		if !strings.Contains(recorded[0], distribution.CodeDigestMismatch) || !strings.Contains(recorded[0], "one") {
+			t.Fatalf("recorded refusal = %s, want the refused bundle named", recorded[0])
+		}
+	})
+}
+
+func TestTheRuntimeOfAVerifiedBundleRecordsNoRefusal(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		verification := recordedVerification(t)
+		entries := verification.Media.Bundles[0].Entries
+		manifest, err := distribution.Verified(verification.Source, verification.SchemaSource, verification.Signature, verification.Trust)
+		if err != nil {
+			t.Fatalf("verify the signed manifest: %v", err)
+		}
+		reference, err := manifest.Resolve("one")
+		if err != nil {
+			t.Fatalf("resolve the pinned bundle: %v", err)
+		}
+		observed := []distribution.Observed{{Path: reference.PayloadRoot + "/bin/one", Digest: documentDigest(entries[0].Content)}}
+
+		if err := distribution.VerifyRuntimeRecorded(context.Background(), db, testAttribution(), verification, "one", entries, observed); err != nil {
+			t.Fatalf("verify the observed runtime: %v", err)
+		}
+		if rows := refusals(t, db); rows != 0 {
+			t.Fatalf("recorded refusals = %d, want none", rows)
 		}
 	})
 }
