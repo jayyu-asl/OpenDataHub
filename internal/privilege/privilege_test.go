@@ -251,7 +251,7 @@ func TestNoListCarriesAComponentBinaryOrAKeytab(t *testing.T) {
 	}
 }
 
-func TestOnlyTheThreeAdmittedWildcardPositionsAreEmitted(t *testing.T) {
+func TestEveryEmittedWildcardArgumentIsADeclaredShapeAndNoOtherIsEmitted(t *testing.T) {
 	emitted := emit(t, starterSet(t))
 
 	admitted := map[string]bool{
@@ -292,13 +292,13 @@ func TestOnlyTheThreeAdmittedWildcardPositionsAreEmitted(t *testing.T) {
 					continue
 				}
 				if !admitted[argument] {
-					t.Fatalf("the %s list carries a wildcard outside the three admitted positions: %q", list.Account, item.Text())
+					t.Fatalf("the %s list carries a wildcard outside the declared shapes: %q", list.Account, item.Text())
 				}
 			}
 		}
 	}
 	if wildcards == 0 {
-		t.Fatal("no wildcard was emitted, so the admitted positions were never exercised")
+		t.Fatal("no wildcard was emitted, so the declared shapes were never exercised")
 	}
 }
 
