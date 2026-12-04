@@ -167,6 +167,30 @@ func TestOnlyGrantsThatRunAsRootWithoutAPasswordAreAdmitted(t *testing.T) {
 	}
 }
 
+func TestTheListingParserUndoesTheEscapesSudoPrintsInAnArgument(t *testing.T) {
+	printed := `User odh-manager may run the following commands on node-a:
+    (root) NOPASSWD: /usr/bin/dnf -y --disablerepo\=* --enablerepo\=odh-offline install *
+    (root) NOPASSWD: /usr/bin/echo a\,b c\:d e\#f g\!h
+`
+
+	parsed, err := sudoers.ParseListing(printed)
+	if err != nil {
+		t.Fatalf("parse the listing: %v", err)
+	}
+	if parsed.Grants[0].Command != "/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *" {
+		t.Fatalf("first command = %q, want the argument text sudo matched", parsed.Grants[0].Command)
+	}
+	if !parsed.Admits("/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install hadoop") {
+		t.Fatal("the printed entry does not cover the argv it was written for")
+	}
+	if parsed.Grants[1].Command != "/usr/bin/echo a,b c:d e#f g!h" {
+		t.Fatalf("second command = %q, want the escaped characters restored", parsed.Grants[1].Command)
+	}
+	if sudoers.Admits([]string{parsed.Grants[1].Command}, "/usr/bin/echo a,b c:d e#f g!h extra") {
+		t.Fatal("the restored entry widened into an argument it was not written for")
+	}
+}
+
 func TestTheGuardAdmitsWhatSudoAdmitsForOneTrailingWildcard(t *testing.T) {
 	granted := []string{"/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *"}
 
