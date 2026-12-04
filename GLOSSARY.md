@@ -211,3 +211,11 @@ _Avoid_: placement, installed roles, host assignment
 **Privilege Coverage**:
 The computed property that every Service Role Instance a Customer Deployment intends to place carries the privilege entries its authority requires on the shared list that governs it. An uncovered role fails the deployment at plan time and is closed by a reviewed change to the shared list, never by a wider list.
 _Avoid_: privilege preflight (which reads what a host actually grants), permission check
+
+**Effective Privileges**:
+What a host's own security policy actually grants one principal at the moment it is read, obtained by listing them without running anything. A listing that cannot be read is a gap, never coverage.
+_Avoid_: Privilege Coverage (which is computed from the Role Manifest), sudo rights
+
+**Privilege Preflight**:
+The read of a host's Effective Privileges for Principal B and their comparison with the entries the Role Manifest requires for that host's Intended Roles, reported before the first operation runs. A missing entry blocks only the affected role and names the exact line to add; a gap is a report, never a workaround.
+_Avoid_: Privilege Coverage, Host Contract Manifest check (the separate prepared-host evidence document)
