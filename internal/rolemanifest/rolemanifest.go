@@ -21,6 +21,7 @@ const (
 	InstancesFixed     = "fixed"
 	InstancesVariable  = "variable"
 	InstancesSingleton = "singleton"
+	WildcardInstance   = "*"
 
 	PositionVariableCountRoleUnit    = "variable_count_role_unit"
 	PositionBundleSubtreeInstall     = "bundle_subtree_install"
@@ -773,7 +774,39 @@ func (m Manifest) RoleInstance(role, instance string) (RoleInstance, bool) {
 			return candidate, true
 		}
 	}
+	if instance == "" {
+		return RoleInstance{}, false
+	}
+	for _, variable := range m.VariableCountRoles() {
+		if variable.Role == role {
+			return variable.instance(instance), true
+		}
+	}
 	return RoleInstance{}, false
+}
+
+func (m Manifest) RoleInstancePatterns() []RoleInstance {
+	variable := m.VariableCountRoles()
+	patterns := make([]RoleInstance, 0, len(variable))
+	for _, role := range variable {
+		patterns = append(patterns, role.instance(WildcardInstance))
+	}
+	return patterns
+}
+
+func (v VariableRole) instance(instance string) RoleInstance {
+	return RoleInstance{
+		Family:       v.Family,
+		Role:         v.Role,
+		Instance:     instance,
+		Authority:    v.Authority,
+		Account:      v.Account,
+		Group:        v.Group,
+		Artifact:     v.Artifact,
+		HomeRequired: v.HomeRequired,
+		Unit:         effect.RoleUnitName(v.Role, instance),
+		Directories:  v.Directories,
+	}
 }
 
 func (m Manifest) VariableCountRoles() []VariableRole {
@@ -792,7 +825,7 @@ func (m Manifest) VariableCountRoles() []VariableRole {
 				Artifact:     family.Artifact,
 				HomeRequired: family.HomeRequired,
 				Directories:  m.roleDirectories(family.Artifact, role.Role, family.Account),
-				UnitPattern:  effect.RoleUnitName(role.Role, "*"),
+				UnitPattern:  effect.RoleUnitName(role.Role, WildcardInstance),
 			})
 		}
 	}

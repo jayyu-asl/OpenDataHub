@@ -316,11 +316,11 @@ func (b *builder) unitInstallation() error {
 		Note:      "Reloads the unit files principal A has just installed.",
 	})
 
-	for _, variable := range b.manifest.VariableCountRoles() {
+	for _, pattern := range b.manifest.RoleInstancePatterns() {
 		b.add(PrincipalA, entry.Entry{
 			Command:   entry.SystemctlPath,
-			Arguments: []string{"enable", variable.UnitPattern},
-			Note:      fmt.Sprintf("Enables every installed %s unit so that it starts with the host.", variable.Role),
+			Arguments: []string{"enable", pattern.Unit},
+			Note:      fmt.Sprintf("Enables every installed %s unit so that it starts with the host.", pattern.Role),
 		})
 	}
 
@@ -430,13 +430,13 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 
 	for _, role := range family.Roles {
 		path := b.manifest.ConfigurationPath(family.Artifact, role.Role)
-		directory := DirectoryEntry(PlacementOf(rolemanifest.DirectoryConfiguration, family.Account, family.Group), path)
+		directory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryConfiguration, family.Account, family.Group), path)
 		directory.Note = fmt.Sprintf("Creates the configuration directory %s of the %s role %s, owned by root so that no role account can rewrite its own configuration.", path, family.Family, role.Role)
 		b.add(PrincipalA, directory)
 	}
 
 	logPath := b.manifest.LogPath(family.Account)
-	logDirectory := DirectoryEntry(PlacementOf(rolemanifest.DirectoryLog, family.Account, family.Group), logPath)
+	logDirectory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryLog, family.Account, family.Group), logPath)
 	logDirectory.Note = fmt.Sprintf("Creates the local log directory %s of the %s family, owned by %s.", logPath, family.Family, family.Account)
 	b.add(PrincipalA, logDirectory)
 
@@ -451,12 +451,12 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 func (b *builder) managementInstallation() error {
 	for _, management := range b.manifest.ManagementRoles {
 		for _, path := range management.Directories {
-			directory := DirectoryEntry(PlacementOf(rolemanifest.DirectoryConfiguration, management.Account, management.Group), path)
+			directory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryConfiguration, management.Account, management.Group), path)
 			directory.Note = fmt.Sprintf("Creates the %s configuration directory %s, owned by root so that only principal A writes into it.", management.Role, path)
 			b.add(PrincipalA, directory)
 		}
 		logPath := b.manifest.LogPath(management.Account)
-		logDirectory := DirectoryEntry(PlacementOf(rolemanifest.DirectoryLog, management.Account, management.Group), logPath)
+		logDirectory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryLog, management.Account, management.Group), logPath)
 		logDirectory.Note = fmt.Sprintf("Creates the local log directory %s of the %s role, owned by %s.", logPath, management.Role, management.Account)
 		b.add(PrincipalA, logDirectory)
 	}
@@ -505,12 +505,11 @@ func verbNote(verb string) string {
 }
 
 func (b *builder) variableUnitPattern(role string) (string, error) {
-	for _, variable := range b.manifest.VariableCountRoles() {
-		if variable.Role == role {
-			return variable.UnitPattern, nil
-		}
+	pattern, found := b.manifest.RoleInstance(role, rolemanifest.WildcardInstance)
+	if !found {
+		return "", refuse(RuleForbiddenWildcard, "the variable-count role %s declares no family wildcard", role)
 	}
-	return "", refuse(RuleForbiddenWildcard, "the variable-count role %s declares no family wildcard", role)
+	return pattern.Unit, nil
 }
 
 func (b *builder) roleUnit(role, instance string) (string, error) {

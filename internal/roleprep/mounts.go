@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 )
 
 const SystemDiskRisk = "the candidate lies on the system disk: role data would share the root filesystem with the operating system, which the host contract forbids without an explicit operator decision"
@@ -42,24 +43,24 @@ type ProposalReport struct {
 	Proposals []Proposal `json:"proposals"`
 }
 
-func (r *runner) mounts(ctx context.Context) ([]Mount, *outcome) {
-	listing, err := r.run(ctx, []string{findmntPath, "--real", "-n", "-o", "TARGET,SOURCE,FSTYPE"}, nil)
+func (r *runner) mounts(ctx context.Context) ([]Mount, *steprun.Result) {
+	listing, err := r.Run(ctx, []string{findmntPath, "--real", "-n", "-o", "TARGET,SOURCE,FSTYPE"}, nil)
 	if err != nil || listing.ExitCode != 0 {
-		return nil, &outcome{
-			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalCommandFailed,
-			reason:      ReasonCommandFailed,
-			stop:        true,
+		return nil, &steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalCommandFailed,
+			Reason:      ReasonCommandFailed,
+			Stop:        true,
 		}
 	}
 
-	capacity, err := r.run(ctx, []string{dfPath, "-P", "-k"}, nil)
+	capacity, err := r.Run(ctx, []string{dfPath, "-P", "-k"}, nil)
 	if err != nil || capacity.ExitCode != 0 {
-		return nil, &outcome{
-			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalCommandFailed,
-			reason:      ReasonCommandFailed,
-			stop:        true,
+		return nil, &steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalCommandFailed,
+			Reason:      ReasonCommandFailed,
+			Stop:        true,
 		}
 	}
 

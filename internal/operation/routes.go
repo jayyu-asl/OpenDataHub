@@ -213,7 +213,7 @@ func submitHandler(service *Service) http.HandlerFunc {
 			OperationID:        result.Operation.ID,
 			State:              result.Operation.State,
 			Replayed:           result.Replayed,
-			CrossClusterImpact: principal.Scope == managerScope,
+			CrossClusterImpact: principal.Scope == api.ManagerScope,
 		})
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
-	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/sudoers"
@@ -15,8 +14,6 @@ import (
 )
 
 const (
-	ManagerScope = "*"
-
 	ReasonUndeclaredRole = "undeclared_role"
 	ReasonNoListEntry    = "no_list_entry"
 	ReasonRoleNotCovered = "role_not_covered"
@@ -100,12 +97,12 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 	}
 
 	for _, item := range intended {
-		placement, declared := PlacementOf(manifest, item)
+		placement, declared := IntendedPlacement(manifest, item)
 		if !declared {
 			report.Uncovered = append(report.Uncovered, Gap{
 				Role:     item.Role,
 				Instance: item.Instance,
-				Hosts:    hostsOf(item),
+				Hosts:    HostsOf(item),
 				Reason:   ReasonUndeclaredRole,
 			})
 			continue
@@ -124,7 +121,7 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 				Unit:      placement.Unit,
 				Principal: placement.Principal,
 				Account:   placement.Account,
-				Hosts:     hostsOf(item),
+				Hosts:     HostsOf(item),
 				Reason:    ReasonNoListEntry,
 				Entry:     required,
 			})
@@ -167,8 +164,8 @@ func Deployment(manifest rolemanifest.Manifest, emitted privilege.Emitted) []Gap
 	for _, instance := range manifest.RoleInstances() {
 		consider(instance.Role, instance.Instance, instance.Unit, instance.Authority)
 	}
-	for _, variable := range manifest.VariableCountRoles() {
-		consider(variable.Role, "*", variable.UnitPattern, variable.Authority)
+	for _, pattern := range manifest.RoleInstancePatterns() {
+		consider(pattern.Role, rolemanifest.WildcardInstance, pattern.Unit, pattern.Authority)
 	}
 	return gaps
 }
@@ -207,20 +204,12 @@ func RequiredEntries(manifest rolemanifest.Manifest, placement Placement) []stri
 	return PrincipalBEntries(manifest, placement.Role, placement.Instance, placement.Unit)
 }
 
-func PlacementOf(manifest rolemanifest.Manifest, intended Intended) (Placement, bool) {
-	if declared, found := manifest.RoleInstance(intended.Role, intended.Instance); found {
-		return placementOf(manifest, intended, declared.Unit, declared.Authority), true
-	}
-	if intended.Instance == "" {
+func IntendedPlacement(manifest rolemanifest.Manifest, intended Intended) (Placement, bool) {
+	declared, found := manifest.RoleInstance(intended.Role, intended.Instance)
+	if !found {
 		return Placement{}, false
 	}
-	for _, variable := range manifest.VariableCountRoles() {
-		if variable.Role != intended.Role {
-			continue
-		}
-		return placementOf(manifest, intended, effect.RoleUnitName(variable.Role, intended.Instance), variable.Authority), true
-	}
-	return Placement{}, false
+	return placementOf(manifest, intended, declared.Unit, declared.Authority), true
 }
 
 func placementOf(manifest rolemanifest.Manifest, intended Intended, unit, authority string) Placement {
@@ -234,11 +223,11 @@ func placementOf(manifest rolemanifest.Manifest, intended Intended, unit, author
 		Unit:      unit,
 		Principal: principal,
 		Account:   manifest.Principals[principal].Account,
-		Hosts:     hostsOf(intended),
+		Hosts:     HostsOf(intended),
 	}
 }
 
-func hostsOf(intended Intended) []string {
+func HostsOf(intended Intended) []string {
 	if intended.Hosts == nil {
 		return []string{}
 	}
@@ -298,7 +287,7 @@ func (s *Service) intended(ctx context.Context, scope string) ([]Intended, error
 
 	query := "SELECT h.dns_name, r.role, r.instance FROM host_intended_role r JOIN host h ON h.host_id = r.host_id"
 	arguments := []any{}
-	if scope != ManagerScope {
+	if scope != api.ManagerScope {
 		query += " WHERE h.cluster_name = ?"
 		arguments = append(arguments, scope)
 	}

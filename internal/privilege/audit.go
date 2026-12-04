@@ -224,11 +224,11 @@ func (b *builder) declaresRole(position, role string) bool {
 }
 
 func (b *builder) declaredUnitPattern(argument string) bool {
-	for _, variable := range b.manifest.VariableCountRoles() {
-		if !effect.Literal(variable.Role) {
+	for _, pattern := range b.manifest.RoleInstancePatterns() {
+		if !effect.Literal(pattern.Role) {
 			continue
 		}
-		if argument == variable.UnitPattern && strings.Count(argument, "*") == 1 && b.declaresRole(rolemanifest.PositionVariableCountRoleUnit, variable.Role) {
+		if argument == pattern.Unit && strings.Count(argument, "*") == 1 && b.declaresRole(rolemanifest.PositionVariableCountRoleUnit, pattern.Role) {
 			return true
 		}
 	}

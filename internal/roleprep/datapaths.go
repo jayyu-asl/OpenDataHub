@@ -15,6 +15,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
+	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -93,10 +94,10 @@ func (s *Service) Proposals(ctx context.Context, cluster, hostID string) (Propos
 	}
 	defer func() { _ = route.Close() }()
 
-	session := &runner{route: route, list: s.list, manifest: s.manifest, cluster: cluster, host: host, placements: placements, dataPaths: confirmed}
+	session := &runner{Runner: steprun.Runner{Route: route, List: s.list}, manifest: s.manifest, cluster: cluster, host: host, placements: placements, dataPaths: confirmed}
 	mounts, refusal := session.mounts(ctx)
 	if refusal != nil {
-		return ProposalReport{}, api.Deny(api.CodeConflict, map[string]string{"reason": refusal.reason, "host": host.DNSName})
+		return ProposalReport{}, api.Deny(api.CodeConflict, map[string]string{"reason": refusal.Reason, "host": host.DNSName})
 	}
 
 	return ProposalReport{
@@ -140,8 +141,8 @@ func (s *Service) Confirm(ctx context.Context, principal api.Principal, cluster,
 	}
 	defer func() { _ = route.Close() }()
 
-	session := &runner{route: route, list: s.list, manifest: s.manifest, cluster: cluster, host: host, placements: placements}
-	result, err := session.run(ctx, []string{findmntPath, "--real", "-n", "-o", "TARGET", "--target", request.Path}, nil)
+	session := &runner{Runner: steprun.Runner{Route: route, List: s.list}, manifest: s.manifest, cluster: cluster, host: host, placements: placements}
+	result, err := session.Run(ctx, []string{findmntPath, "--real", "-n", "-o", "TARGET", "--target", request.Path}, nil)
 	if err != nil {
 		return DataPath{}, fmt.Errorf("roleprep: cannot read the mount of %s: %w", request.Path, err)
 	}
