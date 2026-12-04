@@ -18,7 +18,7 @@ type DirectoryPlacement struct {
 	Group string
 }
 
-func PlacementOf(kind, account, group string) DirectoryPlacement {
+func DirectoryPlacementOf(kind, account, group string) DirectoryPlacement {
 	if kind == rolemanifest.DirectoryConfiguration {
 		return DirectoryPlacement{Mode: ConfigurationDirectoryMode, Owner: ConfigurationOwner, Group: ConfigurationGroup}
 	}

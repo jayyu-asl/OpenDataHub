@@ -96,7 +96,7 @@ func TestEveryEntryOnePlacementRequiresIsCarriedByTheEmittedListA(t *testing.T) 
 
 	for _, placement := range placements {
 		for _, directory := range placement.Directories {
-			command := privilege.DirectoryEntry(privilege.PlacementOf(directory.Kind, placement.Account, placement.Group), directory.Path)
+			command := privilege.DirectoryEntry(privilege.DirectoryPlacementOf(directory.Kind, placement.Account, placement.Group), directory.Path)
 			if !list.Admits(command.Text()) {
 				t.Fatalf("the emitted List A does not admit %q", command.Text())
 			}

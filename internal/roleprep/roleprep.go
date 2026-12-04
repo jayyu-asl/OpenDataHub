@@ -315,7 +315,7 @@ func requiredEntries(manifest rolemanifest.Manifest, placements []Placement) []s
 			"--home-dir", placement.Home, "--shell", entry.NologinShell, placement.Account,
 		}})
 		for _, directory := range placement.Directories {
-			appendEntry(privilege.DirectoryEntry(privilege.PlacementOf(directory.Kind, placement.Account, placement.Group), directory.Path))
+			appendEntry(privilege.DirectoryEntry(privilege.DirectoryPlacementOf(directory.Kind, placement.Account, placement.Group), directory.Path))
 		}
 		if placement.HomeRequired {
 			appendEntry(privilege.HomeEntry(placement.Account, placement.Group, placement.Home))

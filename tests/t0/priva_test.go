@@ -164,7 +164,7 @@ func runPRIVA(t *testing.T) {
 			t.Fatalf("the home %s is %q, want the declared owner, group and mode", home, state)
 		}
 		for _, directory := range instance.Directories {
-			if state := container.state(directory.Path); state != privilege.DirectoryState(privilege.PlacementOf(directory.Kind, family.Account, family.Group)) {
+			if state := container.state(directory.Path); state != privilege.DirectoryState(privilege.DirectoryPlacementOf(directory.Kind, family.Account, family.Group)) {
 				t.Fatalf("the declared directory %s is %q, want the declared owner, group and mode", directory.Path, state)
 			}
 		}

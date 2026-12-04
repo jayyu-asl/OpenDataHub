@@ -430,13 +430,13 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 
 	for _, role := range family.Roles {
 		path := b.manifest.ConfigurationPath(family.Artifact, role.Role)
-		directory := DirectoryEntry(PlacementOf(rolemanifest.DirectoryConfiguration, family.Account, family.Group), path)
+		directory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryConfiguration, family.Account, family.Group), path)
 		directory.Note = fmt.Sprintf("Creates the configuration directory %s of the %s role %s, owned by root so that no role account can rewrite its own configuration.", path, family.Family, role.Role)
 		b.add(PrincipalA, directory)
 	}
 
 	logPath := b.manifest.LogPath(family.Account)
-	logDirectory := DirectoryEntry(PlacementOf(rolemanifest.DirectoryLog, family.Account, family.Group), logPath)
+	logDirectory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryLog, family.Account, family.Group), logPath)
 	logDirectory.Note = fmt.Sprintf("Creates the local log directory %s of the %s family, owned by %s.", logPath, family.Family, family.Account)
 	b.add(PrincipalA, logDirectory)
 
@@ -451,12 +451,12 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 func (b *builder) managementInstallation() error {
 	for _, management := range b.manifest.ManagementRoles {
 		for _, path := range management.Directories {
-			directory := DirectoryEntry(PlacementOf(rolemanifest.DirectoryConfiguration, management.Account, management.Group), path)
+			directory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryConfiguration, management.Account, management.Group), path)
 			directory.Note = fmt.Sprintf("Creates the %s configuration directory %s, owned by root so that only principal A writes into it.", management.Role, path)
 			b.add(PrincipalA, directory)
 		}
 		logPath := b.manifest.LogPath(management.Account)
-		logDirectory := DirectoryEntry(PlacementOf(rolemanifest.DirectoryLog, management.Account, management.Group), logPath)
+		logDirectory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryLog, management.Account, management.Group), logPath)
 		logDirectory.Note = fmt.Sprintf("Creates the local log directory %s of the %s role, owned by %s.", logPath, management.Role, management.Account)
 		b.add(PrincipalA, logDirectory)
 	}

@@ -213,7 +213,7 @@ func (s *Service) ledger(ctx context.Context, cluster string, host inventory.Hos
 func (s *Service) declaredPaths(declared rolemanifest.RoleInstance) []DeclaredPath {
 	paths := make([]DeclaredPath, 0, len(declared.Directories))
 	for _, directory := range declared.Directories {
-		placement := privilege.PlacementOf(directory.Kind, declared.Account, declared.Group)
+		placement := privilege.DirectoryPlacementOf(directory.Kind, declared.Account, declared.Group)
 		paths = append(paths, DeclaredPath{
 			Path:  directory.Path,
 			Mode:  placement.Mode,
