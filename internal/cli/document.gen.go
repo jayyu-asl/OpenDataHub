@@ -379,6 +379,217 @@ var documentJSON = []byte(`{
         }
       }
     },
+    "/api/v1/clusters/{cluster}/handoff-packet": {
+      "get": {
+        "operationId": "getClusterHandoffPacket",
+        "summary": "Read the handoff packet generated from the role manifest and the recorded deployment of one Managed Cluster",
+        "tags": [
+          "handoff"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "cluster": {
+                      "type": "string"
+                    },
+                    "ledger": {
+                      "properties": {
+                        "roles": {
+                          "items": {
+                            "properties": {
+                              "host": {
+                                "type": "string"
+                              },
+                              "role": {
+                                "type": "string"
+                              },
+                              "instance": {
+                                "type": "string"
+                              },
+                              "role_instance_id": {
+                                "type": "string"
+                              },
+                              "family": {
+                                "type": "string"
+                              },
+                              "authority": {
+                                "type": "string"
+                              },
+                              "unit": {
+                                "type": "string"
+                              },
+                              "account": {
+                                "type": "string"
+                              },
+                              "group": {
+                                "type": "string"
+                              },
+                              "home": {
+                                "type": "string"
+                              },
+                              "home_required": {
+                                "type": "boolean"
+                              },
+                              "login_shell": {
+                                "type": "string"
+                              },
+                              "paths": {
+                                "items": {
+                                  "properties": {
+                                    "path": {
+                                      "type": "string"
+                                    },
+                                    "mode": {
+                                      "type": "string"
+                                    },
+                                    "owner": {
+                                      "type": "string"
+                                    },
+                                    "group": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "path",
+                                    "mode",
+                                    "owner",
+                                    "group"
+                                  ]
+                                },
+                                "type": "array"
+                              },
+                              "data_path": {
+                                "oneOf": [
+                                  {
+                                    "properties": {
+                                      "path": {
+                                        "type": "string"
+                                      },
+                                      "mount_point": {
+                                        "type": "string"
+                                      },
+                                      "system_disk": {
+                                        "type": "boolean"
+                                      },
+                                      "risk": {
+                                        "type": "string"
+                                      },
+                                      "confirmed_by": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "path",
+                                      "mount_point",
+                                      "system_disk",
+                                      "risk",
+                                      "confirmed_by"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "host",
+                              "role",
+                              "instance",
+                              "role_instance_id",
+                              "family",
+                              "authority",
+                              "unit",
+                              "account",
+                              "group",
+                              "home",
+                              "home_required",
+                              "login_shell",
+                              "paths",
+                              "data_path"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "roles"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "cluster",
+                    "ledger"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/clusters/{cluster}/hosts": {
       "get": {
         "operationId": "listHosts",
