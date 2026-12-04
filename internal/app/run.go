@@ -28,6 +28,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilegepreflight"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
+	"github.com/jayyu-asl/OpenDataHub/internal/roleprep"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/ui"
 	"github.com/jayyu-asl/OpenDataHub/internal/version"
@@ -191,6 +192,11 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: err.Error()}
 	}
 
+	rolePreparationService, err := rolePreparationSource(database, authority, cfg, privilegeSource, inventoryService, attempts, operations)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+
 	channel, err := agentchannel.New(agentchannel.Options{
 		DB:       database,
 		Identity: *identity,
@@ -222,7 +228,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Bootstrap: bootstrapService, Compat: compatibility}
+	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Bootstrap: bootstrapService, RolePrep: rolePreparationService, Compat: compatibility}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
@@ -305,6 +311,24 @@ func bootstrapSource(database *store.DB, authority *epoch.Service, cfg config.Co
 		TrustAnchor:        identity.RootPEM,
 		RoleManifest:       manifestSource,
 		RoleManifestSchema: schemaSource,
+	})
+}
+
+func rolePreparationSource(database *store.DB, authority *epoch.Service, cfg config.Config, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service) (*roleprep.Service, error) {
+	if source == nil || cfg.Bootstrap.SSHKeyPath == "" {
+		return nil, nil
+	}
+
+	return roleprep.New(roleprep.Options{
+		DB:         database,
+		Epoch:      authority,
+		Inventory:  hosts,
+		Attempts:   attempts,
+		Operations: operations,
+		Manifest:   source.manifest,
+		Emitted:    source.emitted,
+		SSHKeyPath: cfg.Bootstrap.SSHKeyPath,
+		Port:       portOfBootstrap(cfg),
 	})
 }
 
