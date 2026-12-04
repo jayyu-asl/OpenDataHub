@@ -96,6 +96,10 @@ func (r *runner) privileged(ctx context.Context, command entry.Entry) (sshroute.
 	return result, refusal
 }
 
+func RefusedByPrivilege(stderr string) bool {
+	return refusedByPrivilege(stderr)
+}
+
 func refusedByPrivilege(stderr string) bool {
 	lowered := strings.ToLower(stderr)
 	for _, phrase := range privilegeRefusals {
