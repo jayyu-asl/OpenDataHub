@@ -13,6 +13,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
+	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 )
 
 const (
@@ -34,13 +35,13 @@ type payloadInstall struct {
 	commands []entry.Entry
 }
 
-func (r *session) payload(ctx context.Context) outcome {
+func (r *session) payload(ctx context.Context) steprun.Result {
 	bundles, err := r.payloadBundles()
 	if err != nil {
 		return refused(err)
 	}
 	if len(bundles) == 0 {
-		return outcome{outcome: effect.OutcomeObserved, observed: effect.StatePresent, missing: []string{}}
+		return steprun.Result{Outcome: effect.OutcomeObserved, Observed: effect.StatePresent, Missing: []string{}}
 	}
 
 	attribution := r.service.attribution(r.cluster, r.principal, "")
@@ -62,16 +63,8 @@ func (r *session) payload(ctx context.Context) outcome {
 
 	for _, install := range installs {
 		for _, command := range install.commands {
-			if text := command.Text(); !r.service.list.Admits(text) {
-				return outcome{
-					outcome:     effect.OutcomeFailed,
-					refusalKind: effect.RefusalPolicyRefused,
-					reason:      ReasonEntryNotEmitted,
-					missing:     []string{text},
-					command:     text,
-					missingList: r.service.list.Account,
-					stop:        true,
-				}
+			if text := command.Text(); !r.List.Admits(text) {
+				return r.NotEmitted(text)
 			}
 			if refusal := r.destinationPresent(ctx, command); refusal != nil {
 				return *refusal
@@ -82,7 +75,7 @@ func (r *session) payload(ctx context.Context) outcome {
 	reason := ""
 	for _, install := range installs {
 		for _, command := range install.commands {
-			if refusal := r.runEntry(ctx, command); refusal != nil {
+			if _, refusal := r.Privileged(ctx, command); refusal != nil {
 				return *refusal
 			}
 		}
@@ -95,7 +88,7 @@ func (r *session) payload(ctx context.Context) outcome {
 		}
 	}
 
-	return outcome{outcome: effect.OutcomeObserved, observed: effect.StatePresent, reason: reason, missing: []string{}}
+	return steprun.Result{Outcome: effect.OutcomeObserved, Observed: effect.StatePresent, Reason: reason, Missing: []string{}}
 }
 
 func (r *session) payloadBundles() ([]payloadBundle, error) {
@@ -120,10 +113,10 @@ func (r *session) payloadBundles() ([]payloadBundle, error) {
 	return bundles, nil
 }
 
-func (r *session) placedPayload(ctx context.Context, reference distribution.Reference) ([]distribution.Entry, *outcome) {
-	listed, err := r.route.Run(ctx, []string{findPath, reference.PayloadRoot, typeArgument, fileArgument}, nil)
+func (r *session) placedPayload(ctx context.Context, reference distribution.Reference) ([]distribution.Entry, *steprun.Result) {
+	listed, err := r.Run(ctx, []string{findPath, reference.PayloadRoot, typeArgument, fileArgument}, nil)
 	if err != nil || listed.ExitCode != 0 {
-		refusal := failed(ReasonPayloadAbsent, effect.RefusalWrongTargetState)
+		refusal := steprun.Failed(ReasonPayloadAbsent, effect.RefusalWrongTargetState)
 		return nil, &refusal
 	}
 
@@ -133,13 +126,13 @@ func (r *session) placedPayload(ctx context.Context, reference distribution.Refe
 		if path == "" || !strings.HasPrefix(path, prefix) {
 			continue
 		}
-		content, err := r.route.Run(ctx, []string{catPath, path}, nil)
+		content, err := r.Run(ctx, []string{catPath, path}, nil)
 		if errors.Is(err, sshroute.ErrForbiddenArgument) {
-			refusal := failed(ReasonPayloadUnroutable, effect.RefusalWrongTargetState)
+			refusal := steprun.Failed(ReasonPayloadUnroutable, effect.RefusalWrongTargetState)
 			return nil, &refusal
 		}
 		if err != nil || content.ExitCode != 0 {
-			refusal := failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+			refusal := steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 			return nil, &refusal
 		}
 		entries = append(entries, distribution.Entry{Path: strings.TrimPrefix(path, prefix), Content: []byte(content.Stdout)})
@@ -147,7 +140,7 @@ func (r *session) placedPayload(ctx context.Context, reference distribution.Refe
 	return entries, nil
 }
 
-func payloadCommands(manifest rolemanifest.Manifest, bundle payloadBundle, entries []distribution.Entry) ([]entry.Entry, *outcome) {
+func payloadCommands(manifest rolemanifest.Manifest, bundle payloadBundle, entries []distribution.Entry) ([]entry.Entry, *steprun.Result) {
 	base := bundle.reference.PayloadRoot
 	commands := make([]entry.Entry, 0, len(bundle.roles)+2)
 
@@ -165,7 +158,7 @@ func payloadCommands(manifest rolemanifest.Manifest, bundle payloadBundle, entri
 	}
 	units, declared := manifest.Roots.Get("units")
 	if !declared {
-		refusal := failed(ReasonUnitUndeclared, effect.RefusalWrongTargetState)
+		refusal := steprun.Failed(ReasonUnitUndeclared, effect.RefusalWrongTargetState)
 		return nil, &refusal
 	}
 	commands = append(commands, installEntry(sources, units+"/"))
@@ -191,43 +184,19 @@ func payloadSources(entries []distribution.Entry, base, prefix string) []string 
 	return sources
 }
 
-func (r *session) destinationPresent(ctx context.Context, command entry.Entry) *outcome {
+func (r *session) destinationPresent(ctx context.Context, command entry.Entry) *steprun.Result {
 	if command.Command != entry.InstallPath || len(command.Arguments) == 0 {
 		return nil
 	}
 	destination := strings.TrimSuffix(command.Arguments[len(command.Arguments)-1], "/")
-	result, err := r.route.Run(ctx, []string{statPath, "-c", statFormat, destination}, nil)
-	if err != nil || result.ExitCode != 0 {
-		refusal := failed(ReasonDestinationAbsent, effect.RefusalWrongTargetState)
+	if _, present, err := r.PathState(ctx, destination); err != nil || !present {
+		refusal := steprun.Failed(ReasonDestinationAbsent, effect.RefusalWrongTargetState)
 		return &refusal
 	}
 	return nil
 }
 
-func (r *session) runEntry(ctx context.Context, command entry.Entry) *outcome {
-	result, err := r.route.Run(ctx, command.SudoArgv(), nil)
-	if err != nil {
-		refusal := failed(ReasonCommandFailed, effect.RefusalCommandFailed)
-		return &refusal
-	}
-	if result.ExitCode == 0 {
-		return nil
-	}
-
-	refusal := failed(ReasonCommandFailed, effect.RefusalCommandFailed)
-	probe, probeErr := r.route.Run(ctx, command.PermitProbeArgv(), nil)
-	if sshroute.PermitOf(probe, probeErr) == sshroute.PermitDenied {
-		text := command.Text()
-		refusal.refusalKind = effect.RefusalPolicyRefused
-		refusal.reason = ReasonPrivilegesMissing
-		refusal.missing = []string{text}
-		refusal.command = text
-		refusal.missingList = r.service.list.Account
-	}
-	return &refusal
-}
-
-func (r *session) activate(ctx context.Context, bundleID string) (string, *outcome) {
+func (r *session) activate(ctx context.Context, bundleID string) (string, *steprun.Result) {
 	input := TransitionInput{
 		Cluster:   r.cluster,
 		HostID:    r.host.HostID,
@@ -242,7 +211,7 @@ func (r *session) activate(ctx context.Context, bundleID string) (string, *outco
 
 	reached, err := r.service.reachedStates(ctx, r.host.HostID, bundleID)
 	if err != nil {
-		step := failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+		step := steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 		return "", &step
 	}
 	if !reached[StateSelectedActive] {
@@ -253,13 +222,13 @@ func (r *session) activate(ctx context.Context, bundleID string) (string, *outco
 	return r.transition(ctx, input)
 }
 
-func (r *session) transition(ctx context.Context, input TransitionInput) (string, *outcome) {
+func (r *session) transition(ctx context.Context, input TransitionInput) (string, *steprun.Result) {
 	if _, err := r.service.Transition(ctx, input); err != nil {
 		var denial *api.Denial
 		if errors.As(err, &denial) {
 			return denial.Params["reason"], nil
 		}
-		refusal := failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+		refusal := steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 		return "", &refusal
 	}
 	return "", nil

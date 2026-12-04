@@ -20,6 +20,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
+	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -41,21 +42,16 @@ const (
 	ReasonPrincipalAAbsent  = "principal_a_absent"
 	ReasonAccountConflict   = "account_conflict"
 	ReasonStateConflict     = "state_conflict"
-	ReasonListingRefused    = "effective_privileges_unreadable"
-	ReasonEntryNotEmitted   = "entry_not_emitted"
-	ReasonPrivilegesMissing = "missing_privileges"
-	ReasonCommandFailed     = "command_failed"
+	ReasonListingRefused    = steprun.ReasonListingRefused
+	ReasonEntryNotEmitted   = steprun.ReasonEntryNotEmitted
+	ReasonPrivilegesMissing = steprun.ReasonPrivilegesMissing
+	ReasonCommandFailed     = steprun.ReasonCommandFailed
 	ReasonEnrollmentTokens  = "enrollment_tokens_exhausted"
 
 	MaxEnrollmentTokens = 3
 
-	getentPath    = "/usr/bin/getent"
-	statPath      = "/usr/bin/stat"
 	ddPath        = "/usr/bin/dd"
-	statFormat    = "%U:%G:%a"
 	loadState     = "LoadState=loaded"
-	listingArgv   = "--list"
-	listingText   = entry.SudoPath + " " + entry.NonInteractive + " " + listingArgv
 	servicePrefix = "agent"
 )
 
@@ -69,12 +65,9 @@ type EpochAuthority interface {
 	Value() int64
 }
 
-type Route interface {
-	Run(ctx context.Context, argv []string, stdin []byte) (sshroute.Result, error)
-	Close() error
-}
+type Route = steprun.Route
 
-type Dialer func(ctx context.Context, target sshroute.Target) (Route, error)
+type Dialer = steprun.Dialer
 
 type Options struct {
 	DB                 *store.DB
@@ -300,8 +293,7 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 	defer func() { _ = route.Close() }()
 
 	session := &runner{
-		route:        route,
-		list:         s.list,
+		Runner:       steprun.Runner{Route: route, List: s.list},
 		manifest:     s.manifest,
 		principal:    api.Principal{Identity: input.Actor, Effective: input.Effective},
 		cluster:      input.Cluster,
@@ -329,24 +321,24 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 			break
 		}
 
-		outcome := s.execute(ctx, session, input, claimed)
+		result := s.execute(ctx, session, input, claimed)
 		step := StepReport{
 			Step:              claimed.Instance,
 			TargetRef:         claimed.TargetRef,
-			Outcome:           outcome.outcome,
-			RefusalKind:       outcome.refusalKind,
-			Reason:            outcome.reason,
-			Probe:             outcome.probe,
-			ObservedState:     outcome.observed,
-			MissingPrivileges: outcome.missing,
+			Outcome:           result.Outcome,
+			RefusalKind:       result.RefusalKind,
+			Reason:            result.Reason,
+			Probe:             result.Probe,
+			ObservedState:     result.Observed,
+			MissingPrivileges: result.Missing,
 		}
 		if step.MissingPrivileges == nil {
 			step.MissingPrivileges = []string{}
 		}
 		report.Steps = append(report.Steps, step)
-		report.MissingPrivileges = append(report.MissingPrivileges, outcome.missing...)
-		if outcome.stop {
-			report.Refused = outcome.reason
+		report.MissingPrivileges = append(report.MissingPrivileges, result.Missing...)
+		if result.Stop {
+			report.Refused = result.Reason
 			break
 		}
 	}

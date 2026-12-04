@@ -13,6 +13,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
+	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 )
 
 const (
@@ -34,7 +35,7 @@ type installRoute struct {
 func (r *installRoute) Run(_ context.Context, argv []string, _ []byte) (sshroute.Result, error) {
 	r.asked = append(r.asked, argv)
 	switch {
-	case len(argv) == 3 && argv[2] == listingArgv:
+	case len(argv) == 3 && argv[2] == "--list":
 		return sshroute.Result{Stdout: r.listing}, nil
 	case len(argv) > 3 && argv[2] == "-l" && argv[3] == "--":
 		return r.probe, r.probeErr
@@ -121,20 +122,20 @@ func TestALocalizedDenialOnTheOfflineInstallIsClassifiedByTheProbeAndNotBySudosT
 			probeErr: item.probeErr,
 			listing:  listing,
 		}
-		session := &session{service: &Service{manifest: manifest, list: list}, route: route, host: host}
+		session := &session{service: &Service{manifest: manifest, list: list}, Runner: steprun.Runner{Route: route, List: list}, host: host}
 
 		refusal := session.packages(context.Background())
-		if refusal.refusalKind != item.want {
-			t.Fatalf("%s: refusal kind = %q, want %q", item.name, refusal.refusalKind, item.want)
+		if refusal.RefusalKind != item.want {
+			t.Fatalf("%s: refusal kind = %q, want %q", item.name, refusal.RefusalKind, item.want)
 		}
 		if item.want != effect.RefusalPolicyRefused {
 			continue
 		}
-		if refusal.command != command.Text() || refusal.missingList != list.Account {
-			t.Fatalf("%s: refusal names %q and list %q, want the attempted entry and the list it belongs to", item.name, refusal.command, refusal.missingList)
+		if refusal.Command != command.Text() || refusal.MissingList != list.Account {
+			t.Fatalf("%s: refusal names %q and list %q, want the attempted entry and the list it belongs to", item.name, refusal.Command, refusal.MissingList)
 		}
-		if len(refusal.missing) != 1 || refusal.missing[0] != command.Text() {
-			t.Fatalf("%s: missing = %+v, want the attempted entry", item.name, refusal.missing)
+		if len(refusal.Missing) != 1 || refusal.Missing[0] != command.Text() {
+			t.Fatalf("%s: missing = %+v, want the attempted entry", item.name, refusal.Missing)
 		}
 		probes := 0
 		for _, argv := range route.asked {
