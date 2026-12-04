@@ -85,7 +85,8 @@ func (r *runner) privileged(ctx context.Context, command entry.Entry) (sshroute.
 		reason:      ReasonCommandFailed,
 		stop:        true,
 	}
-	if sudoers.Refused(result.Stderr) {
+	probe, probeErr := r.run(ctx, command.PermitProbeArgv(), nil)
+	if sshroute.PermitOf(probe, probeErr) == sshroute.PermitDenied {
 		refusal.refusalKind = effect.RefusalPolicyRefused
 		refusal.reason = ReasonPrivilegesMissing
 		refusal.missing = []string{text}
