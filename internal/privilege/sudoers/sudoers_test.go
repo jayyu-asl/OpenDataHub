@@ -166,3 +166,30 @@ func TestOnlyGrantsThatRunAsRootWithoutAPasswordAreAdmitted(t *testing.T) {
 		t.Fatal("an admitted wildcard entry did not cover a concrete unit")
 	}
 }
+
+func TestTheGuardAdmitsWhatSudoAdmitsForOneTrailingWildcard(t *testing.T) {
+	granted := []string{"/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *"}
+
+	admitted := []string{
+		"/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install odh-hdfs",
+		"/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install odh-hdfs odh-yarn odh-zookeeper",
+		"/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install odh-hdfs --nodocs",
+		"/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install ../../etc/shadow",
+	}
+	for _, required := range admitted {
+		if !sudoers.Admits(granted, required) {
+			t.Fatalf("the guard refuses %q, which sudo 1.9.17p2 admits through one trailing wildcard", required)
+		}
+	}
+
+	refused := []string{
+		"/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-other install odh-hdfs",
+		"/usr/bin/dnf -y --enablerepo=odh-offline install odh-hdfs",
+		"/usr/bin/rpm -i odh-hdfs",
+	}
+	for _, required := range refused {
+		if sudoers.Admits(granted, required) {
+			t.Fatalf("the guard admits %q, which the granted entry does not cover", required)
+		}
+	}
+}
