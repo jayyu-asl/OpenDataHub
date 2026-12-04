@@ -24,7 +24,7 @@ func TestARecoveredManagerTakesOneEpochAndTheEnrolledAgentReconnects(t *testing.
 		f := newFixture(t, database.DSN)
 		configPath := f.config(t)
 
-		manager := start(t, controllerBinary, []string{"--config", configPath}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager := f.startManager(t, controllerBinary, configPath)
 		waitForChannel(t, manager, f.agentAddress)
 
 		db := openDatabase(t, database.DSN)
@@ -60,7 +60,7 @@ func TestARecoveredManagerTakesOneEpochAndTheEnrolledAgentReconnects(t *testing.
 			t.Fatalf("restored keystore mode = %o, want 0600", info.Mode().Perm())
 		}
 
-		manager = start(t, controllerBinary, []string{"--config", configPath}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager = f.startManager(t, controllerBinary, configPath)
 		waitForChannel(t, manager, f.agentAddress)
 
 		epochAfter := currentEpoch(t, db)
@@ -83,7 +83,7 @@ func TestARecoveredManagerTakesOneEpochAndTheEnrolledAgentReconnects(t *testing.
 		}
 
 		standbyConfig, standbyAgentAddress := separateConfig(t, f)
-		standby := start(t, controllerBinary, []string{"--config", standbyConfig}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		standby := f.startManager(t, controllerBinary, standbyConfig)
 		waitForChannel(t, standby, standbyAgentAddress)
 		if standby.exited() {
 			t.Fatalf("the second instance exited: %v\n%s", standby.result(), standby.output())
