@@ -8,7 +8,7 @@ import (
 
 const (
 	BoundaryPackageEntryTrust    = "package_entry_trusts_the_signed_repository"
-	BoundaryAdmittedWildcards    = "three_admitted_wildcard_positions"
+	BoundaryAdmittedWildcards    = "every_emitted_wildcard_shape_is_declared"
 	BoundaryWildcardSpansPaths   = "a_wildcard_spans_separators_and_traversal"
 	BoundaryVariableCountEntry   = "a_variable_count_entry_admits_instances"
 	BoundaryUnusedBundleEntries  = "bundle_entries_are_emitted_and_not_yet_executed"
@@ -65,7 +65,7 @@ func (s *Service) boundariesSection() Boundaries {
 			},
 			{
 				ID:        BoundaryAdmittedWildcards,
-				Statement: "The emitted lists carry these wildcard entries and no others: " + strings.Join(s.emittedWildcards(), "; ") + ".",
+				Statement: "The emitted lists carry these wildcard entries and no others: " + strings.Join(s.emittedWildcards(), "; ") + ". The role manifest declares each shape they carry.",
 			},
 			{
 				ID:        BoundaryWildcardSpansPaths,

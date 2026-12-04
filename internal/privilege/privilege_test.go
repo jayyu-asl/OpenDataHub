@@ -2,6 +2,7 @@ package privilege_test
 
 import (
 	"os"
+	"sort"
 	"strings"
 	"testing"
 
@@ -399,5 +400,125 @@ func TestNoEmittedArgumentTraversesAPath(t *testing.T) {
 		if strings.Contains(unit.ExecStart, "..") {
 			t.Fatalf("the actuator unit %s runs %q", unit.Unit, unit.ExecStart)
 		}
+	}
+}
+
+func TestEveryEmittedWildcardShapeIsDeclaredAndNoOtherShapeIsEmitted(t *testing.T) {
+	manifest := starterSet(t)
+	emitted := emit(t, manifest)
+
+	want := []string{
+		"role_directory_creation /var/lib/odh/roles/*",
+		"role_directory_creation /var/log/odh/roles/*",
+		"role_directory_creation /etc/odh/roles/*",
+		"role_configuration_destination /etc/odh/roles/*/conf/",
+		"bundle_subtree_install /opt/odh/bundles/hadoop-3.5.0/etc/*",
+		"bundle_subtree_install /opt/odh/bundles/hadoop-3.5.0/systemd/*",
+		"bundle_subtree_install /opt/odh/bundles/zookeeper-3.9.2/etc/*",
+		"bundle_subtree_install /opt/odh/bundles/zookeeper-3.9.2/systemd/*",
+		"bundle_subtree_install /opt/odh/bundles/hive-4.1.0/etc/*",
+		"bundle_subtree_install /opt/odh/bundles/hive-4.1.0/systemd/*",
+		"bundle_subtree_install /opt/odh/bundles/ranger-2.6.0/etc/*",
+		"bundle_subtree_install /opt/odh/bundles/ranger-2.6.0/systemd/*",
+		"bundle_subtree_install /opt/odh/bundles/trino-447/etc/*",
+		"bundle_subtree_install /opt/odh/bundles/trino-447/systemd/*",
+		"bundle_subtree_install /opt/odh/bundles/airflow-2.10.5/etc/*",
+		"bundle_subtree_install /opt/odh/bundles/airflow-2.10.5/systemd/*",
+		"variable_count_role_unit odh-datanode-*.service",
+		"variable_count_role_unit odh-nodemanager-*.service",
+		"variable_count_role_unit odh-trino-worker-*.service",
+		"offline_repository_install --disablerepo=*",
+		"offline_repository_install *",
+	}
+
+	roots := map[string]string{}
+	for _, name := range []string{"state", "log", "config", "payload"} {
+		path, declared := manifest.Roots.Get(name)
+		if !declared {
+			t.Fatalf("the manifest declares no %s root", name)
+		}
+		roots[name] = path
+	}
+
+	got := map[string]bool{}
+	for _, list := range emitted.Lists {
+		for _, item := range list.Entries {
+			for _, argument := range item.Command.Arguments {
+				if !strings.ContainsAny(argument, "*?[]") {
+					continue
+				}
+				position := ""
+				switch {
+				case item.Command.Command == entry.SystemctlPath:
+					position = "variable_count_role_unit"
+				case item.Command.Command == entry.DnfPath:
+					position = "offline_repository_install"
+				case strings.HasSuffix(argument, "/*/conf/"):
+					position = "role_configuration_destination"
+				case strings.HasSuffix(argument, "/*") && strings.HasPrefix(argument, roots["payload"]+"/"):
+					position = "bundle_subtree_install"
+				default:
+					for _, name := range []string{"state", "log", "config"} {
+						if argument == roots[name]+"/*" {
+							position = "role_directory_creation"
+						}
+					}
+				}
+				if position == "" {
+					t.Fatalf("the emitted entry %q carries the wildcard argument %q, which is no declared shape", item.Text(), argument)
+				}
+				got[position+" "+argument] = true
+			}
+		}
+	}
+
+	shapes := make([]string, 0, len(got))
+	for shape := range got {
+		shapes = append(shapes, shape)
+	}
+	sort.Strings(shapes)
+	sort.Strings(want)
+	if strings.Join(shapes, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("the emitted wildcard shapes are\n%s\nwant\n%s", strings.Join(shapes, "\n"), strings.Join(want, "\n"))
+	}
+
+	declaredPositions := map[string]bool{}
+	for _, wildcard := range manifest.Wildcards {
+		declaredPositions[wildcard.Position] = true
+	}
+	emittedPositions := map[string]bool{}
+	for _, shape := range shapes {
+		emittedPositions[strings.Fields(shape)[0]] = true
+	}
+	for position := range emittedPositions {
+		if !declaredPositions[position] {
+			t.Fatalf("the emitted shape %q is not declared in the role manifest", position)
+		}
+	}
+	for position := range declaredPositions {
+		if !emittedPositions[position] {
+			t.Fatalf("the role manifest declares the position %q, which the generator never emits", position)
+		}
+	}
+}
+
+func TestAWildcardShapeTheManifestDoesNotDeclareIsRefused(t *testing.T) {
+	manifest := starterSet(t)
+	kept := make([]rolemanifest.Wildcard, 0, len(manifest.Wildcards))
+	for _, wildcard := range manifest.Wildcards {
+		if wildcard.Position == rolemanifest.PositionRoleDirectoryCreation && wildcard.Root == "log" {
+			continue
+		}
+		kept = append(kept, wildcard)
+	}
+	manifest.Wildcards = kept
+
+	_, err := privilege.Emit(manifest, testResolver)
+	if err == nil {
+		t.Fatal("the generator emitted a directory-creation wildcard the role manifest no longer declares")
+	}
+	refusal, ok := err.(*privilege.Refusal)
+	if !ok || refusal.Rule != privilege.RuleForbiddenWildcard {
+		t.Fatalf("the refusal = %v, want %s", err, privilege.RuleForbiddenWildcard)
 	}
 }

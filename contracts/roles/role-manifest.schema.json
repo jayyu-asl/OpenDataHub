@@ -498,7 +498,9 @@
           "enum": [
             "variable_count_role_unit",
             "bundle_subtree_install",
-            "offline_repository_install"
+            "offline_repository_install",
+            "role_directory_creation",
+            "role_configuration_destination"
           ]
         },
         "role": {
@@ -509,6 +511,9 @@
             "a",
             "b"
           ]
+        },
+        "root": {
+          "$ref": "#/$defs/token"
         }
       },
       "allOf": [
@@ -570,6 +575,46 @@
               "principal": {
                 "const": "a"
               }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "position"
+            ],
+            "properties": {
+              "position": {
+                "const": "role_directory_creation"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "root"
+            ],
+            "properties": {
+              "role": false,
+              "principal": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "position"
+            ],
+            "properties": {
+              "position": {
+                "const": "role_configuration_destination"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "role": false,
+              "principal": false,
+              "root": false
             }
           }
         }
