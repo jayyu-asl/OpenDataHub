@@ -10,7 +10,7 @@ The shape stays. Two ways of removing it were considered and rejected:
 - **A cluster-free directory leaf.** The emitted list is one deployment-wide file, so a literal entry cannot name the cluster, while role preparation creates `base + "/" + <role-instance-id>` where the id is scoped to its cluster. Emitting literal entries per fixed instance would force the leaf to become `namenode-nn1`, which contradicts the host contract's rule that the instance is scoped to its cluster and never inferred from a basename, and the spec's `<role-instance-id>` layout.
 - **One list per cluster.** That contradicts "one List A and one List B for the whole deployment, identical on every host".
 
-Closing the gap therefore needs a spec-level decision and is tracked as an issue; this ADR records the reading, it does not accept the fourth position as one of the three.
+Closing the gap therefore needs a spec-level decision and is tracked as issue #127 ("Spec ② — decide the directory-creation wildcard under the declared role roots"); this ADR records the reading, it does not accept the fourth position as one of the three.
 
 What changes is that declaration and emission are the same set. The role manifest declares two further positions — `role_directory_creation`, once per root that carries a role directory (`state`, `log`, `config`), and `role_configuration_destination` — and the generator refuses any wildcard argument whose shape the manifest does not declare. The emitted entries, their order and the goldens are unchanged by this decision: no entry is widened and none is narrowed.
 
@@ -29,4 +29,4 @@ Nothing here is executed evidence. This records which shapes the shared list car
 
 - **The emitted lists are byte-identical.** The goldens do not change, so this decision widens nothing.
 - **A manifest that declares a shape the generator never emits, or omits one it does, fails.** The generator refuses an undeclared wildcard argument and the property test pins the emitted set.
-- **The fourth position is visible, not accepted.** The handoff packet states the emitted wildcard entries and the declarations that carry them; closing the gap between the spec's three positions and the host contract's List A is tracked as an issue.
+- **The fourth position is visible, not accepted.** The handoff packet states the emitted wildcard entries and the declarations that carry them; closing the gap between the spec's three positions and the host contract's List A is tracked as issue #127.
