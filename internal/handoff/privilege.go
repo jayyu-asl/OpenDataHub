@@ -9,13 +9,19 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
+	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilegepreflight"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
-const StateNotRecorded = "not_recorded"
+const (
+	StateNotRecorded = "not_recorded"
+
+	NoCommandAttempted = "no command attempted"
+	NoListMissing      = "no list entry is missing"
+)
 
 type Privilege struct {
 	Files []InstalledFile `json:"files"`
@@ -129,6 +135,15 @@ func notRecorded(err error) bool {
 		return false
 	}
 	return denial.Code == api.CodeNotFound && denial.Params["reason"] == privilegepreflight.ReasonNotRecorded
+}
+
+func refusalOf(ref, kind, operation, command, missingList string) Refusal {
+	record := Refusal{Ref: ref, Kind: kind, Operation: operation, Command: command, MissingList: missingList}
+	if kind == effect.RefusalPolicyRefused && command == "" {
+		record.Command = NoCommandAttempted
+		record.MissingList = NoListMissing
+	}
+	return record
 }
 
 func (s *Service) refusals(ctx context.Context, cluster, host string) ([]Refusal, error) {

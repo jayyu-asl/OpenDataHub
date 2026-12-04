@@ -207,8 +207,12 @@ func TestCoverageIsComputedForEveryIntendedRoleInstance(t *testing.T) {
 		}
 		for _, placement := range placements {
 			entries := items(t, placement["entries"])
-			if len(entries) != 3 {
-				t.Fatalf("placement %v carries %d required entries, want 3", placement, len(entries))
+			want := 3
+			if placement["role"] == "namenode" {
+				want = 13
+			}
+			if len(entries) != want {
+				t.Fatalf("placement %v carries %d required entries, want %d", placement, len(entries), want)
 			}
 			hosts := items(t, placement["hosts"])
 			if len(hosts) != 1 || hosts[0] != hostA {

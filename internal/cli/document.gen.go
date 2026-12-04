@@ -1053,14 +1053,15 @@ var documentJSON = []byte(`{
                               },
                               "principal": {
                                 "type": "string"
+                              },
+                              "root": {
+                                "type": "string"
                               }
                             },
                             "additionalProperties": false,
                             "type": "object",
                             "required": [
-                              "position",
-                              "role",
-                              "principal"
+                              "position"
                             ]
                           },
                           "type": "array"

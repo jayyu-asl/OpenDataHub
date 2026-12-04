@@ -926,6 +926,24 @@ func statementOf(t *testing.T, statements []any, id string) string {
 	return ""
 }
 
+func TestTheArtifactsSectionStopsReportingThatNoRuntimeWasRecorded(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		env := newHandoffEnvironment(t, db)
+		token := operatorToken(t, env.fixture)
+		seedHandoffHost(t, env, token, "localhost", roleReference("namenode", "nn1"))
+
+		packet := readPacket(t, env, token)
+		hosts := items(t, object(t, packet["artifacts"])["hosts"])
+		if len(hosts) != 1 {
+			t.Fatalf("artifact hosts = %v, want the one seeded host", hosts)
+		}
+		host := object(t, hosts[0])
+		if host["state"] != handoff.StateRecorded {
+			t.Fatalf("the artifact runtime of %v = %v, want %q", host["host"], host["state"], handoff.StateRecorded)
+		}
+	})
+}
+
 func TestThePacketCarriesAllFiveGeneratedSections(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
@@ -958,7 +976,38 @@ func TestTheDeclaredBoundariesAndResidualRisksAreStated(t *testing.T) {
 		if !strings.Contains(trust, "signed offline repository") || !strings.Contains(trust, "not the argument vector") {
 			t.Fatalf("the package entry boundary = %q", trust)
 		}
-		statementOf(t, declared, handoff.BoundaryAdmittedWildcards)
+		wildcardStatement := statementOf(t, declared, handoff.BoundaryAdmittedWildcards)
+		if !strings.Contains(wildcardStatement, "and no others") || !strings.Contains(wildcardStatement, "odh-datanode-*.service") {
+			t.Fatalf("the wildcard boundary = %q, want the entries the lists actually carry", wildcardStatement)
+		}
+		spans := statementOf(t, declared, handoff.BoundaryWildcardSpansPaths)
+		if !strings.Contains(spans, "`..`") || !strings.Contains(spans, "never constructs") {
+			t.Fatalf("the wildcard span boundary = %q", spans)
+		}
+		instances := statementOf(t, declared, handoff.BoundaryVariableCountEntry)
+		if !strings.Contains(instances, "not executed character for character") {
+			t.Fatalf("the variable-count boundary = %q", instances)
+		}
+		unused := statementOf(t, declared, handoff.BoundaryUnusedBundleEntries)
+		if !strings.Contains(unused, "no operation executes them yet") || !strings.Contains(unused, "not enforced end to end") {
+			t.Fatalf("the bundle entry boundary = %q", unused)
+		}
+		placed := statementOf(t, declared, handoff.BoundaryPlacedManifestTrust)
+		if !strings.Contains(placed, "without verifying its digest") || !strings.Contains(placed, "List B") {
+			t.Fatalf("the placed manifest boundary = %q", placed)
+		}
+		english := statementOf(t, declared, handoff.BoundaryEnglishClassifying)
+		if !strings.Contains(english, "C locale") || !strings.Contains(english, "never as a gap") {
+			t.Fatalf("the classification boundary = %q", english)
+		}
+		partial := statementOf(t, declared, handoff.BoundaryPartialEffect)
+		if !strings.Contains(partial, "one refused effect") || !strings.Contains(partial, "safe to re-run") {
+			t.Fatalf("the partial effect boundary = %q", partial)
+		}
+		operationOnly := statementOf(t, declared, handoff.BoundaryOperationOnlyRefusal)
+		if !strings.Contains(operationOnly, "attempted nothing") {
+			t.Fatalf("the operation-only refusal boundary = %q", operationOnly)
+		}
 		statementOf(t, declared, handoff.BoundaryReviewedWidenings)
 		statementOf(t, declared, handoff.BoundaryNoNativeRollback)
 		statementOf(t, declared, handoff.BoundaryPayloadBoundary)

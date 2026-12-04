@@ -7,12 +7,13 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
-	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/sudoers"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
 
@@ -21,6 +22,8 @@ const (
 	disablerepoAll = "--disablerepo=*"
 	enablerepo     = "--enablerepo="
 	installVerb    = "install"
+	listingArgv    = "--list"
+	listingText    = entry.SudoPath + " " + entry.NonInteractive + " " + listingArgv
 )
 
 type SubmitInput struct {
@@ -68,6 +71,9 @@ type outcome struct {
 	probe       string
 	observed    string
 	missing     []string
+	operation   string
+	command     string
+	missingList string
 	stop        bool
 }
 
@@ -177,6 +183,9 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 		}
 
 		result := run.execute(ctx, claimed.Instance)
+		if result.refusalKind != "" {
+			result.operation = claimed.Instance
+		}
 		step := StepReport{
 			Step:              claimed.Instance,
 			TargetRef:         claimed.TargetRef,
@@ -202,6 +211,9 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 			Probe:             claimed.Probe,
 			ObservedState:     result.observed,
 			MissingPrivileges: result.missing,
+			Operation:         result.operation,
+			Command:           result.command,
+			MissingList:       result.missingList,
 			CorrelationID:     input.CorrelationID,
 			Source:            attempt.SourceManager,
 			Reason:            result.reason,
@@ -248,7 +260,7 @@ func (r *session) execute(ctx context.Context, step string) outcome {
 	}
 	return outcome{
 		outcome:     effect.OutcomeFailed,
-		refusalKind: effect.RefusalPolicyRefused,
+		refusalKind: effect.RefusalWrongTargetState,
 		reason:      ReasonEntryNotEmitted,
 		missing:     []string{},
 		stop:        true,
@@ -273,7 +285,7 @@ func (r *session) documents(ctx context.Context) outcome {
 		if destination == "" {
 			return outcome{
 				outcome:     effect.OutcomeFailed,
-				refusalKind: effect.RefusalPolicyRefused,
+				refusalKind: effect.RefusalWrongTargetState,
 				reason:      ReasonDocumentUnreadable,
 				missing:     []string{},
 				stop:        true,
@@ -332,8 +344,14 @@ func (r *session) packages(ctx context.Context) outcome {
 			refusalKind: effect.RefusalPolicyRefused,
 			reason:      ReasonEntryNotEmitted,
 			missing:     []string{text},
+			command:     text,
+			missingList: service.list.Account,
 			stop:        true,
 		}
+	}
+
+	if refusal := r.listing(ctx, []string{text}); refusal != nil {
+		return *refusal
 	}
 
 	result, err := r.route.Run(ctx, command.SudoArgv(), nil)
@@ -342,10 +360,12 @@ func (r *session) packages(ctx context.Context) outcome {
 	}
 	if result.ExitCode != 0 {
 		refusal := failed(ReasonCommandFailed, effect.RefusalCommandFailed)
-		if bootstrap.RefusedByPrivilege(result.Stderr) {
+		if sudoers.Refused(result.Stderr) {
 			refusal.refusalKind = effect.RefusalPolicyRefused
 			refusal.reason = ReasonPrivilegesMissing
 			refusal.missing = []string{text}
+			refusal.command = text
+			refusal.missingList = service.list.Account
 		}
 		return refusal
 	}
@@ -362,6 +382,35 @@ func (r *session) packages(ctx context.Context) outcome {
 		}
 	}
 	return outcome{outcome: effect.OutcomeObserved, observed: effect.StatePresent, missing: []string{}}
+}
+
+func (r *session) listing(ctx context.Context, required []string) *outcome {
+	refused := func(reason string, missing []string) *outcome {
+		return &outcome{
+			outcome:     effect.OutcomeFailed,
+			refusalKind: effect.RefusalPolicyRefused,
+			reason:      reason,
+			missing:     missing,
+			command:     listingText,
+			missingList: r.service.list.Account,
+			stop:        true,
+		}
+	}
+	result, err := r.route.Run(ctx, []string{entry.SudoPath, entry.NonInteractive, listingArgv}, nil)
+	if err != nil || result.ExitCode != 0 {
+		return refused(ReasonListingRefused, []string{})
+	}
+
+	effective, err := sudoers.ParseListing(result.Stdout)
+	if err != nil {
+		return refused(ReasonListingRefused, []string{})
+	}
+
+	comparison := privilege.Compare(r.service.list.Account, required, effective)
+	if !comparison.Covers() {
+		return refused(ReasonPrivilegesMissing, comparison.Lines())
+	}
+	return nil
 }
 
 func (r *session) installed(ctx context.Context, packages []string) (map[string]bool, error) {
@@ -433,7 +482,7 @@ func refused(err error) outcome {
 	}
 	return outcome{
 		outcome:     effect.OutcomeFailed,
-		refusalKind: effect.RefusalPolicyRefused,
+		refusalKind: effect.RefusalWrongTargetState,
 		reason:      reason,
 		missing:     []string{},
 		stop:        true,

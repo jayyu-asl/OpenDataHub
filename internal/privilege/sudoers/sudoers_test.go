@@ -119,6 +119,32 @@ func TestAnEmptyListingGrantsNothing(t *testing.T) {
 	}
 }
 
+func TestOnlyADenialSudoItselfWroteIsAPolicyRefusal(t *testing.T) {
+	refusals := []string{
+		"sudo: a password is required\n",
+		"Sorry, user odh-agent is not allowed to execute '/usr/bin/systemctl start odh-namenode-nn1.service' as root on node-a.\n",
+		"sudo: no tty present and no askpass program specified\n",
+		"odh-agent is not in the sudoers file.  This incident will be reported.\nsudo: a password is required\n",
+	}
+	for _, stderr := range refusals {
+		if !sudoers.Refused(stderr) {
+			t.Fatalf("a denial sudo wrote was not classified as a policy refusal: %q", stderr)
+		}
+	}
+
+	failures := []string{
+		"Failed to start odh-namenode-nn1.service: Unit not found.\n",
+		"install: cannot create directory '/var/lib/odh/roles/x': Permission denied\n",
+		"error: a password is required to read the keystore\n",
+		"this incident will be reported by the service itself\n",
+	}
+	for _, stderr := range failures {
+		if sudoers.Refused(stderr) {
+			t.Fatalf("a failure that merely resembles a denial was classified as a policy refusal: %q", stderr)
+		}
+	}
+}
+
 func TestOnlyGrantsThatRunAsRootWithoutAPasswordAreAdmitted(t *testing.T) {
 	parsed, err := sudoers.ParseListing(listing)
 	if err != nil {
@@ -138,5 +164,56 @@ func TestOnlyGrantsThatRunAsRootWithoutAPasswordAreAdmitted(t *testing.T) {
 	}
 	if !sudoers.Admits(want, "/usr/bin/systemctl stop odh-datanode-dn9.service") {
 		t.Fatal("an admitted wildcard entry did not cover a concrete unit")
+	}
+}
+
+func TestTheListingParserUndoesTheEscapesSudoPrintsInAnArgument(t *testing.T) {
+	printed := `User odh-manager may run the following commands on node-a:
+    (root) NOPASSWD: /usr/bin/dnf -y --disablerepo\=* --enablerepo\=odh-offline install *
+    (root) NOPASSWD: /usr/bin/echo a\,b c\:d e\#f g\!h
+`
+
+	parsed, err := sudoers.ParseListing(printed)
+	if err != nil {
+		t.Fatalf("parse the listing: %v", err)
+	}
+	if parsed.Grants[0].Command != "/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *" {
+		t.Fatalf("first command = %q, want the argument text sudo matched", parsed.Grants[0].Command)
+	}
+	if !parsed.Admits("/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install hadoop") {
+		t.Fatal("the printed entry does not cover the argv it was written for")
+	}
+	if parsed.Grants[1].Command != "/usr/bin/echo a,b c:d e#f g!h" {
+		t.Fatalf("second command = %q, want the escaped characters restored", parsed.Grants[1].Command)
+	}
+	if sudoers.Admits([]string{parsed.Grants[1].Command}, "/usr/bin/echo a,b c:d e#f g!h extra") {
+		t.Fatal("the restored entry widened into an argument it was not written for")
+	}
+}
+
+func TestTheGuardAdmitsWhatSudoAdmitsForOneTrailingWildcard(t *testing.T) {
+	granted := []string{"/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *"}
+
+	admitted := []string{
+		"/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install odh-hdfs",
+		"/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install odh-hdfs odh-yarn odh-zookeeper",
+		"/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install odh-hdfs --nodocs",
+		"/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install ../../etc/shadow",
+	}
+	for _, required := range admitted {
+		if !sudoers.Admits(granted, required) {
+			t.Fatalf("the guard refuses %q, which sudo 1.9.17p2 admits through one trailing wildcard", required)
+		}
+	}
+
+	refused := []string{
+		"/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-other install odh-hdfs",
+		"/usr/bin/dnf -y --enablerepo=odh-offline install odh-hdfs",
+		"/usr/bin/rpm -i odh-hdfs",
+	}
+	for _, required := range refused {
+		if sudoers.Admits(granted, required) {
+			t.Fatalf("the guard admits %q, which the granted entry does not cover", required)
+		}
 	}
 }
