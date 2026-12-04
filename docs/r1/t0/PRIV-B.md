@@ -8,8 +8,8 @@ engines: postgres, mysql
 what_it_proves: Executed as the principal B account in a container with real sudo, the Agent dispatches exactly the emitted List B entry, the host's sudo refuses an installer-only action, a unit outside the declared vocabulary, a caller-chosen argument, an unapproved native action, a caller-chosen owner or mount and an unapproved bundle with no state written, an undeclared role never leaves the plan, and a removed entry produces a typed policy refusal that names the operation, the literal command and the missing list and is never retried.
 what_it_does_not_prove: That an admitted unit action succeeds on the admitted operating system: the container has no systemd as init and the dispatched control fails on the absent binary, so no unit start, stop or restart is proved here; the container's sudo build, defaults and listpw behaviour are not those of an admitted EL8 or EL9 host, and no accepted-estate privilege case is claimed.
 not_a_ledger_row: true
-recorded_at: 2026-12-04T14:08:52Z
-commit: c61e58654d06856e6ca2b91e84e92ef2e3953ffa
+recorded_at: 2026-12-04T14:19:05Z
+commit: 63bcb69f35f5f4edc9a4af57778b9f8ebf0ea3ff
 run: go test -count=1 -run TestT0SelfChecks/PRIV-B ./tests/t0
 
 ## Observed
