@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -293,6 +294,7 @@ func (e Executor) fetcher() func(ctx context.Context, address string) ([]byte, e
 
 func runCommand(ctx context.Context, path string, arguments ...string) (string, string, error) {
 	command := exec.CommandContext(ctx, path, arguments...)
+	command.Env = append(os.Environ(), "LC_ALL=C")
 	var stdout, stderr strings.Builder
 	command.Stdout = &stdout
 	command.Stderr = &stderr
