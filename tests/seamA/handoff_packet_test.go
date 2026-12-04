@@ -1011,7 +1011,10 @@ func TestTheDeclaredBoundariesAndResidualRisksAreStated(t *testing.T) {
 		statementOf(t, declared, handoff.BoundaryReviewedWidenings)
 		statementOf(t, declared, handoff.BoundaryNoNativeRollback)
 		statementOf(t, declared, handoff.BoundaryPayloadBoundary)
-		statementOf(t, declared, handoff.BoundaryPreconditions)
+		preconditions := statementOf(t, declared, handoff.BoundaryPreconditions)
+		if !strings.Contains(preconditions, "systemd-sysusers") || !strings.Contains(preconditions, "never creates it over the verified SSH route") {
+			t.Fatalf("the account precondition boundary = %q, want the mechanism that creates the account and the route that never does", preconditions)
+		}
 		statementOf(t, declared, handoff.BoundaryIntegrityAids)
 
 		risks := items(t, boundaries["residual_risks"])
