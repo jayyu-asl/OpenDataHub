@@ -7,20 +7,20 @@ import (
 )
 
 const (
-	BoundaryPackageEntryTrust    = "package_entry_trusts_the_signed_repository"
-	BoundaryAdmittedWildcards    = "every_emitted_wildcard_shape_is_declared"
-	BoundaryWildcardSpansPaths   = "a_wildcard_spans_separators_and_traversal"
-	BoundaryVariableCountEntry   = "a_variable_count_entry_admits_instances"
-	BoundaryBundleEntriesRun     = "bundle_entries_run_after_the_content_digest_is_verified"
-	BoundaryPlacedManifestTrust  = "the_agent_trusts_the_placed_role_manifest"
-	BoundaryEnglishClassifying   = "refusal_classification_reads_english_sudo_output"
-	BoundaryPartialEffect        = "no_partial_effect_is_per_refused_effect"
-	BoundaryOperationOnlyRefusal = "an_operation_only_policy_refusal_attempted_nothing"
-	BoundaryReviewedWidenings    = "reviewed_widenings_are_visible_in_the_emitted_list"
-	BoundaryNoNativeRollback     = "switching_bundles_establishes_no_rollback"
-	BoundaryPayloadBoundary      = "deployed_data_lives_outside_the_immutable_payload"
-	BoundaryPreconditions        = "principal_a_is_created_only_when_absent"
-	BoundaryIntegrityAids        = "scans_and_checksums_are_never_legal_clearance"
+	BoundaryPackageEntryTrust     = "package_entry_trusts_the_signed_repository"
+	BoundaryAdmittedWildcards     = "every_emitted_wildcard_shape_is_declared"
+	BoundaryWildcardSpansPaths    = "a_wildcard_spans_separators_and_traversal"
+	BoundaryVariableCountEntry    = "a_variable_count_entry_admits_instances"
+	BoundaryBundleEntriesRun      = "bundle_entries_run_after_the_content_digest_is_verified"
+	BoundaryPlacedManifestTrust   = "the_agent_trusts_the_placed_role_manifest"
+	BoundaryRefusalClassification = "refusal_classification_is_locale_independent"
+	BoundaryPartialEffect         = "no_partial_effect_is_per_refused_effect"
+	BoundaryOperationOnlyRefusal  = "an_operation_only_policy_refusal_attempted_nothing"
+	BoundaryReviewedWidenings     = "reviewed_widenings_are_visible_in_the_emitted_list"
+	BoundaryNoNativeRollback      = "switching_bundles_establishes_no_rollback"
+	BoundaryPayloadBoundary       = "deployed_data_lives_outside_the_immutable_payload"
+	BoundaryPreconditions         = "principal_a_is_created_only_when_absent"
+	BoundaryIntegrityAids         = "scans_and_checksums_are_never_legal_clearance"
 
 	RiskWidestAdmission    = "w3_is_the_widest_admission"
 	RiskSharedListInert    = "a_shared_list_is_inert_where_the_family_does_not_run"
@@ -77,15 +77,15 @@ func (s *Service) boundariesSection() Boundaries {
 			},
 			{
 				ID:        BoundaryBundleEntriesRun,
-				Statement: "The bundle configuration and unit entries are executed by the approved offline install operation, once per role the host intends, only after the Manager has read the placed tree over the verified route, reproduced its content digest and refused a mismatch; the list carries no per-bundle `sha256sum --check` entry because `sha256sum -c` reads its names in a working directory sudo does not carry.",
+				Statement: "The bundle configuration and unit entries are executed by the approved offline install operation, once per role the host intends, only after the Manager has read the placed tree over the verified route, reproduced its content digest and refused a mismatch; the list carries no per-bundle `sha256sum --check` entry because `sha256sum -c` reads its names in a working directory sudo does not carry. Like a variable-count unit entry, each of these entries is not executed character for character either: the operation expands its source wildcard to the concrete files it read from the bundle on the host and runs that argument vector, which the emitted entry admits.",
 			},
 			{
 				ID:        BoundaryPlacedManifestTrust,
-				Statement: "The Agent admits effects from the Role Manifest as placed on the host, without verifying its digest; what it may run stays bounded by that host's List B.",
+				Statement: "The Agent verifies the placed role manifest and its schema against the digest pinned in its own build, and refuses to start on a mismatch; the Manager-side verification at delivery install is unchanged.",
 			},
 			{
-				ID:        BoundaryEnglishClassifying,
-				Statement: "Refusal classification reads English `sudo` output: the Agent runs its commands in the C locale, while a denial the Manager reads in another language is recorded as a command failure and never as a gap.",
+				ID:        BoundaryRefusalClassification,
+				Statement: "Refusal classification is locale-independent on the Manager side: it reads no `sudo` text and classifies by the exit status of a `sudo -n -l -- <argv>` probe over the same route, so a denial written in any language is what it is. The Agent keeps its own rule and reads the text of its own invocations under `LC_ALL=C`.",
 			},
 			{
 				ID:        BoundaryPartialEffect,
