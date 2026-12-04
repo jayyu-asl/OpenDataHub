@@ -37,6 +37,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore/keystoretest"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilegepreflight"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
@@ -57,6 +58,9 @@ const (
 	t0Password    = "correct horse battery staple"
 
 	t0Lease = time.Minute
+
+	roleManifestPath = "../../contracts/roles/starter-set.json"
+	roleSchemaPath   = "../../contracts/roles/role-manifest.schema.json"
 )
 
 type clock struct {
@@ -105,15 +109,30 @@ type fixture struct {
 func declaredDerivation(t *testing.T) privilege.Derivation {
 	t.Helper()
 
-	manifest, err := rolemanifest.Load("../../contracts/roles/starter-set.json", "../../contracts/roles/role-manifest.schema.json")
+	manifest, err := rolemanifest.Load(roleManifestPath, roleSchemaPath)
 	if err != nil {
 		t.Fatalf("load the declared role manifest: %v", err)
 	}
 	return privilege.NewDerivation(manifest)
 }
 
-func newFixture(t *testing.T, db *store.DB, dsn string) *fixture {
+type fixtureOption func(*fixtureOptions)
+
+type fixtureOptions struct {
+	preflight bool
+}
+
+func withPrivilegePreflight() fixtureOption {
+	return func(options *fixtureOptions) { options.preflight = true }
+}
+
+func newFixture(t *testing.T, db *store.DB, dsn string, options ...fixtureOption) *fixture {
 	t.Helper()
+
+	settings := fixtureOptions{}
+	for _, option := range options {
+		option(&settings)
+	}
 
 	root := t.TempDir()
 	for _, name := range []string{"data", "state"} {
@@ -150,11 +169,28 @@ agent:
 	if err != nil {
 		t.Fatalf("build the epoch service: %v", err)
 	}
-	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: authority, Lease: t0Lease, Derivation: declaredDerivation(t)})
+	var preflight *privilegepreflight.Service
+	var recorder attempt.PrivilegeRecorder
+	var gate operation.PrivilegeGate
+	if settings.preflight {
+		manifest, err := rolemanifest.Load(roleManifestPath, roleSchemaPath)
+		if err != nil {
+			t.Fatalf("load the role manifest: %v", err)
+		}
+		preflight, err = privilegepreflight.New(privilegepreflight.Options{DB: db, Manifest: manifest, Epoch: authority})
+		if err != nil {
+			t.Fatalf("build the privilege preflight service: %v", err)
+		}
+		recorder = preflight
+		gate = preflight
+	}
+
+	derivation := declaredDerivation(t)
+	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: authority, Lease: t0Lease, Derivation: derivation, Privileges: recorder})
 	if err != nil {
 		t.Fatalf("build the attempt manager: %v", err)
 	}
-	operations, err := operation.New(operation.Options{DB: db, Epoch: authority, Attempts: attempts, Derivation: declaredDerivation(t)})
+	operations, err := operation.New(operation.Options{DB: db, Epoch: authority, Attempts: attempts, Derivation: derivation, Privileges: gate})
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}
@@ -185,6 +221,7 @@ agent:
 		Epoch:     authority,
 		Inventory: inventoryService,
 		Operation: operations,
+		Preflight: preflight,
 		Compat:    compatService,
 	})
 	server := httptest.NewServer(registry.Handler(accounts))
@@ -292,14 +329,14 @@ type enrolledAgent struct {
 	certificate *tls.Certificate
 }
 
-func (f *fixture) enrol(t *testing.T) enrolledAgent {
+func (f *fixture) enrol(t *testing.T, intended ...inventory.IntendedRole) enrolledAgent {
 	t.Helper()
 
 	ctx := context.Background()
 	if _, err := f.inventory.CreateCluster(ctx, f.administrator(), t0Cluster); err != nil {
 		t.Fatalf("create the cluster: %v", err)
 	}
-	host, err := f.inventory.CreateHost(ctx, f.administrator(), t0Cluster, t0HostName, t0Fingerprint, nil)
+	host, err := f.inventory.CreateHost(ctx, f.administrator(), t0Cluster, t0HostName, t0Fingerprint, intended)
 	if err != nil {
 		t.Fatalf("create the host: %v", err)
 	}

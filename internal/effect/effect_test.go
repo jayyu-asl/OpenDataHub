@@ -147,3 +147,38 @@ func TestOnlyAMeasuredStateCanProveTheEffectIsNotInPlace(t *testing.T) {
 		}
 	}
 }
+
+func TestReadingEffectivePrivilegesIsAnEffectThatRunsNoCommand(t *testing.T) {
+	if !effect.ProbeKnown(effect.ProbeEffectivePrivileges) {
+		t.Fatal("the effective privileges probe is outside the vocabulary")
+	}
+	kind, ok := effect.Kind(effect.ProbeEffectivePrivileges, "listed")
+	if !ok {
+		t.Fatal("the effective privileges probe derived no effect")
+	}
+	if got := effect.KindName(kind); got != "privilege_list" {
+		t.Fatalf("kind = %s, want privilege_list", got)
+	}
+	if verb, runs := effect.SystemctlVerb(kind); runs {
+		t.Fatalf("the read carries the systemctl verb %q, want none", verb)
+	}
+}
+
+func TestTheEffectivePrivilegesReadSatisfiesWhateverItReports(t *testing.T) {
+	for _, observed := range []string{effect.StateListed, effect.StateNoEffectivePrivileges, effect.StateListingUnreadable} {
+		if !effect.Satisfies(effect.ProbeEffectivePrivileges, "listed", observed) {
+			t.Fatalf("%s did not satisfy the read", observed)
+		}
+		if !effect.ProbeSatisfied(effect.ProbeEffectivePrivileges, observed) {
+			t.Fatalf("%s was not a satisfied read", observed)
+		}
+		if effect.ObservedNotApplied(effect.ProbeEffectivePrivileges, "listed", observed) {
+			t.Fatalf("%s proved an effect absent", observed)
+		}
+	}
+	for _, observed := range []string{"", "active", "native_error=abc"} {
+		if effect.Satisfies(effect.ProbeEffectivePrivileges, "listed", observed) {
+			t.Fatalf("%q satisfied the read", observed)
+		}
+	}
+}

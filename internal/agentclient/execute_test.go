@@ -616,3 +616,114 @@ func TestTheAgentHoldsNoWritePathToSudoers(t *testing.T) {
 		}
 	}
 }
+
+const agentListing = `Matching Defaults entries for odh-agent on node-a:
+    !visiblepw, always_set_home, !requiretty
+
+User odh-agent may run the following commands on node-a:
+    (root) NOPASSWD: /usr/bin/systemctl start odh-datanode-*.service
+    (root) NOPASSWD: /usr/bin/systemctl restart odh-namenode-nn1.service
+`
+
+func TestTheEffectivePrivilegesReadListsAndRunsNothing(t *testing.T) {
+	commands := &recorder{answer: map[string]string{
+		entry.SudoPath + " -n -l": agentListing,
+	}}
+	executor := agentclient.Executor{Run: commands.run}
+
+	worked := executor.Execute(context.Background(), &agentv1.Effect{Kind: effect.KindPrivilegeList}, effect.ProbeEffectivePrivileges)
+	if worked.RefusalKind != "" {
+		t.Fatalf("worked = %+v, want the read to be reported, never refused", worked)
+	}
+	if worked.ObservedState != effect.StateListed {
+		t.Fatalf("observed state = %q, want %q", worked.ObservedState, effect.StateListed)
+	}
+	if len(commands.calls) != 1 {
+		t.Fatalf("commands = %+v, want the single listing command", commands.calls)
+	}
+	if commands.calls[0].path != entry.SudoPath || commands.calls[0].commandLine() != "/usr/bin/sudo -n -l" {
+		t.Fatalf("the read ran %q, want %s", commands.calls[0].commandLine(), "/usr/bin/sudo -n -l")
+	}
+	want := []string{
+		"/usr/bin/systemctl start odh-datanode-*.service",
+		"/usr/bin/systemctl restart odh-namenode-nn1.service",
+	}
+	if strings.Join(worked.EffectivePrivileges, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("effective privileges = %+v, want %+v", worked.EffectivePrivileges, want)
+	}
+}
+
+func TestAPrincipalWithoutSudoIsReportedRatherThanFailed(t *testing.T) {
+	refusals := []string{
+		"sudo: a password is required",
+		"sudo: odh-agent is not in the sudoers file.",
+		"sudo: Sorry, user odh-agent may not run sudo on node-a.",
+	}
+	for _, message := range refusals {
+		commands := &recorder{fail: map[string]error{entry.SudoPath + " -n -l": errors.New(message)}}
+		executor := agentclient.Executor{Run: commands.run}
+
+		worked := executor.Execute(context.Background(), &agentv1.Effect{Kind: effect.KindPrivilegeList}, effect.ProbeEffectivePrivileges)
+		if worked.RefusalKind != "" {
+			t.Fatalf("%q refused the read with %+v, want a report", message, worked)
+		}
+		if worked.ObservedState != effect.StateNoEffectivePrivileges {
+			t.Fatalf("%q observed %q, want %q", message, worked.ObservedState, effect.StateNoEffectivePrivileges)
+		}
+		if len(worked.EffectivePrivileges) != 0 {
+			t.Fatalf("%q reported privileges %+v, want none", message, worked.EffectivePrivileges)
+		}
+	}
+}
+
+func TestAListingThatCannotBeReadIsNeverCoverage(t *testing.T) {
+	commands := &recorder{answer: map[string]string{
+		entry.SudoPath + " -n -l": "User odh-agent may run the following commands on node-a:\n    (root NOPASSWD: /usr/bin/systemctl start odh-datanode-*.service\n",
+	}}
+	executor := agentclient.Executor{Run: commands.run}
+
+	worked := executor.Execute(context.Background(), &agentv1.Effect{Kind: effect.KindPrivilegeList}, effect.ProbeEffectivePrivileges)
+	if worked.RefusalKind != "" {
+		t.Fatalf("worked = %+v, want the unreadable listing to be reported", worked)
+	}
+	if worked.ObservedState != effect.StateListingUnreadable {
+		t.Fatalf("observed state = %q, want %q", worked.ObservedState, effect.StateListingUnreadable)
+	}
+	if len(worked.EffectivePrivileges) != 0 {
+		t.Fatalf("effective privileges = %+v, want none", worked.EffectivePrivileges)
+	}
+}
+
+func TestAFailedReadIsACommandFailureAndNotAReport(t *testing.T) {
+	commands := &recorder{fail: map[string]error{entry.SudoPath + " -n -l": errors.New("exec: \"/usr/bin/sudo\": no such file or directory")}}
+	executor := agentclient.Executor{Run: commands.run}
+
+	worked := executor.Execute(context.Background(), &agentv1.Effect{Kind: effect.KindPrivilegeList}, effect.ProbeEffectivePrivileges)
+	if worked.RefusalKind != effect.RefusalCommandFailed {
+		t.Fatalf("worked = %+v, want command_failed", worked)
+	}
+}
+
+func TestTheEffectivePrivilegesReadCarriesNoUnitAndNoTarget(t *testing.T) {
+	refused := []*agentv1.Effect{
+		{Kind: effect.KindPrivilegeList, Unit: "odh-namenode-nn1.service"},
+		{Kind: effect.KindPrivilegeList, Target: "patroni"},
+	}
+	for _, work := range refused {
+		commands := &recorder{}
+		executor := agentclient.Executor{Run: commands.run}
+		worked := executor.Execute(context.Background(), work, effect.ProbeEffectivePrivileges)
+		if worked.RefusalKind != effect.RefusalPolicyRefused {
+			t.Fatalf("worked = %+v, want policy_refused", worked)
+		}
+		if len(commands.calls) != 0 {
+			t.Fatalf("commands = %+v, want no execution", commands.calls)
+		}
+	}
+
+	commands := &recorder{}
+	executor := agentclient.Executor{Run: commands.run}
+	if worked := executor.Execute(context.Background(), &agentv1.Effect{Kind: effect.KindPrivilegeList}, effect.ProbeUnitActive); worked.RefusalKind != effect.RefusalPolicyRefused {
+		t.Fatalf("worked = %+v, want the read to refuse another probe", worked)
+	}
+}
