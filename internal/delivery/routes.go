@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -31,7 +32,7 @@ type RunInstallRequest struct {
 }
 
 type TransitionRequest struct {
-	State         string `json:"state"`
+	State         State  `json:"state"`
 	MediaRevision string `json:"media_revision,omitempty"`
 	Claim         string `json:"claim,omitempty"`
 }
@@ -252,6 +253,10 @@ func principalOf(w http.ResponseWriter, r *http.Request) (api.Principal, bool) {
 func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	if err := decoder.Decode(target); err != nil {
+		if errors.Is(err, ErrUnknownState) {
+			api.Fail(w, r, http.StatusBadRequest, api.CodeInvalidRequest, map[string]string{"field": "state", "reason": ReasonUnknownState})
+			return false
+		}
 		api.Fail(w, r, http.StatusBadRequest, api.CodeInvalidRequest, map[string]string{"field": "body"})
 		return false
 	}

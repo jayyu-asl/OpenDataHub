@@ -218,7 +218,7 @@ func t0SignedDistribution(t *testing.T, mediaRoot string, bundles map[string]map
 	}, pinned
 }
 
-func t0Transition(t *testing.T, f *fixture, token string, hostID string, bundle string, state string, extra map[string]any) (int, string) {
+func t0Transition(t *testing.T, f *fixture, token string, hostID string, bundle string, state delivery.State, extra map[string]any) (int, string) {
 	t.Helper()
 
 	body := map[string]any{"state": state}
@@ -364,7 +364,7 @@ func runDELIVOFF(t *testing.T) {
 			t.Fatalf("the customer repository install ran as %s with exit %d (%s)", accountA, result.ExitCode, result.Stderr)
 		}
 
-		for _, state := range []string{delivery.StateDownloaded, delivery.StateVerified, delivery.StateDistributedStaged, delivery.StateSelectedActive} {
+		for _, state := range []delivery.State{delivery.StateDownloaded, delivery.StateVerified, delivery.StateDistributedStaged, delivery.StateSelectedActive} {
 			extra := map[string]any{}
 			if state == delivery.StateDownloaded || state == delivery.StateVerified {
 				extra["media_revision"] = delivMediaRev
