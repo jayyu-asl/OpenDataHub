@@ -53,6 +53,7 @@ type roleHost struct {
 	exists   map[string]bool
 	mounts   []fakeMount
 	listing  string
+	failures map[string]string
 }
 
 func newRoleHost(t *testing.T, authorized ssh.PublicKey, listing string) *roleHost {
@@ -80,11 +81,12 @@ func newRoleHost(t *testing.T, authorized ssh.PublicKey, listing string) *roleHo
 		accounts: map[string]string{
 			"odh-manager": "odh-manager:x:1000:1000::/var/lib/odh-manager:/sbin/nologin",
 		},
-		groups:  map[string]string{"odh-manager": "odh-manager:x:1000:"},
-		paths:   map[string]string{},
-		exists:  map[string]bool{},
-		mounts:  []fakeMount{{target: "/", source: "/dev/sda1", fstype: "xfs", availableKB: 20480000}},
-		listing: listing,
+		groups:   map[string]string{"odh-manager": "odh-manager:x:1000:"},
+		paths:    map[string]string{},
+		exists:   map[string]bool{},
+		mounts:   []fakeMount{{target: "/", source: "/dev/sda1", fstype: "xfs", availableKB: 20480000}},
+		listing:  listing,
+		failures: map[string]string{},
 	}
 	go host.serve(signer, authorized)
 	return host
@@ -262,6 +264,9 @@ func (h *roleHost) df() string {
 }
 
 func (h *roleHost) privileged(argv []string) (string, string, int) {
+	if stderr, failing := h.failures[argv[0]]; failing {
+		return "", stderr, 1
+	}
 	switch argv[0] {
 	case entry.GroupaddPath:
 		h.nextID++
@@ -334,6 +339,12 @@ func (h *roleHost) path(path, state string) {
 	defer h.mu.Unlock()
 	h.paths[path] = state
 	h.exists[path] = true
+}
+
+func (h *roleHost) failOn(command, stderr string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.failures[command] = stderr
 }
 
 func (h *roleHost) directory(path string) {
@@ -803,6 +814,29 @@ func TestAnEffectivePrivilegeGapStopsRolePreparationBeforeTheFirstChange(t *test
 		}
 		if commands := host.privilegedCommands(); len(commands) != 0 {
 			t.Fatalf("the host executed %v before the gap was reported", commands)
+		}
+	})
+}
+
+func TestAFailureThatMerelyResemblesADenialIsACommandFailure(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		emitted := deploymentEmitted(t)
+		key := writePrincipalKey(t)
+		host := newRoleHost(t, principalPublicKey(t, key), listingOf(emitted))
+		host.failOn(entry.GroupaddPath, "groupadd: the group is not allowed to be created by this service\n")
+		f := newRolePreparationFixture(t, db, host, emitted, key)
+
+		token := operatorToken(t, f.fixture)
+		hostID := seedRoleHost(t, f, token, "localhost", host.fingerprint, []map[string]any{
+			{"role": "namenode", "instance": "nn1"},
+		})
+
+		submitted := submitRolePreparation(t, f, token, hostID, "role-preparation-resembles-a-denial")
+		report := runRole(t, f, token, hostID, submitted, "namenode")
+
+		accounts := stepReportOf(t, report, "accounts/namenode/"+clusterA+"-namenode-nn1")
+		if accounts["refusal_kind"] != "command_failed" || accounts["reason"] != roleprep.ReasonCommandFailed {
+			t.Fatalf("a failure sudo did not write was recorded as %v: %v", accounts["refusal_kind"], accounts)
 		}
 	})
 }

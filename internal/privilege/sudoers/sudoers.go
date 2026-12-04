@@ -30,6 +30,41 @@ var tags = map[string]bool{
 
 var rootIdentities = map[string]bool{"root": true, "ALL": true, "#0": true}
 
+var sudoOrigins = []string{"sudo:", "sorry, user "}
+
+var sudoDenials = []string{
+	"a password is required",
+	"is not in the sudoers file",
+	"is not allowed to run sudo on",
+	"may not run sudo on",
+	"is not allowed to execute",
+	"no tty present",
+}
+
+func Refused(stderr string) bool {
+	for _, line := range strings.Split(stderr, "\n") {
+		message := strings.ToLower(strings.TrimSpace(line))
+		if !sudoOriginated(message) {
+			continue
+		}
+		for _, denial := range sudoDenials {
+			if strings.Contains(message, denial) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func sudoOriginated(message string) bool {
+	for _, origin := range sudoOrigins {
+		if strings.HasPrefix(message, origin) {
+			return true
+		}
+	}
+	return false
+}
+
 type Grant struct {
 	Runas   string
 	Tags    []string
