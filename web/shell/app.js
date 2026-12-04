@@ -5,19 +5,44 @@
   var CSRF_HEADER = "X-CSRF-Token";
   var LANGUAGES = ["en", "zh"];
   var DEFAULT_LANGUAGE = "en";
+  var LANGUAGE_KEY = "odh.shell.language";
   var PANELS = ["sign-in-panel", "session-panel", "lock-panel"];
-  var LOCK_CODES = ["session_locked", "session_expired"];
-  var CSRF_CODES = ["csrf_invalid"];
-  var SIGN_IN_CODES = ["unauthorized", "token_revoked", "bootstrap_required"];
+  var NOTICE_TARGETS = [
+    { codes: ["session_locked", "session_expired"], target: "lock-panel" },
+    { codes: ["csrf_invalid", "unauthorized", "token_revoked", "bootstrap_required"], target: "sign-in-panel" }
+  ];
 
   var state = {
     csrfToken: "",
-    language: DEFAULT_LANGUAGE,
+    language: storedLanguage(),
     catalogues: {},
     session: null,
     lockedCode: "",
     noticeKey: ""
   };
+
+  function languageStorage() {
+    try {
+      return globalThis.localStorage;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function storedLanguage() {
+    var storage = languageStorage();
+    var stored = storage ? storage.getItem(LANGUAGE_KEY) : null;
+    return LANGUAGES.indexOf(stored) >= 0 ? stored : DEFAULT_LANGUAGE;
+  }
+
+  function noticeTarget(code) {
+    for (var index = 0; index < NOTICE_TARGETS.length; index += 1) {
+      if (NOTICE_TARGETS[index].codes.indexOf(code) >= 0) {
+        return NOTICE_TARGETS[index].target;
+      }
+    }
+    return "";
+  }
 
   function text(key) {
     return globalThis.odhI18n.translate(state.catalogues, state.language, key);
@@ -87,34 +112,17 @@
   }
 
   function failWith(code) {
-    if (LOCK_CODES.indexOf(code) >= 0) {
-      state.session = null;
-      state.csrfToken = "";
-      state.lockedCode = code;
-      state.noticeKey = "";
-      showPanel("lock-panel");
-      render();
-      return;
-    }
-    if (CSRF_CODES.indexOf(code) >= 0) {
-      state.session = null;
-      state.csrfToken = "";
-      state.lockedCode = "";
+    var target = noticeTarget(code);
+    if (target === "") {
       state.noticeKey = code;
-      showPanel("sign-in-panel");
       render();
       return;
     }
-    if (SIGN_IN_CODES.indexOf(code) >= 0) {
-      state.session = null;
-      state.csrfToken = "";
-      state.lockedCode = "";
-      state.noticeKey = code;
-      showPanel("sign-in-panel");
-      render();
-      return;
-    }
-    state.noticeKey = code;
+    state.session = null;
+    state.csrfToken = "";
+    state.lockedCode = target === "lock-panel" ? code : "";
+    state.noticeKey = target === "lock-panel" ? "" : code;
+    showPanel(target);
     render();
   }
 
@@ -172,6 +180,15 @@
     state.catalogues = loaded;
   }
 
+  function chooseLanguage(language) {
+    state.language = language;
+    var storage = languageStorage();
+    if (storage) {
+      storage.setItem(LANGUAGE_KEY, language);
+    }
+    render();
+  }
+
   function bind() {
     element("sign-in-form").addEventListener("submit", function (event) {
       event.preventDefault();
@@ -188,8 +205,7 @@
     });
     document.querySelectorAll("[data-language]").forEach(function (button) {
       button.addEventListener("click", function () {
-        state.language = button.getAttribute("data-language");
-        render();
+        chooseLanguage(button.getAttribute("data-language"));
       });
     });
   }
