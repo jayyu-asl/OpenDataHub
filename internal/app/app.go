@@ -41,6 +41,14 @@ type Dependencies struct {
 }
 
 func Registry(deps Dependencies) *api.Registry {
+	return assemble(deps, false)
+}
+
+func Spec() ([]byte, error) {
+	return assemble(Dependencies{}, true).Spec()
+}
+
+func assemble(deps Dependencies, document bool) *api.Registry {
 	registry := api.NewRegistry()
 	api.RegisterStatus(registry, api.StatusDeps{
 		Version: version.Current(),
@@ -55,17 +63,15 @@ func Registry(deps Dependencies) *api.Registry {
 	privilegepreflight.Register(registry, deps.Preflight)
 	bootstrap.Register(registry, deps.Bootstrap)
 	roleprep.Register(registry, deps.RolePrep)
-	delivery.Register(registry, deps.Delivery)
+	if deps.Delivery != nil || document {
+		delivery.Register(registry, deps.Delivery)
+	}
 	handoff.Register(registry, deps.Handoff)
 	compat.Register(registry, deps.Compat)
 	if deps.UI != nil {
 		registry.SetFallback(deps.UI)
 	}
 	return registry
-}
-
-func Spec() ([]byte, error) {
-	return Registry(Dependencies{}).Spec()
 }
 
 func (d Dependencies) Authorizer() api.Authorizer {
