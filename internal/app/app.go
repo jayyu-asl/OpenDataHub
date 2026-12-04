@@ -13,6 +13,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
+	"github.com/jayyu-asl/OpenDataHub/internal/handoff"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
@@ -35,6 +36,7 @@ type Dependencies struct {
 	Bootstrap *bootstrap.Service
 	RolePrep  *roleprep.Service
 	Delivery  *delivery.Service
+	Handoff   *handoff.Service
 	Compat    *compat.Service
 }
 
@@ -54,6 +56,7 @@ func Registry(deps Dependencies) *api.Registry {
 	bootstrap.Register(registry, deps.Bootstrap)
 	roleprep.Register(registry, deps.RolePrep)
 	delivery.Register(registry, deps.Delivery)
+	handoff.Register(registry, deps.Handoff)
 	compat.Register(registry, deps.Compat)
 	if deps.UI != nil {
 		registry.SetFallback(deps.UI)
