@@ -15,16 +15,20 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
+type State string
+
 const (
-	StateDownloaded        = "downloaded"
-	StateVerified          = "verified"
-	StateDistributedStaged = "distributed_staged"
-	StateSelectedActive    = "selected_active"
-	StateActuallyRunning   = "actually_running"
-	StateValidated         = "validated"
+	StateDownloaded        State = "downloaded"
+	StateVerified          State = "verified"
+	StateDistributedStaged State = "distributed_staged"
+	StateSelectedActive    State = "selected_active"
+	StateActuallyRunning   State = "actually_running"
+	StateValidated         State = "validated"
 )
 
-var activationStates = []string{
+var ErrUnknownState = errors.New("delivery: unknown activation state")
+
+var activationStates = []State{
 	StateDownloaded,
 	StateVerified,
 	StateDistributedStaged,
@@ -33,12 +37,60 @@ var activationStates = []string{
 	StateValidated,
 }
 
-var prerequisites = map[string]string{
+var prerequisites = map[State]State{
 	StateVerified:          StateDownloaded,
 	StateDistributedStaged: StateVerified,
 	StateSelectedActive:    StateDistributedStaged,
 	StateActuallyRunning:   StateSelectedActive,
 	StateValidated:         StateActuallyRunning,
+}
+
+func ParseState(name string) (State, error) {
+	state := State(name)
+	if !state.Admitted() {
+		return "", fmt.Errorf("%w: %q", ErrUnknownState, name)
+	}
+	return state, nil
+}
+
+func (s *State) Scan(value any) error {
+	var name string
+	switch stored := value.(type) {
+	case string:
+		name = stored
+	case []byte:
+		name = string(stored)
+	default:
+		return fmt.Errorf("%w: cannot read a %T", ErrUnknownState, value)
+	}
+	state, err := ParseState(name)
+	if err != nil {
+		return err
+	}
+	*s = state
+	return nil
+}
+
+func (s *State) UnmarshalJSON(data []byte) error {
+	var name string
+	if err := json.Unmarshal(data, &name); err != nil {
+		return err
+	}
+	state, err := ParseState(name)
+	if err != nil {
+		return err
+	}
+	*s = state
+	return nil
+}
+
+func (s State) Admitted() bool {
+	for _, admitted := range activationStates {
+		if admitted == s {
+			return true
+		}
+	}
+	return false
 }
 
 type Evidence struct {
@@ -56,7 +108,7 @@ type RunningUnit struct {
 }
 
 type StateRecord struct {
-	State     string    `json:"state"`
+	State     State     `json:"state"`
 	ReachedAt time.Time `json:"reached_at"`
 	ReachedBy string    `json:"reached_by"`
 	Evidence  Evidence  `json:"evidence"`
@@ -93,7 +145,7 @@ type TransitionInput struct {
 	Cluster       string
 	HostID        string
 	BundleID      string
-	State         string
+	State         State
 	MediaRevision string
 	Claim         string
 	Principal     api.Principal
@@ -109,17 +161,8 @@ type RecoveryInput struct {
 	CorrelationID string
 }
 
-func StateAdmitted(state string) bool {
-	for _, admitted := range activationStates {
-		if admitted == state {
-			return true
-		}
-	}
-	return false
-}
-
 func (s *Service) Transition(ctx context.Context, input TransitionInput) (BundleState, error) {
-	if !StateAdmitted(input.State) {
+	if !input.State.Admitted() {
 		return BundleState{}, api.Deny(api.CodeInvalidRequest, map[string]string{"field": "state", "reason": ReasonUnknownState})
 	}
 	host, err := s.host(ctx, input.Cluster, input.HostID)
@@ -138,8 +181,8 @@ func (s *Service) Transition(ctx context.Context, input TransitionInput) (Bundle
 	if required, ordered := prerequisites[input.State]; ordered && !reached[required] {
 		return BundleState{}, api.Deny(api.CodeConflict, map[string]string{
 			"reason":   ReasonStatePrerequisite,
-			"state":    input.State,
-			"requires": required,
+			"state":    string(input.State),
+			"requires": string(required),
 		})
 	}
 
@@ -374,7 +417,7 @@ func (s *Service) states(ctx context.Context, activationID string) ([]StateRecor
 	return ordered, nil
 }
 
-func (s *Service) reachedStates(ctx context.Context, hostID, bundleID string) (map[string]bool, error) {
+func (s *Service) reachedStates(ctx context.Context, hostID, bundleID string) (map[State]bool, error) {
 	rows, err := s.db.SQL().QueryContext(ctx, s.db.Rebind(
 		"SELECT st.state FROM bundle_activation_state st JOIN bundle_activation a ON a.activation_id = st.activation_id WHERE a.host_id = ? AND a.bundle_id = ?"), hostID, bundleID)
 	if err != nil {
@@ -382,9 +425,9 @@ func (s *Service) reachedStates(ctx context.Context, hostID, bundleID string) (m
 	}
 	defer func() { _ = rows.Close() }()
 
-	reached := map[string]bool{}
+	reached := map[State]bool{}
 	for rows.Next() {
-		var state string
+		var state State
 		if err := rows.Scan(&state); err != nil {
 			return nil, fmt.Errorf("delivery: cannot read a reached state: %w", err)
 		}
@@ -406,7 +449,7 @@ func (s *Service) recordedRuntime(ctx context.Context, hostID, bundleID string) 
 	defer func() { _ = rows.Close() }()
 
 	if !rows.Next() {
-		return nil, api.Deny(api.CodeConflict, map[string]string{"reason": ReasonStatePrerequisite, "state": StateValidated, "requires": StateActuallyRunning})
+		return nil, api.Deny(api.CodeConflict, map[string]string{"reason": ReasonStatePrerequisite, "state": string(StateValidated), "requires": string(StateActuallyRunning)})
 	}
 	var evidence string
 	if err := rows.Scan(&evidence); err != nil {
@@ -453,7 +496,7 @@ func (s *Service) recordState(ctx context.Context, input TransitionInput, hostID
 			Action:          actionActivationState,
 			ObjectType:      objectActivation,
 			ObjectID:        activationID,
-			NewState:        input.State,
+			NewState:        string(input.State),
 			ControllerEpoch: s.epochValue(),
 			CorrelationID:   input.CorrelationID,
 			Detail: map[string]any{
@@ -517,7 +560,7 @@ func (s *Service) activation(ctx context.Context, tx *sql.Tx, hostID, bundleID, 
 	return activationID, nil
 }
 
-func (s *Service) state(ctx context.Context, tx *sql.Tx, activationID, state, reachedBy, evidence string) error {
+func (s *Service) state(ctx context.Context, tx *sql.Tx, activationID string, state State, reachedBy, evidence string) error {
 	var recorded string
 	query := store.Bind(s.db.Engine(), "SELECT state_id FROM bundle_activation_state WHERE activation_id = ? AND state = ?")
 	err := tx.QueryRowContext(ctx, query, activationID, state).Scan(&recorded)

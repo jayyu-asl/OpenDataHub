@@ -50,7 +50,7 @@ func activatedEnvironment(t *testing.T, db *store.DB) (*deliveryEnvironment, str
 	return env, token, hostID
 }
 
-func requireTransition(t *testing.T, response apiResponse, state string) map[string]any {
+func requireTransition(t *testing.T, response apiResponse, state delivery.State) map[string]any {
 	t.Helper()
 
 	if response.Status != http.StatusOK {
@@ -66,7 +66,7 @@ func TestTheSixActivationStatesAreDistinctAndSeparatelyVisible(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env, token, hostID := activatedEnvironment(t, db)
 
-		order := []string{
+		order := []delivery.State{
 			delivery.StateDownloaded,
 			delivery.StateVerified,
 			delivery.StateDistributedStaged,
@@ -136,12 +136,16 @@ func TestAStateCannotBeReachedBeforeTheStateItDependsOn(t *testing.T) {
 		response := transition(t, env.deliveryFixture, token, hostID, "hadoop", delivery.StateValidated, nil)
 		requireRefusal(t, response, http.StatusConflict, api.CodeConflict)
 		_, params := refusal(t, response)
-		if params["reason"] != delivery.ReasonStatePrerequisite || params["requires"] != delivery.StateActuallyRunning {
+		if params["reason"] != delivery.ReasonStatePrerequisite || params["requires"] != string(delivery.StateActuallyRunning) {
 			t.Fatalf("refusal = %v, want the unmet prerequisite", params)
 		}
 
-		unknown := transition(t, env.deliveryFixture, token, hostID, "hadoop", "installed", nil)
+		unknown := transition(t, env.deliveryFixture, token, hostID, "hadoop", delivery.State("installed"), nil)
 		requireRefusal(t, unknown, http.StatusBadRequest, api.CodeInvalidRequest)
+		_, params = refusal(t, unknown)
+		if params["field"] != "state" || params["reason"] != delivery.ReasonUnknownState {
+			t.Fatalf("refusal of the unknown state = %v, want the state field and the unknown-state reason", params)
+		}
 		if n := count(t, db, "SELECT count(*) FROM bundle_activation_state"); n != 0 {
 			t.Fatalf("recorded states = %d, want none", n)
 		}
@@ -204,7 +208,7 @@ func TestSelectingANewerBundleKeepsThePreviouslyActiveOne(t *testing.T) {
 		env, token, hostID := activatedEnvironment(t, db)
 		extra := map[string]any{"media_revision": "test-r1", "claim": distribution.ClaimSubset}
 
-		for _, state := range []string{
+		for _, state := range []delivery.State{
 			delivery.StateDownloaded,
 			delivery.StateVerified,
 			delivery.StateDistributedStaged,
@@ -214,7 +218,7 @@ func TestSelectingANewerBundleKeepsThePreviouslyActiveOne(t *testing.T) {
 		} {
 			requireTransition(t, transition(t, env.deliveryFixture, token, hostID, "hadoop", state, extra), state)
 		}
-		for _, state := range []string{
+		for _, state := range []delivery.State{
 			delivery.StateDownloaded,
 			delivery.StateVerified,
 			delivery.StateDistributedStaged,
@@ -280,7 +284,7 @@ func TestThePayloadRootHoldsNoMutableStatePathAndNoRollbackIsClaimed(t *testing.
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env, token, hostID := activatedEnvironment(t, db)
 		extra := map[string]any{"media_revision": "test-r1", "claim": distribution.ClaimSubset}
-		for _, state := range []string{
+		for _, state := range []delivery.State{
 			delivery.StateDownloaded,
 			delivery.StateVerified,
 			delivery.StateDistributedStaged,
