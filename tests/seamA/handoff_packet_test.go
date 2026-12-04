@@ -1,10 +1,12 @@
 package seama_test
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
+	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/handoff"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
@@ -24,7 +27,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
 
-const handoffPacketPath = "/api/v1/clusters/{cluster}/handoff-packet"
+const handoffAgentID = "agent-handoff"
 
 func clusterHandoffPacketPath(cluster string) string {
 	return "/api/v1/clusters/" + cluster + "/handoff-packet"
@@ -176,7 +179,7 @@ func seedHandoffHost(t *testing.T, env *handoffEnvironment, token, dnsName strin
 	t.Helper()
 
 	cluster := submit(t, env.fixture, token, clustersPath, map[string]any{"name": clusterA})
-	if cluster.Status != http.StatusCreated {
+	if cluster.Status != http.StatusCreated && cluster.Status != http.StatusConflict {
 		t.Fatalf("create cluster = %d (%s)", cluster.Status, cluster.Raw)
 	}
 	body := map[string]any{
@@ -314,4 +317,172 @@ func TestThePacketCarriesTheAccountHomeLoginAndPathLedgerOfEveryPlacedRole(t *te
 			t.Fatalf("the declared management path = %v", declared)
 		}
 	})
+}
+
+func TestThePrivilegeSectionIsTheEmittedFileThatIsInstalled(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		env := newHandoffEnvironment(t, db)
+		token := operatorToken(t, env.fixture)
+		seedHandoffHost(t, env, token, "localhost", roleReference("namenode", "nn1"))
+
+		packet := readPacket(t, env, token)
+		privilegeSection := object(t, packet["privilege"])
+
+		installed := map[string]string{}
+		for _, file := range env.emitted.Files() {
+			if !strings.HasPrefix(file.Path, privilege.SudoersDirectory+"/") {
+				continue
+			}
+			installed[file.Path] = file.Content
+		}
+		if len(installed) != 4 {
+			t.Fatalf("the emitted lists carry %d files under %s: %v", len(installed), privilege.SudoersDirectory, installed)
+		}
+
+		files := items(t, privilegeSection["files"])
+		if len(files) != len(installed) {
+			t.Fatalf("the packet carries %d privilege files, want the %d the generator emits", len(files), len(installed))
+		}
+		for _, item := range files {
+			file := object(t, item)
+			path, _ := file["path"].(string)
+			content, declared := installed[path]
+			if !declared {
+				t.Fatalf("the packet carries %s, which the generator does not emit", path)
+			}
+			if file["content"] != content {
+				t.Fatalf("the packet re-rendered %s instead of carrying the emitted bytes", path)
+			}
+		}
+
+		lists := items(t, privilegeSection["lists"])
+		if len(lists) != 2 {
+			t.Fatalf("the packet carries %d lists, want List A and List B: %v", len(lists), privilegeSection["lists"])
+		}
+		for _, item := range lists {
+			list := object(t, item)
+			path, _ := list["path"].(string)
+			if installed[path] == "" {
+				t.Fatalf("the list %v names no installed file", list)
+			}
+			if notes, _ := list["notes_path"].(string); installed[notes] == "" {
+				t.Fatalf("the list %v names no installed effect-note file", list)
+			}
+			if entries, _ := list["entries"].(float64); entries == 0 {
+				t.Fatalf("the list %v carries no entry", list)
+			}
+		}
+	})
+}
+
+func TestThePacketShowsWhereTheRecordedDeploymentDivergesFromTheManifest(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		env := newHandoffEnvironment(t, db)
+		token := operatorToken(t, env.fixture)
+		seedHandoffHost(t, env, token, "localhost", roleReference("namenode", "nn1"))
+		seedHandoffHost(t, env, token, "node-b.example.test", roleReference("namenode", "nn1"))
+
+		missing := "/usr/bin/systemctl start odh-namenode-nn1.service"
+		recordEffectivePrivileges(t, env.fixture, db, token, "localhost", effect.StateListed, withoutText(grantedListB(t), missing))
+
+		control := reviewedEntry(t, "start", "odh-namenode-nn1.service")
+		submitted := submit(t, env.fixture, token, clusterOperationsPath(clusterA), submitBody("handoff-refusal", map[string]any{
+			"steps": []any{map[string]any{
+				"name": "start-namenode",
+				"targets": []any{
+					operationTarget("namenode/localhost/nn1", "running", operation.ProbeUnitActive, operation.EffectSafelyRetransmittable),
+				},
+			}},
+		}))
+		if submitted.Status != http.StatusCreated {
+			t.Fatalf("submit the refused operation = %d (%s)", submitted.Status, submitted.Raw)
+		}
+		claimed, err := env.attempts.Claim(context.Background(), attempt.ClaimInput{AgentID: handoffAgentID, Host: "localhost"})
+		if err != nil {
+			t.Fatalf("claim the refused intent: %v", err)
+		}
+		if !claimed.HasWork {
+			t.Fatal("the approved operation carries no work to claim")
+		}
+		if _, err := env.attempts.Ack(context.Background(), handoffAgentID, claimed.AttemptID, claimed.Fence); err != nil {
+			t.Fatalf("ack the refused intent: %v", err)
+		}
+		decision, err := env.attempts.Result(context.Background(), attempt.ResultInput{
+			AgentID:           handoffAgentID,
+			AttemptID:         claimed.AttemptID,
+			Fence:             claimed.Fence,
+			Outcome:           effect.OutcomeFailed,
+			RefusalKind:       effect.RefusalPolicyRefused,
+			Probe:             operation.ProbeUnitActive,
+			ObservedState:     "native_error=" + sha256Of("the host refused"),
+			Operation:         effect.KindName(effect.KindUnitStart),
+			Command:           control.Text(),
+			MissingList:       control.Account,
+			MissingPrivileges: []string{control.Text()},
+		})
+		if err != nil {
+			t.Fatalf("record the policy refusal: %v", err)
+		}
+		if !decision.Accepted || decision.Reason != attempt.IntentFailed {
+			t.Fatalf("the refusal decided %+v, want a failed intent", decision)
+		}
+
+		packet := readPacket(t, env, token)
+		hosts := items(t, object(t, packet["privilege"])["hosts"])
+		if len(hosts) != 2 {
+			t.Fatalf("the packet carries %d hosts: %v", len(hosts), packet["privilege"])
+		}
+
+		recorded := hostPrivilege(t, packet, "localhost")
+		if recorded["state"] != effect.StateListed || recorded["account"] != "odh-agent" {
+			t.Fatalf("the recorded host = %v", recorded)
+		}
+		if granted, _ := recorded["granted"].(float64); int(granted) == 0 {
+			t.Fatalf("the recorded host carries no granted command: %v", recorded)
+		}
+		gaps := items(t, recorded["missing"])
+		if len(gaps) != 1 {
+			t.Fatalf("the recorded host carries %d gaps: %v", len(gaps), recorded["missing"])
+		}
+		gap := object(t, gaps[0])
+		if gap["entry"] != missing || gap["role"] != "namenode" || gap["instance"] != "nn1" {
+			t.Fatalf("the reported gap = %v, want the exact missing line", gap)
+		}
+		if gap["reason"] != privilegepreflight.ReasonNoListEntry || gap["account"] != "odh-agent" {
+			t.Fatalf("the reported gap names no list: %v", gap)
+		}
+
+		refusals := items(t, recorded["refusals"])
+		if len(refusals) != 1 {
+			t.Fatalf("the recorded host carries %d refusals: %v", len(refusals), recorded["refusals"])
+		}
+		refusal := object(t, refusals[0])
+		if refusal["kind"] != effect.RefusalPolicyRefused || refusal["command"] != control.Text() {
+			t.Fatalf("the recorded refusal = %v", refusal)
+		}
+		if refusal["missing_list"] != control.Account || refusal["operation"] != effect.KindName(effect.KindUnitStart) {
+			t.Fatalf("the recorded refusal names no list to amend: %v", refusal)
+		}
+
+		silent := hostPrivilege(t, packet, "node-b.example.test")
+		if silent["state"] != handoff.StateNotRecorded {
+			t.Fatalf("a host with no report = %v", silent)
+		}
+		if len(items(t, silent["missing"])) != 0 || len(items(t, silent["refusals"])) != 0 {
+			t.Fatalf("a host with no report carries gaps or refusals: %v", silent)
+		}
+	})
+}
+
+func hostPrivilege(t *testing.T, packet map[string]any, host string) map[string]any {
+	t.Helper()
+
+	for _, item := range items(t, object(t, packet["privilege"])["hosts"]) {
+		record := object(t, item)
+		if record["host"] == host {
+			return record
+		}
+	}
+	t.Fatalf("the packet carries no privilege record for %s: %v", host, packet["privilege"])
+	return nil
 }

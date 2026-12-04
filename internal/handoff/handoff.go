@@ -60,8 +60,9 @@ type Service struct {
 }
 
 type Packet struct {
-	Cluster string `json:"cluster"`
-	Ledger  Ledger `json:"ledger"`
+	Cluster   string    `json:"cluster"`
+	Ledger    Ledger    `json:"ledger"`
+	Privilege Privilege `json:"privilege"`
 }
 
 type Ledger struct {
@@ -141,6 +142,12 @@ func (s *Service) Packet(ctx context.Context, cluster string) (Packet, error) {
 		}
 		packet.Ledger.Roles = append(packet.Ledger.Roles, rows...)
 	}
+
+	section, err := s.privilegeSection(ctx, cluster, hosts)
+	if err != nil {
+		return Packet{}, err
+	}
+	packet.Privilege = section
 	return packet, nil
 }
 
