@@ -91,7 +91,7 @@ func TestAKilledAgentRedeliversItsResultWithoutASecondExecution(t *testing.T) {
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		patroni := startPatroniStub(t)
 		f := newFixture(t, database.DSN)
-		manager := start(t, controllerBinary, []string{"--config", f.config(t)}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager := f.startManager(t, controllerBinary, f.config(t))
 		waitForChannel(t, manager, f.agentAddress)
 
 		db := openDatabase(t, database.DSN)
@@ -156,7 +156,7 @@ func TestAKilledAgentRedeliversItsResultWithoutASecondExecution(t *testing.T) {
 			}
 		}
 
-		manager = start(t, controllerBinary, []string{"--config", f.config(t)}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager = f.startManager(t, controllerBinary, f.config(t))
 		waitForChannel(t, manager, f.agentAddress)
 		agent = start(t, agentBinary, []string{"run", "--config", ready.agentConfig}, nil)
 
