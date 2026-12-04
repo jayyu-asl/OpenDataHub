@@ -8,8 +8,8 @@ engines: postgres, mysql
 what_it_proves: Executed as the principal A account in a container with real sudo, an account, its home and the declared role paths are created only when absent and with their declared owner, group and mode, an existing account is reused untouched, a previously owned path, a missing required home, a UID conflict and a GID conflict are reported and never repaired, the independent role instance on the same host still completes, and a confirmed role data path is verified against the mounts the host actually has, refusing only the dependent role when the mount is dropped or the path is absent.
 what_it_does_not_prove: The admitted operating system's account, mount or sudo behaviour, or any accepted-estate result: the container's users, mount table and sudo build are not those of an admitted EL8 or EL9 host, no EL8 substrate is exercised here, the route that carries the Manager's commands is a stand-in for the verified SSH route, and the container's overlay root filesystem is not a customer's data disk.
 not_a_ledger_row: true
-recorded_at: 2026-12-04T14:15:02Z
-commit: 21099b0e38eff29a68b503659f85510340f2f237
+recorded_at: 2026-12-04T14:19:38Z
+commit: 63bcb69f35f5f4edc9a4af57778b9f8ebf0ea3ff
 run: go test -count=1 -run TestT0SelfChecks/ACCT ./tests/t0
 
 ## Observed
