@@ -8,8 +8,8 @@ engines: postgres, mysql
 what_it_proves: Executed as the principal A account in a container with real sudo, the admitted List A installation entries create the role account, its home and the declared role paths with their declared owner, group and mode, an Agent-only action and an unapproved action are refused by the host's own sudo with no protected state written, and a removed entry refuses the preparation before the first change and names the exact line to add.
 what_it_does_not_prove: The admitted operating system's sudo policy or any accepted-estate result: the container's sudo build, defaults and listpw behaviour are not those of an admitted EL8 or EL9 host, no unit action is executed because the container has no systemd as init, and the route that carries the Manager's commands is a stand-in for the verified SSH route.
 not_a_ledger_row: true
-recorded_at: 2026-12-04T14:06:54Z
-commit: da58c8d515b0a8828d594ed98608277f6eece75c
+recorded_at: 2026-12-04T14:18:58Z
+commit: 63bcb69f35f5f4edc9a4af57778b9f8ebf0ea3ff
 run: go test -count=1 -run TestT0SelfChecks/PRIV-A ./tests/t0
 
 ## Observed
