@@ -564,7 +564,10 @@ func TestBootstrapPreparesAHostAndEnrollsItsAgentThroughTheApi(t *testing.T) {
 			entry.SudoPath + " " + entry.NonInteractive + " " + entry.GroupaddPath + " --system odh-agent",
 			entry.SudoPath + " " + entry.NonInteractive + " " + entry.UseraddPath + " --system --no-create-home --gid odh-agent --home-dir /var/lib/odh-agent --shell " + entry.NologinShell + " odh-agent",
 			entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -d -m 0700 -o odh-manager -g odh-manager /var/lib/odh-manager/bootstrap",
-			entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh/agent/enrollment-token",
+			entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -d -m 0755 -o root -g root /etc/odh-agent/conf",
+			entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -d -m 0755 -o root -g root /etc/odh-agent/ca",
+			entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -d -m 0750 -o odh-agent -g odh-agent /var/lib/odh-agent",
+			entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh-agent/enrollment-token",
 			entry.SudoPath + " " + entry.NonInteractive + " " + entry.SystemctlPath + " start odh-agent-enroll.service",
 			entry.SudoPath + " " + entry.NonInteractive + " " + entry.SystemctlPath + " start odh-agent.service",
 		}
@@ -588,7 +591,7 @@ func TestBootstrapPreparesAHostAndEnrollsItsAgentThroughTheApi(t *testing.T) {
 		}
 
 		configuration := host.staged("/usr/bin/dd of=/var/lib/odh-manager/bootstrap/agent.yaml status=none")
-		for _, needle := range []string{"hostname: localhost", "role_manifest: /etc/odh/role-manifest.json", "ca_path: /etc/odh/ca.pem", "state_dir: /var/lib/odh/agent"} {
+		for _, needle := range []string{"hostname: localhost", "role_manifest: /etc/odh-agent/conf/role-manifest.json", "ca_path: /etc/odh-agent/ca/ca.pem", "state_dir: /var/lib/odh-agent"} {
 			if !strings.Contains(configuration, needle) {
 				t.Fatalf("the staged Agent configuration carries no %q:\n%s", needle, configuration)
 			}
@@ -649,7 +652,7 @@ func TestAHostKeyThatDoesNotMatchTheInventoryFingerprintIsRefusedBeforeAnyEffect
 func TestAnEffectivePrivilegeGapStopsTheBootstrapBeforeTheFirstChange(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
-		missing := entry.InstallPath + " -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh/agent/enrollment-token"
+		missing := entry.InstallPath + " -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh-agent/enrollment-token"
 		key := writePrincipalKey(t)
 		host := newFakeHost(t, principalPublicKey(t, key), listingOf(emitted, missing))
 		f := newBootstrapFixture(t, db, host, emitted, nil, key)
@@ -857,7 +860,7 @@ func TestAnExpiredEnrollmentTokenIsReissuedAndNeverExtended(t *testing.T) {
 
 		placements := 0
 		for _, command := range host.executed() {
-			if strings.HasSuffix(command, "/var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh/agent/enrollment-token") {
+			if strings.HasSuffix(command, "/var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh-agent/enrollment-token") {
 				placements++
 			}
 		}

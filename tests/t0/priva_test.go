@@ -157,21 +157,15 @@ func runPRIVA(t *testing.T) {
 		}
 
 		home := manifest.Roots.Home + "/" + family.Account
-		identifier := manifest.InstanceID(t0Cluster, instance)
 		if container.accountOf(family.Account) == "" {
 			t.Fatalf("the admitted account %s was not created in the container", family.Account)
 		}
 		if state := container.state(home); state != privilege.DirectoryState(privilege.HomePlacement(family.Account, family.Group)) {
 			t.Fatalf("the home %s is %q, want the declared owner, group and mode", home, state)
 		}
-		for _, root := range instance.PathRoots {
-			base, declared := manifest.Roots.Get(root)
-			if !declared {
-				t.Fatalf("the role manifest declares no %s root", root)
-			}
-			path := base + "/" + identifier
-			if state := container.state(path); state != privilege.DirectoryState(privilege.PlacementOf(root, family.Account, family.Group)) {
-				t.Fatalf("the role path %s is %q, want the declared owner, group and mode", path, state)
+		for _, directory := range instance.Directories {
+			if state := container.state(directory.Path); state != privilege.DirectoryState(privilege.PlacementOf(directory.Kind, family.Account, family.Group)) {
+				t.Fatalf("the declared directory %s is %q, want the declared owner, group and mode", directory.Path, state)
 			}
 		}
 
@@ -266,7 +260,7 @@ func runPRIVA(t *testing.T) {
 
 		observed = append(observed,
 			engine+": in a container with real sudo and visudo the emitted List A and List B parsed, and the Manager addressed "+t0HostName+" as "+accountA+" with the pinned fingerprint",
-			engine+": the admitted installation entries of List A created the "+family.Account+" account, its home "+home+" and the declared role paths of "+identifier+" with their declared owner, group and mode, and every privileged command was admitted by the emitted list",
+			engine+": the admitted installation entries of List A created the "+family.Account+" account, its home "+home+" and the literal configuration and log directories of the role with their declared owner, group and mode, and every privileged command was admitted by the emitted list",
 			engine+": as "+accountA+" an Agent-only unit control and an unapproved install were both refused by sudo, and no unit file appeared in the protected directory",
 			engine+": removing the line for "+removed+" from the installed List A refused the preparation before the first change, named that exact line, and ran no privileged command but the read",
 		)

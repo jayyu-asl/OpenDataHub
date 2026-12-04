@@ -191,7 +191,7 @@ func (s *Service) ledger(ctx context.Context, cluster string, host inventory.Hos
 			Home:           s.manifest.Roots.Home + "/" + declared.Account,
 			HomeRequired:   declared.HomeRequired,
 			LoginShell:     entry.NologinShell,
-			Paths:          s.declaredPaths(cluster, declared),
+			Paths:          s.declaredPaths(declared),
 		}
 		for _, record := range confirmed {
 			if record.Role != declared.Role || record.Instance != declared.Instance {
@@ -229,52 +229,24 @@ func declaredInstance(manifest rolemanifest.Manifest, intended inventory.Intende
 			Authority:    variable.Authority,
 			Account:      variable.Account,
 			Group:        variable.Group,
+			Artifact:     variable.Artifact,
 			HomeRequired: variable.HomeRequired,
 			Unit:         effect.RoleUnitName(variable.Role, intended.Instance),
-			PathRoots:    variable.PathRoots,
+			Directories:  variable.Directories,
 		}, true
 	}
 	return rolemanifest.RoleInstance{}, false
 }
 
-func (s *Service) declaredPaths(cluster string, declared rolemanifest.RoleInstance) []DeclaredPath {
-	if declared.Management {
-		return s.principalPaths(declared.Account)
-	}
-
-	paths := make([]DeclaredPath, 0, len(declared.PathRoots))
-	instanceID := s.manifest.InstanceID(cluster, declared)
-	for _, root := range declared.PathRoots {
-		path, found := s.manifest.Roots.Get(root)
-		if !found {
-			continue
-		}
-		placement := privilege.PlacementOf(root, declared.Account, declared.Group)
+func (s *Service) declaredPaths(declared rolemanifest.RoleInstance) []DeclaredPath {
+	paths := make([]DeclaredPath, 0, len(declared.Directories))
+	for _, directory := range declared.Directories {
+		placement := privilege.PlacementOf(directory.Kind, declared.Account, declared.Group)
 		paths = append(paths, DeclaredPath{
-			Path:  path + "/" + instanceID,
+			Path:  directory.Path,
 			Mode:  placement.Mode,
 			Owner: placement.Owner,
 			Group: placement.Group,
-		})
-	}
-	return paths
-}
-
-func (s *Service) principalPaths(account string) []DeclaredPath {
-	bootstrap := s.manifest.Bootstrap
-	directories := append([]rolemanifest.BootstrapDirectory{bootstrap.Staging}, bootstrap.Directories...)
-
-	paths := make([]DeclaredPath, 0, len(directories))
-	for _, directory := range directories {
-		owner := s.manifest.Principals[directory.Principal]
-		if owner.Account != account {
-			continue
-		}
-		paths = append(paths, DeclaredPath{
-			Path:  directory.Path,
-			Mode:  directory.Mode,
-			Owner: owner.Account,
-			Group: owner.Group,
 		})
 	}
 	return paths

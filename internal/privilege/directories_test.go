@@ -1,69 +1,93 @@
 package privilege_test
 
 import (
+	"sort"
 	"strings"
 	"testing"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 )
 
-func TestTheConfigurationRootAndTheLocalLogRootCarryALiteralModeAndOwner(t *testing.T) {
+func directoryEntries(t *testing.T, list privilege.List) []string {
+	t.Helper()
+
+	found := make([]string, 0, 32)
+	for _, item := range list.Entries {
+		if item.Command.Command != entry.InstallPath || item.Command.Arguments[0] != "-d" {
+			continue
+		}
+		found = append(found, item.Text())
+	}
+	return found
+}
+
+func TestTheEmittedDirectoryEntriesAreOneLiteralSet(t *testing.T) {
 	emitted := emit(t, starterSet(t))
 	list := listFor(t, emitted, "a")
 
-	requireLines(t, list.Sudoers,
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/odh/roles/*",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/log/odh/roles/*",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-airflow -g odh-airflow /var/log/odh/roles/*",
-	)
+	want := []string{
+		"/usr/bin/install -d -m 0700 -o odh-manager -g odh-manager /var/lib/odh-manager/bootstrap",
+		"/usr/bin/install -d -m 0755 -o root -g root /etc/airflow/airflow-scheduler/conf",
+		"/usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/datanode/conf",
+		"/usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/journalnode/conf",
+		"/usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/namenode/conf",
+		"/usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/nodemanager/conf",
+		"/usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/resourcemanager/conf",
+		"/usr/bin/install -d -m 0755 -o root -g root /etc/hive/hive-metastore/conf",
+		"/usr/bin/install -d -m 0755 -o root -g root /etc/odh-agent/ca",
+		"/usr/bin/install -d -m 0755 -o root -g root /etc/odh-agent/conf",
+		"/usr/bin/install -d -m 0755 -o root -g root /etc/odh-manager/ca",
+		"/usr/bin/install -d -m 0755 -o root -g root /etc/odh-manager/conf",
+		"/usr/bin/install -d -m 0755 -o root -g root /etc/ranger/ranger-admin/conf",
+		"/usr/bin/install -d -m 0755 -o root -g root /etc/trino/trino-worker/conf",
+		"/usr/bin/install -d -m 0755 -o root -g root /etc/zookeeper/zookeeper-voter/conf",
+		"/usr/bin/install -d -m 0750 -o odh-agent -g odh-agent /var/lib/odh-agent",
+		"/usr/bin/install -d -m 0750 -o odh-agent -g odh-agent /var/log/odh-agent",
+		"/usr/bin/install -d -m 0750 -o odh-airflow -g odh-airflow /var/log/odh-airflow",
+		"/usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/lib/odh-hdfs",
+		"/usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/log/odh-hdfs",
+		"/usr/bin/install -d -m 0750 -o odh-hms -g odh-hms /var/log/odh-hms",
+		"/usr/bin/install -d -m 0750 -o odh-manager -g odh-manager /var/log/odh-manager",
+		"/usr/bin/install -d -m 0750 -o odh-ranger -g odh-ranger /var/log/odh-ranger",
+		"/usr/bin/install -d -m 0750 -o odh-trino -g odh-trino /var/log/odh-trino",
+		"/usr/bin/install -d -m 0750 -o odh-yarn -g odh-yarn /var/lib/odh-yarn",
+		"/usr/bin/install -d -m 0750 -o odh-yarn -g odh-yarn /var/log/odh-yarn",
+		"/usr/bin/install -d -m 0750 -o odh-zookeeper -g odh-zookeeper /var/log/odh-zookeeper",
+	}
+
+	got := directoryEntries(t, list)
+	sort.Strings(got)
+	sort.Strings(want)
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("the emitted directory entries are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
 }
 
-func TestEveryEmittedDirectoryEntryCarriesItsWildcardOnlyOnTheLeaf(t *testing.T) {
+func TestNoEmittedDirectoryEntryCarriesAWildcard(t *testing.T) {
 	emitted := emit(t, starterSet(t))
 
-	roots := []string{"/etc/odh/roles", "/var/lib/odh/roles", "/var/log/odh/roles", "/var/lib"}
 	for _, list := range emitted.Lists {
-		for _, item := range list.Entries {
-			if item.Command.Command != "/usr/bin/install" || item.Command.Arguments[0] != "-d" {
-				continue
-			}
-			arguments := item.Command.Arguments
-			if len(arguments) != 8 {
-				t.Fatalf("the directory entry %q does not carry a literal mode and owner", item.Text())
-			}
-			destination := arguments[len(arguments)-1]
-			if !strings.HasSuffix(destination, "/*") {
-				continue
-			}
-			literal := strings.TrimSuffix(destination, "/*")
-			if !strings.HasPrefix(literal, "/") || strings.Contains(literal, "*") {
-				t.Fatalf("the entry %q carries a wildcard above the leaf", item.Text())
-			}
-			declared := false
-			for _, root := range roots {
-				if literal == root {
-					declared = true
-				}
-			}
-			if !declared {
-				t.Fatalf("the entry %q creates a directory under %q, which no declared root names", item.Text(), literal)
+		for _, text := range directoryEntries(t, list) {
+			if strings.ContainsAny(text, "*?[]") {
+				t.Fatalf("the directory entry %q carries a wildcard", text)
 			}
 		}
 	}
 }
 
-func TestTheConfigurationRootIsOwnedByRootAndTheStateAndLogRootsByTheRoleAccount(t *testing.T) {
+func TestTheConfigurationDirectoryIsRootOwnedAndTheLogAndHomeDirectoriesRoleOwned(t *testing.T) {
 	configuration := privilege.PlacementOf("config", "odh-hdfs", "odh-hdfs")
 	if configuration.Owner != "root" || configuration.Group != "root" || configuration.Mode != "0755" {
 		t.Fatalf("configuration placement = %+v", configuration)
 	}
-	if state := privilege.DirectoryState(privilege.PlacementOf("state", "odh-hdfs", "odh-hdfs")); state != "odh-hdfs:odh-hdfs:750" {
-		t.Fatalf("state directory state = %q", state)
-	}
 	if log := privilege.DirectoryState(privilege.PlacementOf("log", "odh-yarn", "odh-yarn")); log != "odh-yarn:odh-yarn:750" {
 		t.Fatalf("log directory state = %q", log)
 	}
-	if entry := privilege.DirectoryEntry(privilege.PlacementOf("log", "odh-yarn", "odh-yarn"), "/var/log/odh/roles/cluster-a-nodemanager-nm1"); entry.Text() != "/usr/bin/install -d -m 0750 -o odh-yarn -g odh-yarn /var/log/odh/roles/cluster-a-nodemanager-nm1" {
+	if entry := privilege.DirectoryEntry(privilege.PlacementOf("log", "odh-yarn", "odh-yarn"), "/var/log/odh-yarn"); entry.Text() != "/usr/bin/install -d -m 0750 -o odh-yarn -g odh-yarn /var/log/odh-yarn" {
 		t.Fatalf("executed directory entry = %q", entry.Text())
+	}
+	if entry := privilege.DirectoryEntry(privilege.PlacementOf("config", "odh-hdfs", "odh-hdfs"), "/etc/hadoop/namenode/conf"); entry.Text() != "/usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/namenode/conf" {
+		t.Fatalf("executed configuration entry = %q", entry.Text())
 	}
 }

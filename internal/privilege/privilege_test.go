@@ -86,7 +86,8 @@ func TestListACarriesTheDeclaredAccountAndDirectoryEntriesOfOneFamily(t *testing
 
 	requireLines(t, list.Sudoers,
 		"Defaults:odh-manager !requiretty",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/lib/odh/roles/*",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/namenode/conf",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/log/odh-hdfs",
 		"odh-manager ALL=(root) NOPASSWD: /usr/sbin/groupadd --system odh-hdfs",
 		"odh-manager ALL=(root) NOPASSWD: /usr/sbin/useradd --system --no-create-home --gid odh-hdfs --home-dir /var/lib/odh-hdfs --shell /sbin/nologin odh-hdfs",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/lib/odh-hdfs",
@@ -141,7 +142,9 @@ func TestListACarriesTheDeclaredPayloadUnitAndPackageEntries(t *testing.T) {
 
 	requireLines(t, list.Sudoers,
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/sha256sum --check /opt/odh/bundles/hadoop-3.5.0/SHA256SUMS",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/odh/roles/*/conf/",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/namenode/conf/",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/datanode/conf/",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/nodemanager/conf/",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/systemd/* /etc/systemd/system/",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-datanode-*.service",
@@ -255,10 +258,6 @@ func TestEveryEmittedWildcardArgumentIsADeclaredShapeAndNoOtherIsEmitted(t *test
 	emitted := emit(t, starterSet(t))
 
 	admitted := map[string]bool{
-		"/var/lib/odh/roles/*":                       true,
-		"/var/log/odh/roles/*":                       true,
-		"/etc/odh/roles/*":                           true,
-		"/etc/odh/roles/*/conf/":                     true,
 		"/opt/odh/bundles/hadoop-3.5.0/etc/*":        true,
 		"/opt/odh/bundles/hadoop-3.5.0/systemd/*":    true,
 		"/opt/odh/bundles/zookeeper-3.9.2/etc/*":     true,
@@ -408,10 +407,6 @@ func TestEveryEmittedWildcardShapeIsDeclaredAndNoOtherShapeIsEmitted(t *testing.
 	emitted := emit(t, manifest)
 
 	want := []string{
-		"role_directory_creation /var/lib/odh/roles/*",
-		"role_directory_creation /var/log/odh/roles/*",
-		"role_directory_creation /etc/odh/roles/*",
-		"role_configuration_destination /etc/odh/roles/*/conf/",
 		"bundle_subtree_install /opt/odh/bundles/hadoop-3.5.0/etc/*",
 		"bundle_subtree_install /opt/odh/bundles/hadoop-3.5.0/systemd/*",
 		"bundle_subtree_install /opt/odh/bundles/zookeeper-3.9.2/etc/*",
@@ -431,15 +426,6 @@ func TestEveryEmittedWildcardShapeIsDeclaredAndNoOtherShapeIsEmitted(t *testing.
 		"offline_repository_install *",
 	}
 
-	roots := map[string]string{}
-	for _, name := range []string{"state", "log", "config", "payload"} {
-		path, declared := manifest.Roots.Get(name)
-		if !declared {
-			t.Fatalf("the manifest declares no %s root", name)
-		}
-		roots[name] = path
-	}
-
 	got := map[string]bool{}
 	for _, list := range emitted.Lists {
 		for _, item := range list.Entries {
@@ -453,16 +439,8 @@ func TestEveryEmittedWildcardShapeIsDeclaredAndNoOtherShapeIsEmitted(t *testing.
 					position = "variable_count_role_unit"
 				case item.Command.Command == entry.DnfPath:
 					position = "offline_repository_install"
-				case strings.HasSuffix(argument, "/*/conf/"):
-					position = "role_configuration_destination"
-				case strings.HasSuffix(argument, "/*") && strings.HasPrefix(argument, roots["payload"]+"/"):
+				case strings.HasSuffix(argument, "/*") && strings.HasPrefix(argument, manifest.Roots.Payload+"/"):
 					position = "bundle_subtree_install"
-				default:
-					for _, name := range []string{"state", "log", "config"} {
-						if argument == roots[name]+"/*" {
-							position = "role_directory_creation"
-						}
-					}
 				}
 				if position == "" {
 					t.Fatalf("the emitted entry %q carries the wildcard argument %q, which is no declared shape", item.Text(), argument)
@@ -506,7 +484,7 @@ func TestAWildcardShapeTheManifestDoesNotDeclareIsRefused(t *testing.T) {
 	manifest := starterSet(t)
 	kept := make([]rolemanifest.Wildcard, 0, len(manifest.Wildcards))
 	for _, wildcard := range manifest.Wildcards {
-		if wildcard.Position == rolemanifest.PositionRoleDirectoryCreation && wildcard.Root == "log" {
+		if wildcard.Position == rolemanifest.PositionBundleSubtreeInstall {
 			continue
 		}
 		kept = append(kept, wildcard)
@@ -515,7 +493,7 @@ func TestAWildcardShapeTheManifestDoesNotDeclareIsRefused(t *testing.T) {
 
 	_, err := privilege.Emit(manifest, testResolver)
 	if err == nil {
-		t.Fatal("the generator emitted a directory-creation wildcard the role manifest no longer declares")
+		t.Fatal("the generator emitted a bundle subtree wildcard the role manifest no longer declares")
 	}
 	refusal, ok := err.(*privilege.Refusal)
 	if !ok || refusal.Rule != privilege.RuleForbiddenWildcard {
