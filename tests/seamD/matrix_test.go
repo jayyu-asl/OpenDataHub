@@ -24,6 +24,8 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -622,10 +624,20 @@ type submitted struct {
 	Replayed    bool   `json:"replayed"`
 }
 
+func declaredDerivation(t *testing.T) privilege.Derivation {
+	t.Helper()
+
+	manifest, err := rolemanifest.Load("../../contracts/roles/starter-set.json", "../../contracts/roles/role-manifest.schema.json")
+	if err != nil {
+		t.Fatalf("load the declared role manifest: %v", err)
+	}
+	return privilege.NewDerivation(manifest)
+}
+
 func matrixAttempts(t *testing.T, db *store.DB) *attempt.Manager {
 	t.Helper()
 
-	manager, err := attempt.New(attempt.Options{DB: db, Epoch: holdingEpoch{value: 1}, Lease: time.Minute})
+	manager, err := attempt.New(attempt.Options{DB: db, Epoch: holdingEpoch{value: 1}, Lease: time.Minute, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the attempt manager: %v", err)
 	}
@@ -635,7 +647,7 @@ func matrixAttempts(t *testing.T, db *store.DB) *attempt.Manager {
 func matrixOperations(t *testing.T, db *store.DB, attempts *attempt.Manager) *operation.Service {
 	t.Helper()
 
-	service, err := operation.New(operation.Options{DB: db, Epoch: holdingEpoch{value: 1}, Attempts: attempts})
+	service, err := operation.New(operation.Options{DB: db, Epoch: holdingEpoch{value: 1}, Attempts: attempts, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}
@@ -663,7 +675,7 @@ func matrixRequest(key string, desiredState string) operation.Submission {
 		Plan: operation.Plan{Steps: []operation.Step{{
 			Name: "start-datanode",
 			Targets: []operation.Target{{
-				Ref:          "hdfs/" + matrixHost + "/datanode",
+				Ref:          "datanode/" + matrixHost + "/dn7",
 				DesiredState: desiredState,
 				Probe:        operation.ProbeUnitActive,
 				EffectClass:  operation.EffectObserveFirst,
@@ -767,7 +779,7 @@ func matrixBody(key string, desiredState string) []byte {
 			"steps": []any{map[string]any{
 				"name": "start-datanode",
 				"targets": []any{map[string]any{
-					"ref":           "hdfs/" + matrixHost + "/datanode",
+					"ref":           "datanode/" + matrixHost + "/dn7",
 					"desired_state": desiredState,
 					"probe":         operation.ProbeUnitActive,
 					"effect_class":  operation.EffectObserveFirst,

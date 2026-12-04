@@ -29,6 +29,8 @@ const (
 	ReasonCycle      = "cycle"
 	ReasonMalformed  = "malformed"
 
+	ReasonUnitNotDeclared = "unit_not_declared"
+
 	maxPlanSteps          = 64
 	maxStepTargets        = 256
 	maxStepDependencies   = 64
