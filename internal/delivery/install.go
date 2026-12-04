@@ -180,7 +180,9 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 		}
 
 		result := run.execute(ctx, claimed.Instance)
-		result.operation = claimed.Instance
+		if result.refusalKind != "" {
+			result.operation = claimed.Instance
+		}
 		step := StepReport{
 			Step:              claimed.Instance,
 			TargetRef:         claimed.TargetRef,
