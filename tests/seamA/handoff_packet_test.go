@@ -2,13 +2,19 @@ package seama_test
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
@@ -26,6 +32,214 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
+
+type handoffUnit struct {
+	active    string
+	mainPID   string
+	execStart string
+}
+
+type handoffHost struct {
+	address     string
+	fingerprint string
+	listener    net.Listener
+
+	mu      sync.Mutex
+	mounts  []string
+	paths   map[string]string
+	exists  map[string]bool
+	units   map[string]handoffUnit
+	digests map[string]string
+}
+
+func newHandoffHost(t *testing.T, authorized ssh.PublicKey) *handoffHost {
+	t.Helper()
+
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate the host key: %v", err)
+	}
+	signer, err := ssh.NewSignerFromKey(private)
+	if err != nil {
+		t.Fatalf("build the host signer: %v", err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+
+	host := &handoffHost{
+		address:     listener.Addr().String(),
+		fingerprint: ssh.FingerprintSHA256(signer.PublicKey()),
+		listener:    listener,
+		mounts:      []string{"/"},
+		paths:       map[string]string{},
+		exists:      map[string]bool{},
+		units:       map[string]handoffUnit{},
+		digests:     map[string]string{},
+	}
+	go host.serve(signer, authorized)
+	return host
+}
+
+func (h *handoffHost) serve(signer ssh.Signer, authorized ssh.PublicKey) {
+	config := &ssh.ServerConfig{
+		PublicKeyCallback: func(_ ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
+			if authorized != nil && string(key.Marshal()) == string(authorized.Marshal()) {
+				return &ssh.Permissions{}, nil
+			}
+			return nil, fmt.Errorf("the presented key is not authorized")
+		},
+	}
+	config.AddHostKey(signer)
+
+	for {
+		connection, err := h.listener.Accept()
+		if err != nil {
+			return
+		}
+		go h.handle(connection, config)
+	}
+}
+
+func (h *handoffHost) handle(connection net.Conn, config *ssh.ServerConfig) {
+	_, channels, requests, err := ssh.NewServerConn(connection, config)
+	if err != nil {
+		_ = connection.Close()
+		return
+	}
+	go ssh.DiscardRequests(requests)
+
+	for newChannel := range channels {
+		if newChannel.ChannelType() != "session" {
+			_ = newChannel.Reject(ssh.UnknownChannelType, "only sessions are served")
+			continue
+		}
+		channel, channelRequests, err := newChannel.Accept()
+		if err != nil {
+			return
+		}
+		go h.session(channel, channelRequests)
+	}
+}
+
+func (h *handoffHost) session(channel ssh.Channel, requests <-chan *ssh.Request) {
+	for request := range requests {
+		if request.Type != "exec" {
+			if request.WantReply {
+				_ = request.Reply(false, nil)
+			}
+			continue
+		}
+		command := string(request.Payload[4:])
+		if request.WantReply {
+			_ = request.Reply(true, nil)
+		}
+		_, _ = io.ReadAll(channel)
+
+		stdout, stderr, status := h.answer(command)
+		if stdout != "" {
+			_, _ = channel.Write([]byte(stdout))
+		}
+		if stderr != "" {
+			_, _ = channel.Stderr().Write([]byte(stderr))
+		}
+		_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{Status: uint32(status)}))
+		_ = channel.Close()
+		return
+	}
+}
+
+func (h *handoffHost) answer(command string) (string, string, int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	argv := strings.Fields(command)
+	if len(argv) == 0 {
+		return "", "bash: no command\n", 127
+	}
+
+	switch {
+	case argv[0] == "/usr/bin/findmnt":
+		target := ""
+		for index, argument := range argv {
+			if argument == "--target" && index+1 < len(argv) {
+				target = argv[index+1]
+			}
+		}
+		if target == "" {
+			return strings.Join(h.mounts, "\n") + "\n", "", 0
+		}
+		if !h.exists[target] {
+			return "", "findmnt: can't access " + target + "\n", 1
+		}
+		best := ""
+		for _, mount := range h.mounts {
+			if target == mount || mount == "/" || strings.HasPrefix(target, mount+"/") {
+				if len(mount) > len(best) {
+					best = mount
+				}
+			}
+		}
+		if best == "" {
+			return "", "findmnt: no mount contains " + target + "\n", 1
+		}
+		return best + "\n", "", 0
+	case argv[0] == "/usr/bin/stat" && len(argv) == 4:
+		if state, present := h.paths[argv[3]]; present {
+			return state + "\n", "", 0
+		}
+		return "", "stat: cannot statx: No such file or directory\n", 1
+	case argv[0] == "/usr/bin/systemctl" && len(argv) >= 3 && argv[1] == "show":
+		unit, declared := h.units[argv[2]]
+		if !declared {
+			return "ActiveState=inactive\nMainPID=0\nExecStart=\n", "", 0
+		}
+		execStart := ""
+		if unit.execStart != "" {
+			execStart = "{ path=" + unit.execStart + " ; argv[]=" + unit.execStart + " ; ignore_errors=no ; pid=" + unit.mainPID + " ; status=0 }"
+		}
+		return "ActiveState=" + unit.active + "\nMainPID=" + unit.mainPID + "\nExecStart=" + execStart + "\n", "", 0
+	case argv[0] == "/usr/bin/sha256sum" && len(argv) == 2:
+		digest, present := h.digests[argv[1]]
+		if !present {
+			return "", "sha256sum: " + argv[1] + ": No such file or directory\n", 1
+		}
+		return digest + "  " + argv[1] + "\n", "", 0
+	}
+	return "", "bash: " + argv[0] + ": command not found\n", 127
+}
+
+func (h *handoffHost) mountAt(target string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.mounts = append(h.mounts, target)
+}
+
+func (h *handoffHost) directory(path string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.exists[path] = true
+}
+
+func (h *handoffHost) stage(path, state string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.paths[path] = state
+}
+
+func (h *handoffHost) run(unit, active, mainPID, execStart string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.units[unit] = handoffUnit{active: active, mainPID: mainPID, execStart: execStart}
+}
+
+func (h *handoffHost) digestOfPath(path, digest string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.digests[path] = strings.TrimPrefix(digest, "sha256:")
+}
 
 const handoffAgentID = "agent-handoff"
 
@@ -48,7 +262,7 @@ func handoffBundles() map[string]map[string]string {
 
 type handoffEnvironment struct {
 	*fixture
-	host     *roleHost
+	host     *handoffHost
 	manifest rolemanifest.Manifest
 	emitted  privilege.Emitted
 	pinned   distribution.Manifest
@@ -67,7 +281,7 @@ func newHandoffEnvironment(t *testing.T, db *store.DB) *handoffEnvironment {
 	}
 
 	key := writePrincipalKey(t)
-	host := newRoleHost(t, principalPublicKey(t, key), listingOf(emitted))
+	host := newHandoffHost(t, principalPublicKey(t, key))
 
 	service, err := auth.New(auth.Options{
 		DB:              db,
@@ -206,6 +420,12 @@ func readPacket(t *testing.T, env *handoffEnvironment, token string) map[string]
 	return response.Body
 }
 
+func confirmDataPath(t *testing.T, env *handoffEnvironment, token, hostID string, body map[string]any) apiResponse {
+	t.Helper()
+
+	return env.do(t, newClient(t), http.MethodPut, roleDataPathsPath(clusterA, hostID), body, bearer(token))
+}
+
 func ledgerRow(t *testing.T, packet map[string]any, host, role, instance string) map[string]any {
 	t.Helper()
 
@@ -241,9 +461,9 @@ func TestThePacketCarriesTheAccountHomeLoginAndPathLedgerOfEveryPlacedRole(t *te
 			roleReference("datanode", "dn7"),
 			roleReference("manager", ""),
 		)
-		env.host.mount(fakeMount{target: "/data", source: "/dev/sdb1", fstype: "xfs", availableKB: 40960000})
+		env.host.mountAt("/data")
 		env.host.directory("/data/odh/" + clusterA + "-namenode-nn1")
-		confirmed := putRoleDataPath(t, &rolePreparationFixture{fixture: env.fixture, host: env.host}, token, hostID, map[string]any{
+		confirmed := confirmDataPath(t, env, token, hostID, map[string]any{
 			"role":     "namenode",
 			"instance": "nn1",
 			"path":     "/data/odh/" + clusterA + "-namenode-nn1",
@@ -540,4 +760,148 @@ func actuatorOf(t *testing.T, packet map[string]any, unit string) map[string]any
 	}
 	t.Fatalf("the packet carries no actuator unit %s: %v", unit, packet["actuators"])
 	return nil
+}
+
+func transitionState(t *testing.T, env *handoffEnvironment, token, hostID, bundle, state string) {
+	t.Helper()
+
+	response := submit(t, env.fixture, token, deliveryTransitionPath(clusterA, hostID, bundle), map[string]any{
+		"state":          state,
+		"media_revision": "test-r1",
+		"claim":          distribution.ClaimSubset,
+	})
+	if response.Status != http.StatusOK {
+		t.Fatalf("transition %s to %s = %d (%s)", bundle, state, response.Status, response.Raw)
+	}
+}
+
+func TestTheArtifactAndRuntimeIdentitiesComeFromThePinnedDistributionAndTheRecordedActivation(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		env := newHandoffEnvironment(t, db)
+		token := operatorToken(t, env.fixture)
+		hostID := seedHandoffHost(t, env, token, "localhost", roleReference("namenode", "nn1"))
+
+		reference, err := env.pinned.Resolve("hadoop")
+		if err != nil {
+			t.Fatalf("resolve the hadoop bundle: %v", err)
+		}
+		env.host.stage(reference.PayloadRoot, "root:root:755")
+		env.host.run("odh-namenode-nn1.service", "active", "4242", reference.PayloadRoot+"/bin/hdfs")
+		env.host.digestOfPath(reference.PayloadRoot+"/bin/hdfs", pinnedDigest([]byte(hdfsBinary)))
+
+		for _, state := range []string{
+			delivery.StateDownloaded,
+			delivery.StateVerified,
+			delivery.StateDistributedStaged,
+			delivery.StateSelectedActive,
+			delivery.StateActuallyRunning,
+			delivery.StateValidated,
+		} {
+			transitionState(t, env, token, hostID, "hadoop", state)
+		}
+
+		packet := readPacket(t, env, token)
+		artifacts := object(t, packet["artifacts"])
+		if artifacts["distribution"] != env.pinned.Distribution.ID || artifacts["media_revision"] != env.pinned.MediaRevision {
+			t.Fatalf("the packet carries the distribution %v", artifacts)
+		}
+		if artifacts["payload_root"] != env.pinned.PayloadRoot {
+			t.Fatalf("the packet carries the payload root %v", artifacts["payload_root"])
+		}
+		if keys := items(t, artifacts["trusted_keys"]); len(keys) == 0 {
+			t.Fatalf("the packet names no trusted material: %v", artifacts)
+		}
+
+		pinned := artifactOf(t, artifacts, "hadoop")
+		if pinned["identity"] != reference.Identity || pinned["version"] != reference.Version {
+			t.Fatalf("the pinned artifact = %v, want the identity the distribution resolved", pinned)
+		}
+		if pinned["payload_root"] != reference.PayloadRoot {
+			t.Fatalf("the pinned artifact payload root = %v", pinned["payload_root"])
+		}
+		evidence := items(t, pinned["evidence"])
+		if len(evidence) == 0 {
+			t.Fatalf("the pinned artifact carries no integrity aid: %v", pinned)
+		}
+		for _, item := range evidence {
+			if object(t, item)["scope"] != distribution.ScopeIntegrityAid {
+				t.Fatalf("an integrity aid claims more than an aid: %v", item)
+			}
+		}
+
+		documents := items(t, artifacts["placed_documents"])
+		if len(documents) != len(env.pinned.PlacedDocuments) {
+			t.Fatalf("the packet carries %d placed documents, want the %d the distribution pins", len(documents), len(env.pinned.PlacedDocuments))
+		}
+		for _, item := range documents {
+			document := object(t, item)
+			id, _ := document["id"].(string)
+			if document["digest"] != documentDigestOf(env.pinned, id) {
+				t.Fatalf("the placed document %s = %v", id, document)
+			}
+		}
+
+		hosts := items(t, artifacts["hosts"])
+		if len(hosts) != 1 {
+			t.Fatalf("the packet carries %d host runtimes: %v", len(hosts), artifacts["hosts"])
+		}
+		runtime := object(t, hosts[0])
+		if runtime["host"] != "localhost" || runtime["state"] != "recorded" {
+			t.Fatalf("the host runtime = %v", runtime)
+		}
+		bundles := items(t, runtime["bundles"])
+		if len(bundles) != 1 {
+			t.Fatalf("the host runtime carries %d bundles: %v", len(bundles), runtime["bundles"])
+		}
+		bundle := object(t, bundles[0])
+		if bundle["identity"] != reference.Identity || bundle["retention"] != delivery.RetentionRetained {
+			t.Fatalf("the recorded bundle = %v", bundle)
+		}
+		if got := statesOf(t, bundle); len(got) != 6 {
+			t.Fatalf("the recorded states = %v, want the six activation states", got)
+		}
+
+		running := object(t, items(t, bundle["states"])[4])
+		units := items(t, object(t, running["evidence"])["units"])
+		if len(units) != 1 {
+			t.Fatalf("the running state carries %d observed units: %v", len(units), running)
+		}
+		observed := object(t, units[0])
+		if observed["unit"] != "odh-namenode-nn1.service" || observed["exec_start"] != reference.PayloadRoot+"/bin/hdfs" {
+			t.Fatalf("the observed runtime = %v", observed)
+		}
+		if observed["digest"] != pinnedDigest([]byte(hdfsBinary)) {
+			t.Fatalf("the observed digest = %v, want the digest of the pinned payload", observed["digest"])
+		}
+
+		boundary := object(t, runtime["boundary"])
+		if boundary["payload_root"] != env.pinned.PayloadRoot {
+			t.Fatalf("the boundary = %v", boundary)
+		}
+		if boundary["native_schema_rollback"] != delivery.RollbackNotEstablished || boundary["data_rollback"] != delivery.RollbackNotEstablished {
+			t.Fatalf("the boundary claims a rollback: %v", boundary)
+		}
+	})
+}
+
+func artifactOf(t *testing.T, artifacts map[string]any, id string) map[string]any {
+	t.Helper()
+
+	for _, item := range items(t, artifacts["pinned"]) {
+		record := object(t, item)
+		if record["id"] == id {
+			return record
+		}
+	}
+	t.Fatalf("the packet pins no artifact %s: %v", id, artifacts["pinned"])
+	return nil
+}
+
+func documentDigestOf(pinned distribution.Manifest, id string) string {
+	for _, document := range pinned.PlacedDocuments {
+		if document.ID == id {
+			return document.Digest
+		}
+	}
+	return ""
 }
