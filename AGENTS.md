@@ -30,9 +30,13 @@ Five canonical triage roles map 1:1 to same-named labels: `needs-triage`, `needs
 
 Single-context: one `GLOSSARY.md` at the repo root plus `docs/adr/`. See `docs/agents/domain.md`.
 
+### Test environment
+
+Database-backed tests need `ODH_TEST_POSTGRES_DSN` and `ODH_TEST_MYSQL_DSN` pointing at PostgreSQL and MySQL instances you provide, plus `ODH_TEST_REQUIRE_DB=1` to turn skips into failures. Container-backed tests need a container engine on `PATH`; a gate that needs a container fails loudly when the container cannot be built or run and never skips.
+
 **ADR dates come from the system clock.** Run `date +%F` right before writing the file. `scripts/check-adr-dates.sh` requires a new ADR to carry today's date and an existing one to match the date of its first commit.
 
 ## Web UI design
 
-This project's Baseline target is Baseline 2024. See `~/.agents/skills/modern-web-guidance/SKILL.md`.
+Before writing or reviewing HTML, CSS or client-side JS, read `~/.agents/skills/modern-web-guidance/SKILL.md` and run its search first. This project's Baseline target is Baseline 2024.
 Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.
