@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
 
@@ -351,6 +352,52 @@ func TestEveryEntryCarriesOneEffectNoteInTheCompanionFile(t *testing.T) {
 		}
 		if bullets := strings.Count(list.Notes, "\n- `"); bullets != len(list.Entries) {
 			t.Fatalf("the companion file of %s carries %d notes for %d entries", list.Account, bullets, len(list.Entries))
+		}
+	}
+}
+
+func TestTheProductBuiltOfflineInstallArgvIsAdmittedByTheEmittedEntry(t *testing.T) {
+	manifest := starterSet(t)
+	emitted, err := privilege.Emit(manifest, testResolver)
+	if err != nil {
+		t.Fatalf("emit the shared lists: %v", err)
+	}
+	list, declared := emitted.List(privilege.PrincipalA)
+	if !declared {
+		t.Fatal("the emitted lists carry no List A")
+	}
+
+	packages := []string{"odh-hdfs", "odh-yarn", "odh-zookeeper"}
+	command := entry.Entry{
+		Command: entry.DnfPath,
+		Arguments: append([]string{
+			"-y", "--disablerepo=*", "--enablerepo=" + manifest.OfflineRepository, "install",
+		}, packages...),
+	}
+	if !list.Admits(command.Text()) {
+		t.Fatalf("the emitted List A does not admit the argv the product builds: %q", command.Text())
+	}
+}
+
+func TestNoEmittedArgumentTraversesAPath(t *testing.T) {
+	manifest := starterSet(t)
+	emitted, err := privilege.Emit(manifest, testResolver)
+	if err != nil {
+		t.Fatalf("emit the shared lists: %v", err)
+	}
+
+	for _, list := range emitted.Lists {
+		for _, item := range list.Entries {
+			for _, argument := range item.Argv() {
+				if strings.Contains(argument, "..") {
+					t.Fatalf("the emitted entry %q carries the traversing argument %q", item.Text(), argument)
+				}
+			}
+		}
+	}
+	for _, unit := range emitted.Units {
+		if strings.Contains(unit.ExecStart, "..") {
+			t.Fatalf("the actuator unit %s runs %q", unit.Unit, unit.ExecStart)
 		}
 	}
 }
