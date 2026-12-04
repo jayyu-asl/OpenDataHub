@@ -998,13 +998,22 @@ func TestTheDeclaredBoundariesAndResidualRisksAreStated(t *testing.T) {
 		if !strings.Contains(bundle, "reproduced its content digest") || !strings.Contains(bundle, "working directory sudo does not carry") {
 			t.Fatalf("the bundle entry boundary = %q", bundle)
 		}
-		placed := statementOf(t, declared, handoff.BoundaryPlacedManifestTrust)
-		if !strings.Contains(placed, "without verifying its digest") || !strings.Contains(placed, "List B") {
-			t.Fatalf("the placed manifest boundary = %q", placed)
+		if !strings.Contains(bundle, "expands its source wildcard to the concrete files") || !strings.Contains(bundle, "not executed character for character") {
+			t.Fatalf("the bundle entry boundary = %q, want the wildcard expansion it performs rather than a literal execution", bundle)
 		}
-		english := statementOf(t, declared, handoff.BoundaryEnglishClassifying)
-		if !strings.Contains(english, "C locale") || !strings.Contains(english, "never as a gap") {
-			t.Fatalf("the classification boundary = %q", english)
+		placed := statementOf(t, declared, handoff.BoundaryPlacedManifestTrust)
+		if !strings.Contains(placed, "digest pinned in its own build") || !strings.Contains(placed, "refuses to start on a mismatch") {
+			t.Fatalf("the placed manifest boundary = %q, want the pin the Agent verifies", placed)
+		}
+		if !strings.Contains(placed, "Manager-side verification at delivery install is unchanged") {
+			t.Fatalf("the placed manifest boundary = %q, want the Manager-side verification it leaves as it was", placed)
+		}
+		classification := statementOf(t, declared, handoff.BoundaryRefusalClassification)
+		if !strings.Contains(classification, "locale-independent") || !strings.Contains(classification, "exit status of a `sudo -n -l -- <argv>` probe") {
+			t.Fatalf("the classification boundary = %q, want the Manager's probe", classification)
+		}
+		if !strings.Contains(classification, "`LC_ALL=C`") {
+			t.Fatalf("the classification boundary = %q, want the Agent's own text rule", classification)
 		}
 		partial := statementOf(t, declared, handoff.BoundaryPartialEffect)
 		if !strings.Contains(partial, "one refused effect") || !strings.Contains(partial, "safe to re-run") {

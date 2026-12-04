@@ -407,23 +407,22 @@ func ownerOf(manifest rolemanifest.Manifest, principal string) rolemanifest.Prin
 }
 
 type ownedDirectory struct {
-	Path  string
-	Mode  string
-	Owner rolemanifest.Principal
+	Path      string
+	Placement privilege.DirectoryPlacement
 }
 
 func ownedDirectories(manifest rolemanifest.Manifest) []ownedDirectory {
 	bootstrap := manifest.Bootstrap
+	staging := ownerOf(manifest, bootstrap.Staging.Principal)
 	directories := []ownedDirectory{{
-		Path:  bootstrap.Staging.Path,
-		Mode:  bootstrap.Staging.Mode,
-		Owner: ownerOf(manifest, bootstrap.Staging.Principal),
+		Path:      bootstrap.Staging.Path,
+		Placement: privilege.DirectoryPlacement{Mode: bootstrap.Staging.Mode, Owner: staging.Account, Group: staging.Group},
 	}}
-	for _, directory := range manifest.Bootstrap.Directories {
+	for _, directory := range bootstrap.Directories {
+		owner := ownerOf(manifest, directory.Principal)
 		directories = append(directories, ownedDirectory{
-			Path:  directory.Path,
-			Mode:  directory.Mode,
-			Owner: ownerOf(manifest, directory.Principal),
+			Path:      directory.Path,
+			Placement: privilege.DirectoryPlacement{Mode: directory.Mode, Owner: owner.Account, Group: owner.Group},
 		})
 	}
 	for _, directory := range manifest.ConfigurationDirectories() {
@@ -431,9 +430,8 @@ func ownedDirectories(manifest rolemanifest.Manifest) []ownedDirectory {
 			continue
 		}
 		directories = append(directories, ownedDirectory{
-			Path:  directory,
-			Mode:  privilege.ConfigurationDirectoryMode,
-			Owner: rolemanifest.Principal{Account: privilege.ConfigurationOwner, Group: privilege.ConfigurationGroup},
+			Path:      directory,
+			Placement: privilege.DirectoryPlacementOf(rolemanifest.DirectoryConfiguration, privilege.ConfigurationOwner, privilege.ConfigurationGroup),
 		})
 	}
 	return directories
@@ -463,7 +461,7 @@ func requiredEntries(manifest rolemanifest.Manifest) []string {
 		entries = append(entries, entry.Entry{
 			Command: entry.InstallPath,
 			Arguments: []string{
-				"-d", "-m", directory.Mode, "-o", directory.Owner.Account, "-g", directory.Owner.Group, directory.Path,
+				"-d", "-m", directory.Placement.Mode, "-o", directory.Placement.Owner, "-g", directory.Placement.Group, directory.Path,
 			},
 		})
 	}

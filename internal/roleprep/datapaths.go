@@ -14,6 +14,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
 	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
@@ -241,7 +242,7 @@ func (s *Service) checkDataPath(path string) error {
 		}
 	}
 
-	payload, declared := s.manifest.Roots.Get("payload")
+	payload, declared := s.manifest.Roots.Get(rolemanifest.RootPayload)
 	if declared && (path == payload || strings.HasPrefix(path, payload+"/")) {
 		return api.Deny(api.CodeConflict, map[string]string{"reason": ReasonInsidePayloadRoot, "path": path})
 	}
