@@ -41,7 +41,6 @@ const (
 	ReasonPackagesUndeclared  = "packages_undeclared"
 	ReasonPackageNotInstalled = "package_not_installed"
 	ReasonDocumentUnreadable  = "document_unreadable"
-	ReasonMediaAbsent         = "media_absent"
 	ReasonBundleNotRecorded   = "bundle_not_recorded"
 	ReasonStatePrerequisite   = "state_prerequisite_unmet"
 	ReasonUnknownState        = "unknown_state"
