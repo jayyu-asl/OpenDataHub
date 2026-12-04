@@ -316,11 +316,11 @@ func (b *builder) unitInstallation() error {
 		Note:      "Reloads the unit files principal A has just installed.",
 	})
 
-	for _, variable := range b.manifest.VariableCountRoles() {
+	for _, pattern := range b.manifest.RoleInstancePatterns() {
 		b.add(PrincipalA, entry.Entry{
 			Command:   entry.SystemctlPath,
-			Arguments: []string{"enable", variable.UnitPattern},
-			Note:      fmt.Sprintf("Enables every installed %s unit so that it starts with the host.", variable.Role),
+			Arguments: []string{"enable", pattern.Unit},
+			Note:      fmt.Sprintf("Enables every installed %s unit so that it starts with the host.", pattern.Role),
 		})
 	}
 
@@ -505,12 +505,11 @@ func verbNote(verb string) string {
 }
 
 func (b *builder) variableUnitPattern(role string) (string, error) {
-	for _, variable := range b.manifest.VariableCountRoles() {
-		if variable.Role == role {
-			return variable.UnitPattern, nil
-		}
+	pattern, found := b.manifest.RoleInstance(role, rolemanifest.WildcardInstance)
+	if !found {
+		return "", refuse(RuleForbiddenWildcard, "the variable-count role %s declares no family wildcard", role)
 	}
-	return "", refuse(RuleForbiddenWildcard, "the variable-count role %s declares no family wildcard", role)
+	return pattern.Unit, nil
 }
 
 func (b *builder) roleUnit(role, instance string) (string, error) {

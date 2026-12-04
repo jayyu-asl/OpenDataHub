@@ -216,24 +216,6 @@ func Placements(manifest rolemanifest.Manifest, cluster string, intended []inven
 
 func placementOf(manifest rolemanifest.Manifest, cluster string, intended inventory.IntendedRole) (Placement, bool, error) {
 	declared, found := manifest.RoleInstance(intended.Role, intended.Instance)
-	if !found && intended.Instance != "" {
-		for _, variable := range manifest.VariableCountRoles() {
-			if variable.Role == intended.Role {
-				declared = rolemanifest.RoleInstance{
-					Family:       variable.Family,
-					Role:         variable.Role,
-					Instance:     intended.Instance,
-					Account:      variable.Account,
-					Group:        variable.Group,
-					Artifact:     variable.Artifact,
-					HomeRequired: variable.HomeRequired,
-					Directories:  variable.Directories,
-				}
-				found = true
-				break
-			}
-		}
-	}
 	if !found {
 		return Placement{}, false, api.Deny(api.CodeConflict, map[string]string{
 			"reason":   ReasonRoleNotDeclared,

@@ -289,6 +289,67 @@ func TestAVariableCountRoleIsNotEnumerated(t *testing.T) {
 	}
 }
 
+func TestAVariableCountRoleInstanceIsExpandedFromItsDeclaredFamily(t *testing.T) {
+	manifest, err := rolemanifest.Load(starterSetPath, schemaPath)
+	if err != nil {
+		t.Fatalf("load the declared starter set: %v", err)
+	}
+
+	expanded, found := manifest.RoleInstance("datanode", "dn7")
+	if !found {
+		t.Fatal("the declared starter set expands no datanode dn7 instance")
+	}
+	if expanded.Instance != "dn7" || expanded.Unit != "odh-datanode-dn7.service" {
+		t.Fatalf("datanode dn7 = %+v, want the instance and its derived unit", expanded)
+	}
+	if expanded.Family != "hdfs" || expanded.Authority != rolemanifest.AuthorityDataPlane || expanded.Artifact != "hadoop" {
+		t.Fatalf("datanode dn7 family/authority/artifact = %q/%q/%q", expanded.Family, expanded.Authority, expanded.Artifact)
+	}
+	if expanded.Account != "odh-hdfs" || expanded.Group != "odh-hdfs" || !expanded.HomeRequired {
+		t.Fatalf("datanode dn7 identity = %q/%q home required %t", expanded.Account, expanded.Group, expanded.HomeRequired)
+	}
+	if expanded.Management {
+		t.Fatalf("datanode dn7 = %+v, want no management role", expanded)
+	}
+
+	if _, found := manifest.RoleInstance("datanode", ""); found {
+		t.Fatal("a variable-count role expanded an empty instance")
+	}
+	if _, found := manifest.RoleInstance("no-such-role", "dn7"); found {
+		t.Fatal("an undeclared role expanded an instance")
+	}
+}
+
+func TestTheWildcardInstanceOfAVariableCountRoleIsItsDeclaredUnitPattern(t *testing.T) {
+	manifest, err := rolemanifest.Load(starterSetPath, schemaPath)
+	if err != nil {
+		t.Fatalf("load the declared starter set: %v", err)
+	}
+
+	patterns := manifest.RoleInstancePatterns()
+	if len(patterns) != 3 {
+		t.Fatalf("variable-count patterns = %+v, want datanode, nodemanager and trino-worker", patterns)
+	}
+	for _, variable := range manifest.VariableCountRoles() {
+		var matched bool
+		for _, pattern := range patterns {
+			if pattern.Role != variable.Role {
+				continue
+			}
+			matched = true
+			if pattern.Instance != rolemanifest.WildcardInstance || pattern.Unit != variable.UnitPattern {
+				t.Fatalf("%s pattern = %+v, want the wildcard instance and the declared unit pattern %q", variable.Role, pattern, variable.UnitPattern)
+			}
+			if pattern.Authority != variable.Authority || pattern.Account != variable.Account {
+				t.Fatalf("%s pattern = %+v, want the declared authority and account", variable.Role, pattern)
+			}
+		}
+		if !matched {
+			t.Fatalf("variable-count role %s carries no pattern", variable.Role)
+		}
+	}
+}
+
 func TestAnActuatorCarriesALiteralCommandPerInstance(t *testing.T) {
 	manifest, err := rolemanifest.Load(starterSetPath, schemaPath)
 	if err != nil {

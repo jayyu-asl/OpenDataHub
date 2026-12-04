@@ -51,9 +51,9 @@ func Admit(manifest rolemanifest.Manifest) Admission {
 			admission.units = append(admission.units, declaredFor(manifest, verb, instance.Unit, instance.Authority))
 		}
 	}
-	for _, variable := range manifest.VariableCountRoles() {
+	for _, pattern := range manifest.RoleInstancePatterns() {
 		for _, verb := range controlVerbs {
-			admission.units = append(admission.units, declaredFor(manifest, verb, variable.UnitPattern, variable.Authority))
+			admission.units = append(admission.units, declaredFor(manifest, verb, pattern.Unit, pattern.Authority))
 		}
 	}
 	for _, action := range manifest.NativeActions {
