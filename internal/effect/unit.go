@@ -7,11 +7,13 @@ import (
 )
 
 const (
-	SystemctlPath     = "/usr/bin/systemctl"
-	SystemctlUnitTail = ".service"
-	UnitPrefix        = "odh-"
-	ActuatorMarker    = "-actuator@"
-	maxTokenLength    = 255
+	SystemctlPath      = "/usr/bin/systemctl"
+	SystemctlUnitTail  = ".service"
+	UnitPrefix         = "odh-"
+	ActuatorMarker     = "-actuator@"
+	ActuatorActionMark = "-actuator-"
+	InstanceSeparator  = "@"
+	maxTokenLength     = 255
 )
 
 func UnitName(family, instance string) string {
@@ -20,6 +22,18 @@ func UnitName(family, instance string) string {
 
 func ActuatorUnitName(family, instance string) string {
 	return UnitPrefix + family + ActuatorMarker + instance + SystemctlUnitTail
+}
+
+func RoleUnitName(role, instance string) string {
+	return UnitPrefix + role + "-" + instance + SystemctlUnitTail
+}
+
+func SingletonUnitName(role string) string {
+	return UnitPrefix + role + SystemctlUnitTail
+}
+
+func ActuatorActionUnitName(family, action, instance string) string {
+	return UnitPrefix + family + ActuatorActionMark + action + InstanceSeparator + instance + SystemctlUnitTail
 }
 
 func Literal(token string) bool {
