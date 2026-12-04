@@ -36,8 +36,6 @@ const (
 	objectOperation = "operation"
 	objectIntent    = "target_intent"
 
-	managerScope = "*"
-
 	defaultHistoryLimit = 50
 	maxHistoryLimit     = 200
 
@@ -775,7 +773,7 @@ func (s *Service) submitEvent(record prepared) audit.Event {
 			"request_digest":       record.requestDigest,
 			"step_count":           len(record.steps),
 			"target_count":         record.targets,
-			"cross_cluster_impact": record.scope == managerScope,
+			"cross_cluster_impact": record.scope == api.ManagerScope,
 		},
 		CorrelationID: record.correlationID,
 	}

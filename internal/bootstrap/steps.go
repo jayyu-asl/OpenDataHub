@@ -14,27 +14,12 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
-	"github.com/jayyu-asl/OpenDataHub/internal/privilege/sudoers"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
-	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
+	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 )
 
-type outcome struct {
-	outcome     string
-	refusalKind string
-	reason      string
-	probe       string
-	observed    string
-	missing     []string
-	operation   string
-	command     string
-	missingList string
-	stop        bool
-}
-
 type runner struct {
-	route        Route
-	list         privilege.List
+	steprun.Runner
 	manifest     rolemanifest.Manifest
 	principal    api.Principal
 	cluster      string
@@ -48,153 +33,35 @@ type runner struct {
 	schemaSource []byte
 }
 
-func (r *runner) run(ctx context.Context, argv []string, stdin []byte) (sshroute.Result, error) {
-	return r.route.Run(ctx, argv, stdin)
-}
-
-func (r *runner) privileged(ctx context.Context, command entry.Entry) (sshroute.Result, *outcome) {
-	text := command.Text()
-	if !r.list.Admits(text) {
-		return sshroute.Result{}, &outcome{
-			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalPolicyRefused,
-			reason:      ReasonEntryNotEmitted,
-			missing:     []string{text},
-			command:     text,
-			missingList: r.list.Account,
-			stop:        true,
-		}
-	}
-
-	result, err := r.run(ctx, command.SudoArgv(), nil)
-	if err != nil {
-		return sshroute.Result{}, &outcome{
-			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalCommandFailed,
-			reason:      ReasonCommandFailed,
-			stop:        true,
-		}
-	}
-	if result.ExitCode == 0 {
-		return result, nil
-	}
-
-	refusal := &outcome{
-		outcome:     effect.OutcomeFailed,
-		refusalKind: effect.RefusalCommandFailed,
-		reason:      ReasonCommandFailed,
-		stop:        true,
-	}
-	probe, probeErr := r.run(ctx, command.PermitProbeArgv(), nil)
-	if sshroute.PermitOf(probe, probeErr) == sshroute.PermitDenied {
-		refusal.refusalKind = effect.RefusalPolicyRefused
-		refusal.reason = ReasonPrivilegesMissing
-		refusal.missing = []string{text}
-		refusal.command = text
-		refusal.missingList = r.list.Account
-	}
-	return result, refusal
-}
-
-func (r *runner) listing(ctx context.Context) (privilege.Comparison, *outcome) {
-	refused := func(reason string, missing []string) *outcome {
-		return &outcome{
-			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalPolicyRefused,
-			reason:      reason,
-			missing:     missing,
-			command:     listingText,
-			missingList: r.list.Account,
-			stop:        true,
-		}
-	}
-	result, err := r.run(ctx, []string{entry.SudoPath, entry.NonInteractive, listingArgv}, nil)
-	if err != nil {
-		return privilege.Comparison{}, refused(ReasonListingRefused, nil)
-	}
-	if result.ExitCode != 0 {
-		return privilege.Comparison{}, refused(ReasonListingRefused, nil)
-	}
-
-	effective, err := sudoers.ParseListing(result.Stdout)
-	if err != nil {
-		return privilege.Comparison{}, refused(ReasonListingRefused, nil)
-	}
-
-	comparison := privilege.Compare(r.list.Account, requiredEntries(r.manifest), effective)
-	if !comparison.Covers() {
-		return comparison, refused(ReasonPrivilegesMissing, comparison.Lines())
-	}
-	return comparison, nil
-}
-
-func (r *runner) accountPresent(ctx context.Context, account string) (bool, []string, error) {
-	result, err := r.run(ctx, []string{getentPath, "passwd", account}, nil)
-	if err != nil {
-		return false, nil, err
-	}
-	if result.ExitCode != 0 {
-		return false, nil, nil
-	}
-	fields := strings.Split(strings.TrimSpace(result.Stdout), ":")
-	return true, fields, nil
-}
-
-func (r *runner) groupPresent(ctx context.Context, group string) (bool, string, error) {
-	result, err := r.run(ctx, []string{getentPath, "group", group}, nil)
-	if err != nil {
-		return false, "", err
-	}
-	if result.ExitCode != 0 {
-		return false, "", nil
-	}
-	fields := strings.Split(strings.TrimSpace(result.Stdout), ":")
-	if len(fields) < 3 {
-		return false, "", nil
-	}
-	return true, fields[2], nil
-}
-
-func (r *runner) pathState(ctx context.Context, path string) (string, bool, error) {
-	result, err := r.run(ctx, []string{statPath, "-c", statFormat, path}, nil)
-	if err != nil {
-		return "", false, err
-	}
-	if result.ExitCode != 0 {
-		return "", false, nil
-	}
-	return strings.TrimSpace(result.Stdout), true, nil
-}
-
 func (r *runner) unitLoaded(ctx context.Context, unit string) (bool, error) {
-	result, err := r.run(ctx, []string{entry.SystemctlPath, "show", unit, "--property=LoadState"}, nil)
+	result, err := r.Run(ctx, []string{entry.SystemctlPath, "show", unit, "--property=LoadState"}, nil)
 	if err != nil {
 		return false, err
 	}
 	return result.ExitCode == 0 && strings.Contains(result.Stdout, loadState), nil
 }
 
-func (r *runner) stage(ctx context.Context, name string, content []byte) *outcome {
+func (r *runner) stage(ctx context.Context, name string, content []byte) *steprun.Result {
 	path := stagingPath(r.manifest, name)
-	if _, err := r.run(ctx, []string{ddPath, "of=" + path, "status=none"}, content); err != nil {
-		return &outcome{
-			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalCommandFailed,
-			reason:      ReasonCommandFailed,
-			stop:        true,
+	if _, err := r.Run(ctx, []string{ddPath, "of=" + path, "status=none"}, content); err != nil {
+		return &steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalCommandFailed,
+			Reason:      ReasonCommandFailed,
+			Stop:        true,
 		}
 	}
 	return nil
 }
 
-func (r *runner) place(ctx context.Context, name string) *outcome {
+func (r *runner) place(ctx context.Context, name string) *steprun.Result {
 	placement, declared := placementOf(r.manifest, name)
 	if !declared {
-		return &outcome{
-			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalWrongTargetState,
-			reason:      ReasonEntryNotEmitted,
-			stop:        true,
+		return &steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalWrongTargetState,
+			Reason:      ReasonEntryNotEmitted,
+			Stop:        true,
 		}
 	}
 	owner := ownerOf(r.manifest, placement.Principal)
@@ -205,19 +72,19 @@ func (r *runner) place(ctx context.Context, name string) *outcome {
 			stagingPath(r.manifest, name), placement.Destination,
 		},
 	}
-	if _, refusal := r.privileged(ctx, command); refusal != nil {
+	if _, refusal := r.Privileged(ctx, command); refusal != nil {
 		return refusal
 	}
 
-	state, present, err := r.pathState(ctx, placement.Destination)
+	state, present, err := r.PathState(ctx, placement.Destination)
 	if err != nil || !present || state != owner.Account+":"+owner.Group+":"+trimMode(placement.Mode) {
-		return &outcome{
-			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalWrongTargetState,
-			reason:      ReasonStateConflict,
-			probe:       effect.ProbePathPresent,
-			observed:    effect.StateAbsent,
-			stop:        true,
+		return &steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalWrongTargetState,
+			Reason:      ReasonStateConflict,
+			Probe:       effect.ProbePathPresent,
+			Observed:    effect.StateAbsent,
+			Stop:        true,
 		}
 	}
 	return nil
@@ -227,10 +94,10 @@ func trimMode(mode string) string {
 	return strings.TrimLeft(mode, "0")
 }
 
-func (s *Service) execute(ctx context.Context, session *runner, input RunInput, claimed attempt.ManagedClaimed) outcome {
-	var result outcome
+func (s *Service) execute(ctx context.Context, session *runner, input RunInput, claimed attempt.ManagedClaimed) steprun.Result {
+	var result steprun.Result
 	decided := false
-	if _, refusal := session.listing(ctx); refusal != nil {
+	if _, refusal := session.Listing(ctx, requiredEntries(session.manifest)); refusal != nil {
 		result = *refusal
 		decided = true
 	}
@@ -248,105 +115,105 @@ func (s *Service) execute(ctx context.Context, session *runner, input RunInput, 
 		case StepEnrollment:
 			result = session.enrollment(ctx)
 		default:
-			result = outcome{
-				outcome:     effect.OutcomeFailed,
-				refusalKind: effect.RefusalWrongTargetState,
-				reason:      ReasonEntryNotEmitted,
-				stop:        true,
+			result = steprun.Result{
+				Outcome:     effect.OutcomeFailed,
+				RefusalKind: effect.RefusalWrongTargetState,
+				Reason:      ReasonEntryNotEmitted,
+				Stop:        true,
 			}
 		}
 	}
 
-	result.probe = claimed.Probe
-	if result.refusalKind != "" {
-		result.operation = claimed.Instance
+	result.Probe = claimed.Probe
+	if result.RefusalKind != "" {
+		result.Operation = claimed.Instance
 	}
-	if result.missing == nil {
-		result.missing = []string{}
+	if result.Missing == nil {
+		result.Missing = []string{}
 	}
 
 	decision, err := s.attempts.Result(ctx, attempt.ResultInput{
 		AgentID:           attempt.HolderManager,
 		AttemptID:         claimed.AttemptID,
 		Fence:             claimed.Fence,
-		Outcome:           result.outcome,
-		RefusalKind:       result.refusalKind,
-		Probe:             result.probe,
-		ObservedState:     result.observed,
-		MissingPrivileges: result.missing,
-		Operation:         result.operation,
-		Command:           result.command,
-		MissingList:       result.missingList,
+		Outcome:           result.Outcome,
+		RefusalKind:       result.RefusalKind,
+		Probe:             result.Probe,
+		ObservedState:     result.Observed,
+		MissingPrivileges: result.Missing,
+		Operation:         result.Operation,
+		Command:           result.Command,
+		MissingList:       result.MissingList,
 		CorrelationID:     input.CorrelationID,
 		Source:            attempt.SourceManager,
-		Reason:            result.reason,
+		Reason:            result.Reason,
 	})
 	if err != nil {
-		return outcome{
-			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalCommandFailed,
-			reason:      ReasonCommandFailed,
-			probe:       claimed.Probe,
-			missing:     []string{},
-			stop:        true,
+		return steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalCommandFailed,
+			Reason:      ReasonCommandFailed,
+			Probe:       claimed.Probe,
+			Missing:     []string{},
+			Stop:        true,
 		}
 	}
 	if !decision.Accepted {
-		result.stop = true
-		result.reason = decision.Reason
+		result.Stop = true
+		result.Reason = decision.Reason
 	}
 	return result
 }
 
-func (r *runner) principals(ctx context.Context) outcome {
+func (r *runner) principals(ctx context.Context) steprun.Result {
 	principalA := ownerOf(r.manifest, privilege.PrincipalA)
 	principalB := ownerOf(r.manifest, privilege.PrincipalB)
 
-	present, _, err := r.accountPresent(ctx, principalA.Account)
+	present, _, err := r.AccountPresent(ctx, principalA.Account)
 	if err != nil {
-		return failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+		return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 	}
 	if !present {
-		return outcome{
-			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalWrongTargetState,
-			reason:      ReasonPrincipalAAbsent,
-			observed:    effect.StateAbsent,
-			stop:        true,
+		return steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalWrongTargetState,
+			Reason:      ReasonPrincipalAAbsent,
+			Observed:    effect.StateAbsent,
+			Stop:        true,
 		}
 	}
 
-	groupPresent, groupID, err := r.groupPresent(ctx, principalB.Group)
+	groupPresent, groupID, err := r.GroupPresent(ctx, principalB.Group)
 	if err != nil {
-		return failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+		return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 	}
 
-	accountPresent, fields, err := r.accountPresent(ctx, principalB.Account)
+	accountPresent, fields, err := r.AccountPresent(ctx, principalB.Account)
 	if err != nil {
-		return failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+		return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 	}
 	if accountPresent {
 		if len(fields) < 7 || (groupPresent && fields[3] != groupID) || fields[6] != entry.NologinShell {
-			return outcome{
-				outcome:     effect.OutcomeFailed,
-				refusalKind: effect.RefusalWrongTargetState,
-				reason:      ReasonAccountConflict,
-				observed:    effect.StatePresent,
-				stop:        true,
+			return steprun.Result{
+				Outcome:     effect.OutcomeFailed,
+				RefusalKind: effect.RefusalWrongTargetState,
+				Reason:      ReasonAccountConflict,
+				Observed:    effect.StatePresent,
+				Stop:        true,
 			}
 		}
-		return outcome{outcome: effect.OutcomeObserved, observed: effect.StatePresent}
+		return steprun.Result{Outcome: effect.OutcomeObserved, Observed: effect.StatePresent}
 	}
 
 	if !groupPresent {
-		if _, refusal := r.privileged(ctx, entry.Entry{
+		if _, refusal := r.Privileged(ctx, entry.Entry{
 			Command:   entry.GroupaddPath,
 			Arguments: []string{"--system", principalB.Group},
 		}); refusal != nil {
 			return *refusal
 		}
 	}
-	if _, refusal := r.privileged(ctx, entry.Entry{
+	if _, refusal := r.Privileged(ctx, entry.Entry{
 		Command: entry.UseraddPath,
 		Arguments: []string{
 			"--system", "--no-create-home", "--gid", principalB.Group,
@@ -356,42 +223,42 @@ func (r *runner) principals(ctx context.Context) outcome {
 		return *refusal
 	}
 
-	present, _, err = r.accountPresent(ctx, principalB.Account)
+	present, _, err = r.AccountPresent(ctx, principalB.Account)
 	if err != nil || !present {
-		return outcome{
-			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalWrongTargetState,
-			reason:      ReasonStateConflict,
-			observed:    effect.StateAbsent,
-			stop:        true,
+		return steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalWrongTargetState,
+			Reason:      ReasonStateConflict,
+			Observed:    effect.StateAbsent,
+			Stop:        true,
 		}
 	}
-	return outcome{outcome: effect.OutcomeObserved, observed: effect.StatePresent}
+	return steprun.Result{Outcome: effect.OutcomeObserved, Observed: effect.StatePresent}
 }
 
-func (r *runner) directories(ctx context.Context) outcome {
+func (r *runner) directories(ctx context.Context) steprun.Result {
 	for _, directory := range ownedDirectories(r.manifest) {
 		owner := directory.Owner
 		declared := owner.Account + ":" + owner.Group + ":" + trimMode(directory.Mode)
 
-		state, present, err := r.pathState(ctx, directory.Path)
+		state, present, err := r.PathState(ctx, directory.Path)
 		if err != nil {
-			return failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+			return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 		}
 		if present {
 			if state != declared {
-				return outcome{
-					outcome:     effect.OutcomeFailed,
-					refusalKind: effect.RefusalWrongTargetState,
-					reason:      ReasonStateConflict,
-					observed:    effect.StatePresent,
-					stop:        true,
+				return steprun.Result{
+					Outcome:     effect.OutcomeFailed,
+					RefusalKind: effect.RefusalWrongTargetState,
+					Reason:      ReasonStateConflict,
+					Observed:    effect.StatePresent,
+					Stop:        true,
 				}
 			}
 			continue
 		}
 
-		if _, refusal := r.privileged(ctx, entry.Entry{
+		if _, refusal := r.Privileged(ctx, entry.Entry{
 			Command: entry.InstallPath,
 			Arguments: []string{
 				"-d", "-m", directory.Mode, "-o", owner.Account, "-g", owner.Group, directory.Path,
@@ -400,29 +267,29 @@ func (r *runner) directories(ctx context.Context) outcome {
 			return *refusal
 		}
 
-		state, present, err = r.pathState(ctx, directory.Path)
+		state, present, err = r.PathState(ctx, directory.Path)
 		if err != nil || !present || state != declared {
-			return outcome{
-				outcome:     effect.OutcomeFailed,
-				refusalKind: effect.RefusalWrongTargetState,
-				reason:      ReasonStateConflict,
-				observed:    effect.StateAbsent,
-				stop:        true,
+			return steprun.Result{
+				Outcome:     effect.OutcomeFailed,
+				RefusalKind: effect.RefusalWrongTargetState,
+				Reason:      ReasonStateConflict,
+				Observed:    effect.StateAbsent,
+				Stop:        true,
 			}
 		}
 	}
-	return outcome{outcome: effect.OutcomeObserved, observed: effect.StatePresent}
+	return steprun.Result{Outcome: effect.OutcomeObserved, Observed: effect.StatePresent}
 }
 
-func (r *runner) agentPackage(ctx context.Context) outcome {
+func (r *runner) agentPackage(ctx context.Context) steprun.Result {
 	agent := r.manifest.Bootstrap.Agent
 
 	loaded, err := r.unitLoaded(ctx, agent.EnrollmentUnit)
 	if err != nil {
-		return failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+		return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 	}
 	if !loaded {
-		if _, refusal := r.privileged(ctx, entry.Entry{
+		if _, refusal := r.Privileged(ctx, entry.Entry{
 			Command: entry.DnfPath,
 			Arguments: []string{
 				"-y", "--disablerepo=*", "--enablerepo=" + r.manifest.OfflineRepository, "install", agent.Package,
@@ -432,22 +299,22 @@ func (r *runner) agentPackage(ctx context.Context) outcome {
 		}
 		loaded, err = r.unitLoaded(ctx, agent.EnrollmentUnit)
 		if err != nil {
-			return failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+			return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 		}
 	}
 	if !loaded {
-		return outcome{
-			outcome:     effect.OutcomeFailed,
-			refusalKind: effect.RefusalWrongTargetState,
-			reason:      ReasonStateConflict,
-			observed:    effect.StateAbsent,
-			stop:        true,
+		return steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalWrongTargetState,
+			Reason:      ReasonStateConflict,
+			Observed:    effect.StateAbsent,
+			Stop:        true,
 		}
 	}
-	return outcome{outcome: effect.OutcomeObserved, observed: effect.StatePresent}
+	return steprun.Result{Outcome: effect.OutcomeObserved, Observed: effect.StatePresent}
 }
 
-func (r *runner) agentConfiguration(ctx context.Context) outcome {
+func (r *runner) agentConfiguration(ctx context.Context) steprun.Result {
 	agent := r.manifest.Bootstrap.Agent
 
 	staged := map[string][]byte{
@@ -464,7 +331,7 @@ func (r *runner) agentConfiguration(ctx context.Context) outcome {
 			return *refusal
 		}
 	}
-	return outcome{outcome: effect.OutcomeObserved, observed: effect.StatePresent}
+	return steprun.Result{Outcome: effect.OutcomeObserved, Observed: effect.StatePresent}
 }
 
 func (r *runner) configuration() []byte {
@@ -503,21 +370,21 @@ func destinationOf(manifest rolemanifest.Manifest, name string) string {
 	return placement.Destination
 }
 
-func (r *runner) enrollment(ctx context.Context) outcome {
+func (r *runner) enrollment(ctx context.Context) steprun.Result {
 	agent := r.manifest.Bootstrap.Agent
 
 	enrolled, err := r.enrolled(ctx)
 	if err != nil {
-		return failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+		return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 	}
 	if enrolled {
-		return outcome{outcome: effect.OutcomeObserved, observed: effect.StateEnrolled}
+		return steprun.Result{Outcome: effect.OutcomeObserved, Observed: effect.StateEnrolled}
 	}
 
 	for issued := 0; issued < MaxEnrollmentTokens; issued++ {
 		token, err := r.inventory.IssueEnrollmentToken(ctx, r.principal, r.cluster, r.host.HostID)
 		if err != nil {
-			return failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+			return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 		}
 
 		if refusal := r.stage(ctx, agent.EnrollmentToken, []byte(token.Token+"\n")); refusal != nil {
@@ -526,7 +393,7 @@ func (r *runner) enrollment(ctx context.Context) outcome {
 		if refusal := r.place(ctx, agent.EnrollmentToken); refusal != nil {
 			return *refusal
 		}
-		if _, refusal := r.privileged(ctx, entry.Systemctl("start", agent.EnrollmentUnit)); refusal != nil {
+		if _, refusal := r.Privileged(ctx, entry.Systemctl("start", agent.EnrollmentUnit)); refusal != nil {
 			return *refusal
 		}
 
@@ -534,38 +401,38 @@ func (r *runner) enrollment(ctx context.Context) outcome {
 		for {
 			enrolled, err = r.enrolled(ctx)
 			if err != nil {
-				return failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+				return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 			}
 			if enrolled {
 				unit := agentUnit(r.manifest)
 				if unit != "" {
-					if _, refusal := r.privileged(ctx, entry.Systemctl("start", unit)); refusal != nil {
+					if _, refusal := r.Privileged(ctx, entry.Systemctl("start", unit)); refusal != nil {
 						return *refusal
 					}
 				}
-				return outcome{outcome: effect.OutcomeObserved, observed: effect.StateEnrolled}
+				return steprun.Result{Outcome: effect.OutcomeObserved, Observed: effect.StateEnrolled}
 			}
 			moment := r.now()
 			if !moment.Before(token.ExpiresAt) {
 				break
 			}
 			if !moment.Before(deadline) {
-				return outcome{outcome: effect.OutcomeObserved, observed: effect.StatePending}
+				return steprun.Result{Outcome: effect.OutcomeObserved, Observed: effect.StatePending}
 			}
 			select {
 			case <-ctx.Done():
-				return failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+				return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 			case <-time.After(r.poll):
 			}
 		}
 	}
 
-	return outcome{
-		outcome:     effect.OutcomeFailed,
-		refusalKind: effect.RefusalWrongTargetState,
-		reason:      ReasonEnrollmentTokens,
-		observed:    effect.StatePending,
-		stop:        true,
+	return steprun.Result{
+		Outcome:     effect.OutcomeFailed,
+		RefusalKind: effect.RefusalWrongTargetState,
+		Reason:      ReasonEnrollmentTokens,
+		Observed:    effect.StatePending,
+		Stop:        true,
 	}
 }
 
@@ -580,13 +447,4 @@ func (r *runner) enrolled(ctx context.Context) (bool, error) {
 		}
 	}
 	return false, fmt.Errorf("bootstrap: the host %s left the inventory", r.host.HostID)
-}
-
-func failed(reason, refusalKind string) outcome {
-	return outcome{
-		outcome:     effect.OutcomeFailed,
-		refusalKind: refusalKind,
-		reason:      reason,
-		stop:        true,
-	}
 }

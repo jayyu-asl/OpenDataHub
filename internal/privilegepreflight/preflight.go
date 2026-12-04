@@ -37,8 +37,7 @@ const (
 	actionRecord = "privilege_preflight_record"
 	objectHost   = "host"
 
-	managerScope = "*"
-	idBytes      = 16
+	idBytes = 16
 )
 
 var (
@@ -93,12 +92,12 @@ func Compare(manifest rolemanifest.Manifest, intended []coverage.Intended, read 
 	placements := []coverage.Placement{}
 	gaps := []coverage.Gap{}
 	for _, item := range intended {
-		placement, declared := coverage.PlacementOf(manifest, item)
+		placement, declared := coverage.IntendedPlacement(manifest, item)
 		if !declared {
 			gaps = append(gaps, coverage.Gap{
 				Role:     item.Role,
 				Instance: item.Instance,
-				Hosts:    hostsOf(item),
+				Hosts:    coverage.HostsOf(item),
 				Reason:   ReasonUndeclaredRole,
 			})
 			continue
@@ -117,7 +116,7 @@ func Compare(manifest rolemanifest.Manifest, intended []coverage.Intended, read 
 				Unit:      placement.Unit,
 				Principal: placement.Principal,
 				Account:   placement.Account,
-				Hosts:     hostsOf(item),
+				Hosts:     coverage.HostsOf(item),
 				Reason:    reason,
 				Entry:     required,
 			})
@@ -144,13 +143,6 @@ func admission(placement coverage.Placement, read Read, required string) (string
 		return "", true
 	}
 	return ReasonNoListEntry, false
-}
-
-func hostsOf(intended coverage.Intended) []string {
-	if intended.Hosts == nil {
-		return []string{}
-	}
-	return intended.Hosts
 }
 
 func (s *Service) Record(ctx context.Context, tx *sql.Tx, read attempt.EffectivePrivileges) error {
@@ -304,7 +296,7 @@ func (s *Service) epochValue() int64 {
 func (s *Service) resolveHost(ctx context.Context, scope, dnsName string) (string, string, error) {
 	query := "SELECT host_id, cluster_name FROM host WHERE dns_name = ?"
 	arguments := []any{dnsName}
-	if scope != managerScope {
+	if scope != api.ManagerScope {
 		query += " AND cluster_name = ?"
 		arguments = append(arguments, scope)
 	}

@@ -208,8 +208,8 @@ func runPRIVB(t *testing.T) {
 			{name: "a unit outside the declared vocabulary", argv: entry.Systemctl("restart", "odh-namenode-nn3.service").SudoArgv()},
 			{name: "an argument the Agent may not choose", argv: append(entry.Systemctl("restart", refused.Unit).SudoArgv(), "--now")},
 			{name: "an unapproved native action", argv: append([]string{entry.SudoPath, entry.NonInteractive}, component...)},
-			{name: "an owner chosen by the caller", argv: privilege.DirectoryEntry(privilege.PlacementOf(rolemanifest.DirectoryConfiguration, "odh-hdfs", "odh-hdfs"), "/etc/hadoop/nn1/conf").SudoArgv()},
-			{name: "a mount chosen by the caller", argv: privilege.DirectoryEntry(privilege.PlacementOf(rolemanifest.DirectoryLog, "odh-hdfs", "odh-hdfs"), "/mnt/other/odh/nn1").SudoArgv()},
+			{name: "an owner chosen by the caller", argv: privilege.DirectoryEntry(privilege.DirectoryPlacementOf(rolemanifest.DirectoryConfiguration, "odh-hdfs", "odh-hdfs"), "/etc/hadoop/nn1/conf").SudoArgv()},
+			{name: "a mount chosen by the caller", argv: privilege.DirectoryEntry(privilege.DirectoryPlacementOf(rolemanifest.DirectoryLog, "odh-hdfs", "odh-hdfs"), "/mnt/other/odh/nn1").SudoArgv()},
 			{name: "an unapproved bundle", argv: entry.Entry{
 				Command:   entry.InstallPath,
 				Arguments: []string{"-m", "0644", t0PayloadPath(t, action.Artifact) + "/etc/core-site.xml", "/etc/hadoop/namenode/conf/"},

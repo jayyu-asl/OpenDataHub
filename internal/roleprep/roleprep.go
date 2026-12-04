@@ -18,6 +18,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
+	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -43,10 +44,10 @@ const (
 	ReasonMountAbsent       = "mount_absent"
 	ReasonDataPathAbsent    = "data_path_absent"
 	ReasonStateConflict     = "state_conflict"
-	ReasonListingRefused    = "effective_privileges_unreadable"
-	ReasonEntryNotEmitted   = "entry_not_emitted"
-	ReasonPrivilegesMissing = "missing_privileges"
-	ReasonCommandFailed     = "command_failed"
+	ReasonListingRefused    = steprun.ReasonListingRefused
+	ReasonEntryNotEmitted   = steprun.ReasonEntryNotEmitted
+	ReasonPrivilegesMissing = steprun.ReasonPrivilegesMissing
+	ReasonCommandFailed     = steprun.ReasonCommandFailed
 	ReasonRoleNotDeclared   = "role_not_declared"
 	ReasonInsidePayloadRoot = "inside_the_payload_root"
 	ReasonSystemDisk        = "system_disk_not_admitted"
@@ -63,12 +64,9 @@ type EpochAuthority interface {
 	Value() int64
 }
 
-type Route interface {
-	Run(ctx context.Context, argv []string, stdin []byte) (sshroute.Result, error)
-	Close() error
-}
+type Route = steprun.Route
 
-type Dialer func(ctx context.Context, target sshroute.Target) (Route, error)
+type Dialer = steprun.Dialer
 
 type Options struct {
 	DB         *store.DB
@@ -218,24 +216,6 @@ func Placements(manifest rolemanifest.Manifest, cluster string, intended []inven
 
 func placementOf(manifest rolemanifest.Manifest, cluster string, intended inventory.IntendedRole) (Placement, bool, error) {
 	declared, found := manifest.RoleInstance(intended.Role, intended.Instance)
-	if !found && intended.Instance != "" {
-		for _, variable := range manifest.VariableCountRoles() {
-			if variable.Role == intended.Role {
-				declared = rolemanifest.RoleInstance{
-					Family:       variable.Family,
-					Role:         variable.Role,
-					Instance:     intended.Instance,
-					Account:      variable.Account,
-					Group:        variable.Group,
-					Artifact:     variable.Artifact,
-					HomeRequired: variable.HomeRequired,
-					Directories:  variable.Directories,
-				}
-				found = true
-				break
-			}
-		}
-	}
 	if !found {
 		return Placement{}, false, api.Deny(api.CodeConflict, map[string]string{
 			"reason":   ReasonRoleNotDeclared,
@@ -335,7 +315,7 @@ func requiredEntries(manifest rolemanifest.Manifest, placements []Placement) []s
 			"--home-dir", placement.Home, "--shell", entry.NologinShell, placement.Account,
 		}})
 		for _, directory := range placement.Directories {
-			appendEntry(privilege.DirectoryEntry(privilege.PlacementOf(directory.Kind, placement.Account, placement.Group), directory.Path))
+			appendEntry(privilege.DirectoryEntry(privilege.DirectoryPlacementOf(directory.Kind, placement.Account, placement.Group), directory.Path))
 		}
 		if placement.HomeRequired {
 			appendEntry(privilege.HomeEntry(placement.Account, placement.Group, placement.Home))
@@ -435,8 +415,7 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 	}
 
 	session := &runner{
-		route:      route,
-		list:       s.list,
+		Runner:     steprun.Runner{Route: route, List: s.list},
 		manifest:   s.manifest,
 		principal:  api.Principal{Identity: input.Actor, Effective: input.Effective},
 		cluster:    input.Cluster,
@@ -460,26 +439,26 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 			break
 		}
 
-		outcome, placement := s.execute(ctx, session, input, claimed)
+		result, placement := s.execute(ctx, session, input, claimed)
 		step := StepReport{
 			Step:              claimed.Step,
 			Role:              placement.Role,
 			Instance:          placement.Instance,
 			TargetRef:         claimed.TargetRef,
-			Outcome:           outcome.outcome,
-			RefusalKind:       outcome.refusalKind,
-			Reason:            outcome.reason,
-			Probe:             outcome.probe,
-			ObservedState:     outcome.observed,
-			MissingPrivileges: outcome.missing,
+			Outcome:           result.Outcome,
+			RefusalKind:       result.RefusalKind,
+			Reason:            result.Reason,
+			Probe:             result.Probe,
+			ObservedState:     result.Observed,
+			MissingPrivileges: result.Missing,
 		}
 		if step.MissingPrivileges == nil {
 			step.MissingPrivileges = []string{}
 		}
 		report.Steps = append(report.Steps, step)
-		report.MissingPrivileges = append(report.MissingPrivileges, outcome.missing...)
-		if outcome.stop {
-			report.Refused = outcome.reason
+		report.MissingPrivileges = append(report.MissingPrivileges, result.Missing...)
+		if result.Stop {
+			report.Refused = result.Reason
 			break
 		}
 	}

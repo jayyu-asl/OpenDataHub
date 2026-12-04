@@ -45,18 +45,11 @@ func (d Derivation) unit(probe, service, instance string) (string, bool) {
 		}
 		return action.ActuatorUnitName(instance), true
 	}
-	if declared, found := d.manifest.RoleInstance(service, instance); found {
-		return declared.Unit, true
-	}
-	if instance == "" {
+	declared, found := d.manifest.RoleInstance(service, instance)
+	if !found {
 		return "", false
 	}
-	for _, variable := range d.manifest.VariableCountRoles() {
-		if variable.Role == service {
-			return effect.RoleUnitName(variable.Role, instance), true
-		}
-	}
-	return "", false
+	return declared.Unit, true
 }
 
 func (d Derivation) admits(kind agentv1.EffectKind, unit string) bool {

@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	ManagerScope    = "*"
 	RequestIDHeader = "X-Request-Id"
 	apiPrefix       = "/api/"
 )

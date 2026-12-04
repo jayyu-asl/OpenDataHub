@@ -17,7 +17,7 @@ func (s *Service) appendDenial(ctx context.Context, r *http.Request, op api.Oper
 	}
 	scope := requestedScope
 	if scope == "" {
-		scope = managerScope
+		scope = api.ManagerScope
 	}
 
 	event := audit.Event{
@@ -57,7 +57,7 @@ func (s *Service) appendAttemptDenial(ctx context.Context, r *http.Request, user
 	event := audit.Event{
 		Actor:           actor,
 		Effective:       actor,
-		Scope:           managerScope,
+		Scope:           api.ManagerScope,
 		Action:          actionDeny,
 		ObjectType:      objectIdentity,
 		ObjectID:        attemptedIdentity(username),
