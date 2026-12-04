@@ -344,6 +344,13 @@ func t0Emitted(t *testing.T) (privilege.Emitted, rolemanifest.Manifest, privileg
 	return emitted, manifest, listA, listB
 }
 
+func t0EmittedLists(t *testing.T) privilege.Emitted {
+	t.Helper()
+
+	emitted, _, _, _ := t0Emitted(t)
+	return emitted
+}
+
 func t0PayloadPath(t *testing.T, artifact string) string {
 	t.Helper()
 
