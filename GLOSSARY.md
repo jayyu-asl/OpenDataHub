@@ -219,3 +219,19 @@ _Avoid_: Privilege Coverage (which is computed from the Role Manifest), sudo rig
 **Privilege Preflight**:
 The read of a host's Effective Privileges for Principal B and their comparison with the entries the Role Manifest requires for that host's Intended Roles, reported before the first operation runs. A missing entry blocks only the affected role and names the exact line to add; a gap is a report, never a workaround.
 _Avoid_: Privilege Coverage, Host Contract Manifest check (the separate prepared-host evidence document)
+
+**Offline Repository**:
+The signed, closed package repository a Platform Distribution ships, whose id the Role Manifest declares. Package installation uses it with every other repository disabled, and it stays separate from the customer's own operating-system repository.
+_Avoid_: local mirror, OS repository, package channel
+
+**Activation State**:
+One of the six separately recorded states of one Component Bundle on one host — downloaded, verified, distributed-staged, selected-active, actually-running and validated. Each is reached by an explicit operation, and "installed" is never one of them.
+_Avoid_: install status, deployment state, progress percentage
+
+**Actually Running**:
+The activation state recorded from the host's own observation of the binary a process executes, not from the package that was installed. It carries the unit, its main process and the digest of that executable.
+_Avoid_: installed version, selected bundle, expected runtime
+
+**Placed Document**:
+A document a Platform Distribution places on a host — today the Role Manifest and its published schema — whose id and sha256 digest the Distribution Manifest pins. A placed document that does not reproduce its pinned digest is refused and the refusal is recorded.
+_Avoid_: staged file, configuration file, host contract manifest
