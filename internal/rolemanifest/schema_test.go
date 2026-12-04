@@ -145,9 +145,15 @@ func TestSchemaRefusesAShapeItCannotAdmit(t *testing.T) {
 			},
 		},
 		{
-			name: "wildcard in an admitted destination root",
+			name: "wildcard in a declared path template",
 			mutate: func(t *testing.T, document map[string]any) {
 				document["roots"].(map[string]any)["config"] = "/etc/odh/*"
+			},
+		},
+		{
+			name: "a role still declaring path roots",
+			mutate: func(t *testing.T, document map[string]any) {
+				role(t, document, "hdfs", "namenode")["path_roots"] = []any{"config", "log"}
 			},
 		},
 		{

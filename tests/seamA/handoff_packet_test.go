@@ -495,17 +495,16 @@ func TestThePacketCarriesTheAccountHomeLoginAndPathLedgerOfEveryPlacedRole(t *te
 			t.Fatalf("the namenode instance = %v", namenode)
 		}
 
-		state := declaredPath(t, namenode, "/var/lib/odh/roles/"+clusterA+"-namenode-nn1")
-		if state["mode"] != "0750" || state["owner"] != "odh-hdfs" || state["group"] != "odh-hdfs" {
-			t.Fatalf("the declared state path = %v", state)
-		}
-		configuration := declaredPath(t, namenode, "/etc/odh/roles/"+clusterA+"-namenode-nn1")
+		configuration := declaredPath(t, namenode, "/etc/hadoop/namenode/conf")
 		if configuration["mode"] != "0755" || configuration["owner"] != "root" || configuration["group"] != "root" {
 			t.Fatalf("the declared configuration path = %v", configuration)
 		}
-		logs := declaredPath(t, namenode, "/var/log/odh/roles/"+clusterA+"-namenode-nn1")
-		if logs["mode"] != "0750" || logs["owner"] != "odh-hdfs" {
-			t.Fatalf("the declared log path = %v", logs)
+		roleLogs := declaredPath(t, namenode, "/var/log/odh-hdfs")
+		if roleLogs["mode"] != "0750" || roleLogs["owner"] != "odh-hdfs" {
+			t.Fatalf("the declared log path = %v", roleLogs)
+		}
+		if paths := items(t, namenode["paths"]); len(paths) != 2 {
+			t.Fatalf("the namenode row carries %d paths, want its configuration and log directories: %v", len(paths), namenode["paths"])
 		}
 
 		dataPath := object(t, namenode["data_path"])
@@ -531,13 +530,20 @@ func TestThePacketCarriesTheAccountHomeLoginAndPathLedgerOfEveryPlacedRole(t *te
 		if manager["home"] != "/var/lib/odh-manager" || manager["login_shell"] != "/sbin/nologin" {
 			t.Fatalf("the management row carries no principal home: %v", manager)
 		}
-		staging := declaredPath(t, manager, "/var/lib/odh-manager/bootstrap")
-		if staging["mode"] != "0700" || staging["owner"] != "odh-manager" || staging["group"] != "odh-manager" {
-			t.Fatalf("the staging directory = %v", staging)
+		managementConfiguration := declaredPath(t, manager, "/etc/odh-manager/conf")
+		if managementConfiguration["mode"] != "0755" || managementConfiguration["owner"] != "root" || managementConfiguration["group"] != "root" {
+			t.Fatalf("the declared management configuration directory = %v", managementConfiguration)
 		}
-		declared := declaredPath(t, manager, "/var/lib/odh/manager")
-		if declared["mode"] != "0750" || declared["owner"] != "odh-manager" {
-			t.Fatalf("the declared management path = %v", declared)
+		trust := declaredPath(t, manager, "/etc/odh-manager/ca")
+		if trust["mode"] != "0755" || trust["owner"] != "root" {
+			t.Fatalf("the declared management trust directory = %v", trust)
+		}
+		managementLogs := declaredPath(t, manager, "/var/log/odh-manager")
+		if managementLogs["mode"] != "0750" || managementLogs["owner"] != "odh-manager" {
+			t.Fatalf("the declared management log directory = %v", managementLogs)
+		}
+		if paths := items(t, manager["paths"]); len(paths) != 3 {
+			t.Fatalf("the management row carries %d paths, want its two configuration directories and its log directory: %v", len(paths), manager["paths"])
 		}
 	})
 }

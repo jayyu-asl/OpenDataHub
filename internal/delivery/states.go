@@ -74,14 +74,13 @@ type BundleState struct {
 }
 
 type Boundary struct {
-	PayloadRoot          string   `json:"payload_root"`
-	ConfigurationRoot    string   `json:"configuration_root"`
-	StateRoot            string   `json:"state_root"`
-	LogRoot              string   `json:"log_root"`
-	HomeRoot             string   `json:"home_root"`
-	PlacedPaths          []string `json:"placed_paths"`
-	NativeSchemaRollback string   `json:"native_schema_rollback"`
-	DataRollback         string   `json:"data_rollback"`
+	PayloadRoot              string   `json:"payload_root"`
+	ConfigurationDirectories []string `json:"configuration_directories"`
+	LogDirectories           []string `json:"log_directories"`
+	HomeRoot                 string   `json:"home_root"`
+	PlacedPaths              []string `json:"placed_paths"`
+	NativeSchemaRollback     string   `json:"native_schema_rollback"`
+	DataRollback             string   `json:"data_rollback"`
 }
 
 type Report struct {
@@ -250,14 +249,13 @@ func (s *Service) boundary() Boundary {
 		placed = append(placed, placement.Destination)
 	}
 	return Boundary{
-		PayloadRoot:          s.pinned.PayloadRoot,
-		ConfigurationRoot:    s.manifest.Roots.Config,
-		StateRoot:            s.manifest.Roots.State,
-		LogRoot:              s.manifest.Roots.Log,
-		HomeRoot:             s.manifest.Roots.Home,
-		PlacedPaths:          placed,
-		NativeSchemaRollback: RollbackNotEstablished,
-		DataRollback:         RollbackNotEstablished,
+		PayloadRoot:              s.pinned.PayloadRoot,
+		ConfigurationDirectories: s.manifest.ConfigurationDirectories(),
+		LogDirectories:           s.manifest.LogDirectories(),
+		HomeRoot:                 s.manifest.Roots.Home,
+		PlacedPaths:              placed,
+		NativeSchemaRollback:     RollbackNotEstablished,
+		DataRollback:             RollbackNotEstablished,
 	}
 }
 

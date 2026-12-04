@@ -976,14 +976,17 @@ var documentJSON = []byte(`{
                                   "payload_root": {
                                     "type": "string"
                                   },
-                                  "configuration_root": {
-                                    "type": "string"
+                                  "configuration_directories": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
                                   },
-                                  "state_root": {
-                                    "type": "string"
-                                  },
-                                  "log_root": {
-                                    "type": "string"
+                                  "log_directories": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
                                   },
                                   "home_root": {
                                     "type": "string"
@@ -1005,9 +1008,8 @@ var documentJSON = []byte(`{
                                 "type": "object",
                                 "required": [
                                   "payload_root",
-                                  "configuration_root",
-                                  "state_root",
-                                  "log_root",
+                                  "configuration_directories",
+                                  "log_directories",
                                   "home_root",
                                   "placed_paths",
                                   "native_schema_rollback",
@@ -1052,9 +1054,6 @@ var documentJSON = []byte(`{
                                 "type": "string"
                               },
                               "principal": {
-                                "type": "string"
-                              },
-                              "root": {
                                 "type": "string"
                               }
                             },
@@ -2437,14 +2436,17 @@ var documentJSON = []byte(`{
                         "payload_root": {
                           "type": "string"
                         },
-                        "configuration_root": {
-                          "type": "string"
+                        "configuration_directories": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
                         },
-                        "state_root": {
-                          "type": "string"
-                        },
-                        "log_root": {
-                          "type": "string"
+                        "log_directories": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
                         },
                         "home_root": {
                           "type": "string"
@@ -2466,9 +2468,8 @@ var documentJSON = []byte(`{
                       "type": "object",
                       "required": [
                         "payload_root",
-                        "configuration_root",
-                        "state_root",
-                        "log_root",
+                        "configuration_directories",
+                        "log_directories",
                         "home_root",
                         "placed_paths",
                         "native_schema_rollback",

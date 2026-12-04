@@ -1,17 +1,15 @@
 package privilege
 
-import "github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+import (
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
+)
 
 const (
 	DirectoryMode              = "0750"
 	ConfigurationDirectoryMode = "0755"
 	ConfigurationOwner         = "root"
 	ConfigurationGroup         = "root"
-
-	RootPayload = "payload"
-	RootConfig  = "config"
-	RootState   = "state"
-	RootLog     = "log"
 )
 
 type DirectoryPlacement struct {
@@ -20,8 +18,8 @@ type DirectoryPlacement struct {
 	Group string
 }
 
-func PlacementOf(root, account, group string) DirectoryPlacement {
-	if root == RootConfig {
+func PlacementOf(kind, account, group string) DirectoryPlacement {
+	if kind == rolemanifest.DirectoryConfiguration {
 		return DirectoryPlacement{Mode: ConfigurationDirectoryMode, Owner: ConfigurationOwner, Group: ConfigurationGroup}
 	}
 	return DirectoryPlacement{Mode: DirectoryMode, Owner: account, Group: group}

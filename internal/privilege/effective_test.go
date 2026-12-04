@@ -12,7 +12,7 @@ const listing = `Matching Defaults entries for odh-manager on node-a:
 
 User odh-manager may run the following commands on node-a:
     (root) NOPASSWD: /usr/bin/systemctl start odh-agent.service
-    (root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-agent -g odh-agent /var/lib/odh/agent, /usr/bin/systemctl daemon-reload
+    (root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-agent -g odh-agent /var/lib/odh-agent, /usr/bin/systemctl daemon-reload
     (root) /usr/bin/systemctl status odh-agent.service
     (ALL : ALL) NOPASSWD: /usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *
     (root) PASSWD: /usr/sbin/useradd --system odh-hdfs
@@ -32,7 +32,7 @@ func TestTheComparisonNamesEveryMissingLineOfTheRequiredSet(t *testing.T) {
 	required := []string{
 		"/usr/bin/systemctl start odh-agent.service",
 		"/usr/bin/systemctl start odh-agent-enroll.service",
-		"/usr/bin/install -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh/agent/enrollment-token",
+		"/usr/bin/install -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh-agent/enrollment-token",
 		"/usr/bin/systemctl daemon-reload",
 	}
 
@@ -46,7 +46,7 @@ func TestTheComparisonNamesEveryMissingLineOfTheRequiredSet(t *testing.T) {
 
 	want := []string{
 		"/usr/bin/systemctl start odh-agent-enroll.service",
-		"/usr/bin/install -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh/agent/enrollment-token",
+		"/usr/bin/install -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh-agent/enrollment-token",
 	}
 	if len(comparison.Missing) != len(want) {
 		t.Fatalf("missing = %+v, want %d lines", comparison.Missing, len(want))
@@ -93,7 +93,7 @@ func TestAnEmittedListAdmitsOnlyTheCommandLinesItDeclares(t *testing.T) {
 	admitted := []string{
 		"/usr/bin/systemctl start odh-agent-enroll.service",
 		"/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install odh-agent",
-		"/usr/bin/install -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh/agent/enrollment-token",
+		"/usr/bin/install -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh-agent/enrollment-token",
 	}
 	for _, command := range admitted {
 		if !list.Admits(command) {

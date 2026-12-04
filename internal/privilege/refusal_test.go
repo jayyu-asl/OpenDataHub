@@ -69,14 +69,14 @@ func TestTheGeneratorRefusesAShapeThatWouldWidenTheLists(t *testing.T) {
 		{
 			name: "a wildcard in a destination root",
 			shape: func(t *testing.T, manifest *rolemanifest.Manifest) {
-				manifest.Roots.State = "/var/lib/odh/roles*"
+				manifest.Roots.Units = "/etc/systemd/system*"
 			},
 			rule: privilege.RuleForbiddenDestination,
 		},
 		{
 			name: "a destination root that is not an absolute path",
 			shape: func(t *testing.T, manifest *rolemanifest.Manifest) {
-				manifest.Roots.State = "var/lib/odh/roles"
+				manifest.Roots.Units = "etc/systemd/system"
 			},
 			rule: privilege.RuleForbiddenDestination,
 		},

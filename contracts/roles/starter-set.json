@@ -14,9 +14,8 @@
   },
   "roots": {
     "payload": "/opt/odh/bundles",
-    "config": "/etc/odh/roles",
-    "state": "/var/lib/odh/roles",
-    "log": "/var/log/odh/roles",
+    "config": "/etc/{artifact}/{role}/conf",
+    "log": "/var/log/{account}",
     "units": "/etc/systemd/system",
     "home": "/var/lib"
   },
@@ -98,12 +97,7 @@
               "nn1",
               "nn2"
             ]
-          },
-          "path_roots": [
-            "config",
-            "state",
-            "log"
-          ]
+          }
         },
         {
           "role": "journalnode",
@@ -115,24 +109,14 @@
               "jn2",
               "jn3"
             ]
-          },
-          "path_roots": [
-            "config",
-            "state",
-            "log"
-          ]
+          }
         },
         {
           "role": "datanode",
           "authority": "data_plane",
           "instances": {
             "kind": "variable"
-          },
-          "path_roots": [
-            "config",
-            "state",
-            "log"
-          ]
+          }
         }
       ]
     },
@@ -156,12 +140,7 @@
               "zk2",
               "zk3"
             ]
-          },
-          "path_roots": [
-            "config",
-            "state",
-            "log"
-          ]
+          }
         }
       ]
     },
@@ -184,24 +163,14 @@
               "rm1",
               "rm2"
             ]
-          },
-          "path_roots": [
-            "config",
-            "state",
-            "log"
-          ]
+          }
         },
         {
           "role": "nodemanager",
           "authority": "data_plane",
           "instances": {
             "kind": "variable"
-          },
-          "path_roots": [
-            "config",
-            "state",
-            "log"
-          ]
+          }
         }
       ]
     },
@@ -224,12 +193,7 @@
               "hms1",
               "hms2"
             ]
-          },
-          "path_roots": [
-            "config",
-            "state",
-            "log"
-          ]
+          }
         }
       ]
     },
@@ -252,12 +216,7 @@
               "rng1",
               "rng2"
             ]
-          },
-          "path_roots": [
-            "config",
-            "state",
-            "log"
-          ]
+          }
         }
       ]
     },
@@ -276,12 +235,7 @@
           "authority": "data_plane",
           "instances": {
             "kind": "variable"
-          },
-          "path_roots": [
-            "config",
-            "state",
-            "log"
-          ]
+          }
         }
       ]
     },
@@ -304,12 +258,7 @@
               "af-sch1",
               "af-sch2"
             ]
-          },
-          "path_roots": [
-            "config",
-            "state",
-            "log"
-          ]
+          }
         }
       ]
     }
@@ -328,9 +277,9 @@
       "instances": {
         "kind": "singleton"
       },
-      "paths": [
-        "/etc/odh",
-        "/var/lib/odh/manager"
+      "directories": [
+        "/etc/odh-manager/conf",
+        "/etc/odh-manager/ca"
       ]
     },
     {
@@ -346,9 +295,9 @@
       "instances": {
         "kind": "singleton"
       },
-      "paths": [
-        "/etc/odh",
-        "/var/lib/odh/agent"
+      "directories": [
+        "/etc/odh-agent/conf",
+        "/etc/odh-agent/ca"
       ]
     }
   ],
@@ -496,21 +445,6 @@
     {
       "position": "offline_repository_install",
       "principal": "a"
-    },
-    {
-      "position": "role_directory_creation",
-      "root": "state"
-    },
-    {
-      "position": "role_directory_creation",
-      "root": "log"
-    },
-    {
-      "position": "role_directory_creation",
-      "root": "config"
-    },
-    {
-      "position": "role_configuration_destination"
     }
   ],
   "bootstrap": {
@@ -521,17 +455,7 @@
     },
     "directories": [
       {
-        "path": "/etc/odh",
-        "mode": "0755",
-        "principal": "a"
-      },
-      {
-        "path": "/var/lib/odh/manager",
-        "mode": "0750",
-        "principal": "a"
-      },
-      {
-        "path": "/var/lib/odh/agent",
+        "path": "/var/lib/odh-agent",
         "mode": "0750",
         "principal": "b"
       }
@@ -539,31 +463,31 @@
     "placements": [
       {
         "name": "agent.yaml",
-        "destination": "/etc/odh/agent.yaml",
+        "destination": "/etc/odh-agent/conf/odh-agent.yaml",
         "mode": "0640",
         "principal": "b"
       },
       {
         "name": "ca.pem",
-        "destination": "/etc/odh/ca.pem",
+        "destination": "/etc/odh-agent/ca/ca.pem",
         "mode": "0644",
         "principal": "b"
       },
       {
         "name": "role-manifest.json",
-        "destination": "/etc/odh/role-manifest.json",
+        "destination": "/etc/odh-agent/conf/role-manifest.json",
         "mode": "0644",
         "principal": "b"
       },
       {
         "name": "role-manifest.schema.json",
-        "destination": "/etc/odh/role-manifest.schema.json",
+        "destination": "/etc/odh-agent/conf/role-manifest.schema.json",
         "mode": "0644",
         "principal": "b"
       },
       {
         "name": "enrollment-token",
-        "destination": "/var/lib/odh/agent/enrollment-token",
+        "destination": "/var/lib/odh-agent/enrollment-token",
         "mode": "0400",
         "principal": "b"
       }
@@ -572,7 +496,7 @@
       "package": "odh-agent",
       "binary": "/usr/bin/odh-agent",
       "manager_address": "manager.example.test:8443",
-      "state_directory": "/var/lib/odh/agent",
+      "state_directory": "/var/lib/odh-agent",
       "ssh_host_key": "/etc/ssh/ssh_host_ed25519_key.pub",
       "enrollment_unit": "odh-agent-enroll.service",
       "configuration": "agent.yaml",

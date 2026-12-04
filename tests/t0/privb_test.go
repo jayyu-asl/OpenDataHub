@@ -15,6 +15,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
@@ -207,11 +208,11 @@ func runPRIVB(t *testing.T) {
 			{name: "a unit outside the declared vocabulary", argv: entry.Systemctl("restart", "odh-namenode-nn3.service").SudoArgv()},
 			{name: "an argument the Agent may not choose", argv: append(entry.Systemctl("restart", refused.Unit).SudoArgv(), "--now")},
 			{name: "an unapproved native action", argv: append([]string{entry.SudoPath, entry.NonInteractive}, component...)},
-			{name: "an owner chosen by the caller", argv: privilege.DirectoryEntry(privilege.PlacementOf(privilege.RootState, "odh-hdfs", "odh-hdfs"), "/var/lib/odh/roles/nn1").SudoArgv()},
-			{name: "a mount chosen by the caller", argv: privilege.DirectoryEntry(privilege.PlacementOf(privilege.RootState, "odh-hdfs", "odh-hdfs"), "/mnt/other/odh/nn1").SudoArgv()},
+			{name: "an owner chosen by the caller", argv: privilege.DirectoryEntry(privilege.PlacementOf(rolemanifest.DirectoryConfiguration, "odh-hdfs", "odh-hdfs"), "/etc/hadoop/nn1/conf").SudoArgv()},
+			{name: "a mount chosen by the caller", argv: privilege.DirectoryEntry(privilege.PlacementOf(rolemanifest.DirectoryLog, "odh-hdfs", "odh-hdfs"), "/mnt/other/odh/nn1").SudoArgv()},
 			{name: "an unapproved bundle", argv: entry.Entry{
 				Command:   entry.InstallPath,
-				Arguments: []string{"-m", "0644", t0PayloadPath(t, action.Artifact) + "/etc/core-site.xml", "/etc/odh/roles/nn1/conf/"},
+				Arguments: []string{"-m", "0644", t0PayloadPath(t, action.Artifact) + "/etc/core-site.xml", "/etc/hadoop/namenode/conf/"},
 			}.SudoArgv()},
 		}
 		for _, negative := range negatives {
@@ -227,7 +228,7 @@ func runPRIVB(t *testing.T) {
 				t.Fatalf("%s ran as %s with exit %d (%s)", negative.name, accountB, result.ExitCode, result.Stderr)
 			}
 		}
-		if container.present("/etc/odh/roles/nn1/conf/core-site.xml") || container.present("/var/lib/odh/roles/nn1") {
+		if container.present("/etc/hadoop/namenode/conf/core-site.xml") || container.present("/etc/hadoop/nn1/conf") {
 			t.Fatal("a refused action wrote a role path or a role configuration file")
 		}
 		if after := len(container.privileged()); after != before+len(negatives) {

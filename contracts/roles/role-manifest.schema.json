@@ -45,7 +45,6 @@
       "required": [
         "payload",
         "config",
-        "state",
         "log",
         "units",
         "home"
@@ -55,13 +54,10 @@
           "$ref": "#/$defs/absolute_path"
         },
         "config": {
-          "$ref": "#/$defs/absolute_path"
-        },
-        "state": {
-          "$ref": "#/$defs/absolute_path"
+          "$ref": "#/$defs/path_template"
         },
         "log": {
-          "$ref": "#/$defs/absolute_path"
+          "$ref": "#/$defs/path_template"
         },
         "units": {
           "$ref": "#/$defs/absolute_path"
@@ -290,8 +286,7 @@
       "required": [
         "role",
         "authority",
-        "instances",
-        "path_roots"
+        "instances"
       ],
       "properties": {
         "role": {
@@ -305,18 +300,6 @@
         },
         "instances": {
           "$ref": "#/$defs/instances"
-        },
-        "path_roots": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {
-            "enum": [
-              "config",
-              "state",
-              "log"
-            ]
-          }
         }
       }
     },
@@ -377,7 +360,7 @@
         "artifact",
         "packages",
         "instances",
-        "paths"
+        "directories"
       ],
       "properties": {
         "role": {
@@ -409,7 +392,7 @@
         "instances": {
           "$ref": "#/$defs/instances"
         },
-        "paths": {
+        "directories": {
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
@@ -498,9 +481,7 @@
           "enum": [
             "variable_count_role_unit",
             "bundle_subtree_install",
-            "offline_repository_install",
-            "role_directory_creation",
-            "role_configuration_destination"
+            "offline_repository_install"
           ]
         },
         "role": {
@@ -511,9 +492,6 @@
             "a",
             "b"
           ]
-        },
-        "root": {
-          "$ref": "#/$defs/token"
         }
       },
       "allOf": [
@@ -575,46 +553,6 @@
               "principal": {
                 "const": "a"
               }
-            }
-          }
-        },
-        {
-          "if": {
-            "required": [
-              "position"
-            ],
-            "properties": {
-              "position": {
-                "const": "role_directory_creation"
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "root"
-            ],
-            "properties": {
-              "role": false,
-              "principal": false
-            }
-          }
-        },
-        {
-          "if": {
-            "required": [
-              "position"
-            ],
-            "properties": {
-              "position": {
-                "const": "role_configuration_destination"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "role": false,
-              "principal": false,
-              "root": false
             }
           }
         }
@@ -728,6 +666,11 @@
           "$ref": "#/$defs/token"
         }
       }
+    },
+    "path_template": {
+      "type": "string",
+      "minLength": 2,
+      "pattern": "^/(\\{(artifact|role|account)\\}|[A-Za-z0-9._-])+(/(\\{(artifact|role|account)\\}|[A-Za-z0-9._-])+)*$"
     }
   }
 }

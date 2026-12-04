@@ -210,6 +210,9 @@ func (b *builder) listA() error {
 			return err
 		}
 	}
+	if err := b.managementInstallation(); err != nil {
+		return err
+	}
 	if err := b.payloadInstallation(); err != nil {
 		return err
 	}
@@ -271,10 +274,6 @@ func (b *builder) bootstrapInstallation() error {
 }
 
 func (b *builder) payloadInstallation() error {
-	configuration, err := b.root("config")
-	if err != nil {
-		return err
-	}
 	units, err := b.root("units")
 	if err != nil {
 		return err
@@ -295,13 +294,15 @@ func (b *builder) payloadInstallation() error {
 			Arguments: []string{"--check", base + "/SHA256SUMS"},
 			Note:      fmt.Sprintf("Verifies the digests of the %s bundle before any of its content is installed.", bundle.Identity),
 		})
-		b.add(PrincipalA, entry.Entry{
-			Command: entry.InstallPath,
-			Arguments: []string{
-				"-m", ConfigurationMode, base + "/etc/*", configuration + "/*/conf/",
-			},
-			Note: fmt.Sprintf("Installs the role configuration shipped by the %s bundle into the configuration directory of one role instance.", bundle.Identity),
-		})
+		for _, role := range b.manifest.ArtifactRoles(artifact.ID) {
+			b.add(PrincipalA, entry.Entry{
+				Command: entry.InstallPath,
+				Arguments: []string{
+					"-m", ConfigurationMode, base + "/etc/*", b.manifest.ConfigurationPath(artifact.ID, role) + "/",
+				},
+				Note: fmt.Sprintf("Installs the role configuration shipped by the %s bundle into the configuration directory of the %s role.", bundle.Identity, role),
+			})
+		}
 		b.add(PrincipalA, entry.Entry{
 			Command: entry.InstallPath,
 			Arguments: []string{
@@ -417,20 +418,6 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 	}
 	homePath := home + "/" + family.Account
 
-	for _, name := range []string{RootState, RootLog, RootConfig} {
-		if !familyDeclaresRoot(family, name) {
-			continue
-		}
-		root, err := b.root(name)
-		if err != nil {
-			return err
-		}
-		placement := PlacementOf(name, family.Account, family.Group)
-		directory := DirectoryEntry(placement, root+"/*")
-		directory.Note = directoryNote(name, family.Family, root, placement.Owner)
-		b.add(PrincipalA, directory)
-	}
-
 	b.add(PrincipalA, entry.Entry{
 		Command:   entry.GroupaddPath,
 		Arguments: []string{"--system", family.Group},
@@ -446,6 +433,18 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 		Note: fmt.Sprintf("Creates the %s system account with home %s and no login shell when it is absent.", family.Account, homePath),
 	})
 
+	for _, role := range family.Roles {
+		path := b.manifest.ConfigurationPath(family.Artifact, role.Role)
+		directory := DirectoryEntry(PlacementOf(rolemanifest.DirectoryConfiguration, family.Account, family.Group), path)
+		directory.Note = fmt.Sprintf("Creates the configuration directory %s of the %s role %s, owned by root so that no role account can rewrite its own configuration.", path, family.Family, role.Role)
+		b.add(PrincipalA, directory)
+	}
+
+	logPath := b.manifest.LogPath(family.Account)
+	logDirectory := DirectoryEntry(PlacementOf(rolemanifest.DirectoryLog, family.Account, family.Group), logPath)
+	logDirectory.Note = fmt.Sprintf("Creates the local log directory %s of the %s family, owned by %s.", logPath, family.Family, family.Account)
+	b.add(PrincipalA, logDirectory)
+
 	if family.HomeRequired {
 		home := HomeEntry(family.Account, family.Group, homePath)
 		home.Note = fmt.Sprintf("Creates the home directory %s of %s once, when the account is created.", homePath, family.Account)
@@ -454,27 +453,19 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 	return nil
 }
 
-func familyDeclaresRoot(family rolemanifest.Family, name string) bool {
-	for _, role := range family.Roles {
-		for _, root := range role.PathRoots {
-			if root == name {
-				return true
-			}
+func (b *builder) managementInstallation() error {
+	for _, management := range b.manifest.ManagementRoles {
+		for _, path := range management.Directories {
+			directory := DirectoryEntry(PlacementOf(rolemanifest.DirectoryConfiguration, management.Account, management.Group), path)
+			directory.Note = fmt.Sprintf("Creates the %s configuration directory %s, owned by root so that only principal A writes into it.", management.Role, path)
+			b.add(PrincipalA, directory)
 		}
+		logPath := b.manifest.LogPath(management.Account)
+		logDirectory := DirectoryEntry(PlacementOf(rolemanifest.DirectoryLog, management.Account, management.Group), logPath)
+		logDirectory.Note = fmt.Sprintf("Creates the local log directory %s of the %s role, owned by %s.", logPath, management.Role, management.Account)
+		b.add(PrincipalA, logDirectory)
 	}
-	return false
-}
-
-func directoryNote(root, family, path, owner string) string {
-	switch root {
-	case RootState:
-		return fmt.Sprintf("Creates the persistent state directory of the %s family under %s, owned by %s.", family, path, owner)
-	case RootLog:
-		return fmt.Sprintf("Creates the local log directory of the %s family under %s, owned by %s.", family, path, owner)
-	case RootConfig:
-		return fmt.Sprintf("Creates the role configuration directory under %s, owned by %s so that no role account can rewrite its own configuration.", path, owner)
-	}
-	return fmt.Sprintf("Creates a directory under %s, owned by %s.", path, owner)
+	return nil
 }
 
 func (b *builder) listB() error {
