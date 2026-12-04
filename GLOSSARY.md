@@ -235,3 +235,7 @@ _Avoid_: installed version, selected bundle, expected runtime
 **Placed Document**:
 A document a Platform Distribution places on a host — today the Role Manifest and its published schema — whose id and sha256 digest the Distribution Manifest pins. A placed document that does not reproduce its pinned digest is refused and the refusal is recorded.
 _Avoid_: staged file, configuration file, host contract manifest
+
+**Handoff Packet**:
+The single generated document a customer's review is: the per-role account, home, login and path ledger; both privilege lists as the bytes that are installed, beside what the recorded deployment says for each host; one `ExecStart` line per actuator unit with the role account it runs as; the artifact and runtime identities; and the declared boundaries and residual risks. It is generated from the Role Manifest and the recorded deployment and pins no identity of its own.
+_Avoid_: handover document, security whitepaper, compliance report
