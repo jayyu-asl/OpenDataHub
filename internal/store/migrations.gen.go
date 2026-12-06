@@ -284,6 +284,87 @@ CREATE INDEX IF NOT EXISTS target_intent_last_attempt ON target_intent (last_att
 
 CREATE UNIQUE INDEX IF NOT EXISTS upgrade_transition_single_open ON upgrade_transition (state) WHERE state = 'open';
 `},
+		{Version: "1100", Name: "host_intended_roles", SQL: `CREATE TABLE IF NOT EXISTS host_intended_role (
+    host_id  varchar(64)  NOT NULL,
+    role     varchar(255) NOT NULL,
+    instance varchar(255) NOT NULL DEFAULT '',
+    PRIMARY KEY (host_id, role, instance),
+    CONSTRAINT host_intended_role_present CHECK (role <> ''),
+    CONSTRAINT host_intended_role_host FOREIGN KEY (host_id) REFERENCES host (host_id)
+);
+`},
+		{Version: "1200", Name: "privilege_preflight", SQL: `ALTER TABLE target_intent ADD COLUMN IF NOT EXISTS preflight_refusal varchar(64) NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS host_privilege_report (
+    host_id     varchar(64)  NOT NULL PRIMARY KEY,
+    account     varchar(255) NOT NULL,
+    state       varchar(32)  NOT NULL CHECK (state IN ('listed', 'no_effective_privileges', 'listing_unreadable')),
+    granted     text         NOT NULL,
+    recorded_at timestamptz  NOT NULL DEFAULT now(),
+    CONSTRAINT host_privilege_report_host FOREIGN KEY (host_id) REFERENCES host (host_id)
+);
+
+CREATE TABLE IF NOT EXISTS host_privilege_gap (
+    gap_id   varchar(64)  NOT NULL PRIMARY KEY,
+    host_id  varchar(64)  NOT NULL,
+    role     varchar(255) NOT NULL,
+    instance varchar(255) NOT NULL DEFAULT '',
+    entry    varchar(512) NOT NULL DEFAULT '',
+    account  varchar(255) NOT NULL DEFAULT '',
+    reason   varchar(64)  NOT NULL,
+    CONSTRAINT host_privilege_gap_report FOREIGN KEY (host_id) REFERENCES host_privilege_report (host_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS host_privilege_gap_host ON host_privilege_gap (host_id, role, instance);
+`},
+		{Version: "1300", Name: "bundle_activation", SQL: `CREATE TABLE IF NOT EXISTS bundle_activation (
+    activation_id     varchar(64)  NOT NULL PRIMARY KEY,
+    host_id           varchar(64)  NOT NULL,
+    bundle_id         varchar(255) NOT NULL,
+    identity          varchar(128) NOT NULL,
+    selected          boolean      NOT NULL DEFAULT false,
+    recovery_required boolean      NOT NULL DEFAULT false,
+    created_at        timestamptz  NOT NULL DEFAULT now(),
+    updated_at        timestamptz  NOT NULL DEFAULT now(),
+    CONSTRAINT bundle_activation_once UNIQUE (host_id, bundle_id),
+    CONSTRAINT bundle_activation_host FOREIGN KEY (host_id) REFERENCES host (host_id)
+);
+
+CREATE TABLE IF NOT EXISTS bundle_activation_state (
+    state_id      varchar(64)  NOT NULL PRIMARY KEY,
+    activation_id varchar(64)  NOT NULL,
+    state         varchar(32)  NOT NULL,
+    reached_at    timestamptz  NOT NULL DEFAULT now(),
+    reached_by    varchar(255) NOT NULL,
+    evidence      text         NOT NULL,
+    CONSTRAINT bundle_activation_state_once UNIQUE (activation_id, state),
+    CONSTRAINT bundle_activation_state_admitted CHECK (state IN ('downloaded', 'verified', 'distributed_staged', 'selected_active', 'actually_running', 'validated')),
+    CONSTRAINT bundle_activation_state_activation FOREIGN KEY (activation_id) REFERENCES bundle_activation (activation_id)
+);
+
+CREATE INDEX IF NOT EXISTS bundle_activation_state_activation ON bundle_activation_state (activation_id, state);
+`},
+		{Version: "1400", Name: "typed_refusal", SQL: `ALTER TABLE attempt ADD COLUMN IF NOT EXISTS refusal_operation varchar(64) NOT NULL DEFAULT '';
+
+ALTER TABLE attempt ADD COLUMN IF NOT EXISTS refusal_command varchar(512) NOT NULL DEFAULT '';
+
+ALTER TABLE attempt ADD COLUMN IF NOT EXISTS refusal_missing_list varchar(255) NOT NULL DEFAULT '';
+`},
+		{Version: "1500", Name: "host_role_data_path", SQL: `CREATE TABLE IF NOT EXISTS host_role_data_path (
+    host_id      varchar(64)  NOT NULL,
+    role         varchar(255) NOT NULL,
+    instance     varchar(255) NOT NULL DEFAULT '',
+    path         varchar(512) NOT NULL,
+    mount_point  varchar(512) NOT NULL,
+    system_disk  integer      NOT NULL DEFAULT 0,
+    risk         varchar(512) NOT NULL DEFAULT '',
+    confirmed_by varchar(255) NOT NULL,
+    confirmed_at timestamptz  NOT NULL DEFAULT now(),
+    PRIMARY KEY (host_id, role, instance),
+    CONSTRAINT host_role_data_path_present CHECK (path <> '' AND mount_point <> ''),
+    CONSTRAINT host_role_data_path_host FOREIGN KEY (host_id) REFERENCES host (host_id)
+);
+`},
 	},
 	EngineMySQL: {
 		{Version: "0001", Name: "core_records", SQL: `CREATE TABLE IF NOT EXISTS operation (
@@ -600,6 +681,95 @@ DEALLOCATE PREPARE odh_target_intent_retry_count_stmt;
     open_marker     tinyint GENERATED ALWAYS AS (CASE WHEN state = 'open' THEN 1 ELSE NULL END) STORED,
     CONSTRAINT upgrade_transition_state CHECK (state IN ('open', 'expired', 'closed')),
     CONSTRAINT upgrade_transition_single_open UNIQUE (open_marker)
+) ENGINE = InnoDB;
+`},
+		{Version: "1100", Name: "host_intended_roles", SQL: `CREATE TABLE IF NOT EXISTS host_intended_role (
+    host_id  varchar(64)  NOT NULL,
+    role     varchar(255) NOT NULL,
+    instance varchar(255) NOT NULL DEFAULT '',
+    PRIMARY KEY (host_id, role, instance),
+    CONSTRAINT host_intended_role_present CHECK (role <> ''),
+    CONSTRAINT host_intended_role_host_reference FOREIGN KEY (host_id) REFERENCES host (host_id)
+) ENGINE = InnoDB;
+`},
+		{Version: "1200", Name: "privilege_preflight", SQL: `SET @odh_target_intent_preflight_refusal = (SELECT IF(COUNT(*) = 0, CONCAT('ALTER TABLE target_intent ADD COLUMN preflight_refusal varchar(64) NOT NULL DEFAULT ', CHAR(39), CHAR(39)), 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_intent' AND COLUMN_NAME = 'preflight_refusal');
+PREPARE odh_target_intent_preflight_refusal_stmt FROM @odh_target_intent_preflight_refusal;
+EXECUTE odh_target_intent_preflight_refusal_stmt;
+DEALLOCATE PREPARE odh_target_intent_preflight_refusal_stmt;
+
+CREATE TABLE IF NOT EXISTS host_privilege_report (
+    host_id     varchar(64)  NOT NULL PRIMARY KEY,
+    account     varchar(255) NOT NULL,
+    state       varchar(32)  NOT NULL CHECK (state IN ('listed', 'no_effective_privileges', 'listing_unreadable')),
+    granted     text         NOT NULL,
+    recorded_at datetime(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT host_privilege_report_host_reference FOREIGN KEY (host_id) REFERENCES host (host_id)
+) ENGINE = InnoDB;
+
+CREATE TABLE IF NOT EXISTS host_privilege_gap (
+    gap_id   varchar(64)  NOT NULL PRIMARY KEY,
+    host_id  varchar(64)  NOT NULL,
+    role     varchar(255) NOT NULL,
+    instance varchar(255) NOT NULL DEFAULT '',
+    entry    varchar(512) NOT NULL DEFAULT '',
+    account  varchar(255) NOT NULL DEFAULT '',
+    reason   varchar(64)  NOT NULL,
+    CONSTRAINT host_privilege_gap_report_reference FOREIGN KEY (host_id) REFERENCES host_privilege_report (host_id) ON DELETE CASCADE,
+    KEY host_privilege_gap_host (host_id, role, instance)
+) ENGINE = InnoDB;
+`},
+		{Version: "1300", Name: "bundle_activation", SQL: `CREATE TABLE IF NOT EXISTS bundle_activation (
+    activation_id     varchar(64)  NOT NULL PRIMARY KEY,
+    host_id           varchar(64)  NOT NULL,
+    bundle_id         varchar(255) NOT NULL,
+    identity          varchar(128) NOT NULL,
+    selected          tinyint(1)   NOT NULL DEFAULT 0,
+    recovery_required tinyint(1)   NOT NULL DEFAULT 0,
+    created_at        datetime(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at        datetime(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    UNIQUE KEY bundle_activation_once (host_id, bundle_id),
+    CONSTRAINT bundle_activation_host_reference FOREIGN KEY (host_id) REFERENCES host (host_id)
+) ENGINE = InnoDB;
+
+CREATE TABLE IF NOT EXISTS bundle_activation_state (
+    state_id      varchar(64)  NOT NULL PRIMARY KEY,
+    activation_id varchar(64)  NOT NULL,
+    state         varchar(32)  NOT NULL,
+    reached_at    datetime(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    reached_by    varchar(255) NOT NULL,
+    evidence      text         NOT NULL,
+    UNIQUE KEY bundle_activation_state_once (activation_id, state),
+    CONSTRAINT bundle_activation_state_admitted CHECK (state IN ('downloaded', 'verified', 'distributed_staged', 'selected_active', 'actually_running', 'validated')),
+    CONSTRAINT bundle_activation_state_activation_reference FOREIGN KEY (activation_id) REFERENCES bundle_activation (activation_id),
+    KEY bundle_activation_state_activation (activation_id, state)
+) ENGINE = InnoDB;
+`},
+		{Version: "1400", Name: "typed_refusal", SQL: `SET @odh_attempt_refusal_operation = (SELECT IF(COUNT(*) = 0, CONCAT('ALTER TABLE attempt ADD COLUMN refusal_operation varchar(64) NOT NULL DEFAULT ', CHAR(39), CHAR(39)), 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attempt' AND COLUMN_NAME = 'refusal_operation');
+PREPARE odh_attempt_refusal_operation_stmt FROM @odh_attempt_refusal_operation;
+EXECUTE odh_attempt_refusal_operation_stmt;
+DEALLOCATE PREPARE odh_attempt_refusal_operation_stmt;
+SET @odh_attempt_refusal_command = (SELECT IF(COUNT(*) = 0, CONCAT('ALTER TABLE attempt ADD COLUMN refusal_command varchar(512) NOT NULL DEFAULT ', CHAR(39), CHAR(39)), 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attempt' AND COLUMN_NAME = 'refusal_command');
+PREPARE odh_attempt_refusal_command_stmt FROM @odh_attempt_refusal_command;
+EXECUTE odh_attempt_refusal_command_stmt;
+DEALLOCATE PREPARE odh_attempt_refusal_command_stmt;
+SET @odh_attempt_refusal_missing_list = (SELECT IF(COUNT(*) = 0, CONCAT('ALTER TABLE attempt ADD COLUMN refusal_missing_list varchar(255) NOT NULL DEFAULT ', CHAR(39), CHAR(39)), 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attempt' AND COLUMN_NAME = 'refusal_missing_list');
+PREPARE odh_attempt_refusal_missing_list_stmt FROM @odh_attempt_refusal_missing_list;
+EXECUTE odh_attempt_refusal_missing_list_stmt;
+DEALLOCATE PREPARE odh_attempt_refusal_missing_list_stmt;
+`},
+		{Version: "1500", Name: "host_role_data_path", SQL: `CREATE TABLE IF NOT EXISTS host_role_data_path (
+    host_id      varchar(64)  NOT NULL,
+    role         varchar(255) NOT NULL,
+    instance     varchar(255) NOT NULL DEFAULT '',
+    path         varchar(512) NOT NULL,
+    mount_point  varchar(512) NOT NULL,
+    system_disk  int          NOT NULL DEFAULT 0,
+    risk         varchar(512) NOT NULL DEFAULT '',
+    confirmed_by varchar(255) NOT NULL,
+    confirmed_at datetime(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (host_id, role, instance),
+    CONSTRAINT host_role_data_path_present CHECK (path <> '' AND mount_point <> ''),
+    CONSTRAINT host_role_data_path_host_reference FOREIGN KEY (host_id) REFERENCES host (host_id)
 ) ENGINE = InnoDB;
 `},
 	},

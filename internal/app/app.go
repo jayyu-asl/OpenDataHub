@@ -8,11 +8,17 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
+	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
 	"github.com/jayyu-asl/OpenDataHub/internal/compat"
+	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
+	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
+	"github.com/jayyu-asl/OpenDataHub/internal/handoff"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilegepreflight"
+	"github.com/jayyu-asl/OpenDataHub/internal/roleprep"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/version"
 )
@@ -25,10 +31,24 @@ type Dependencies struct {
 	Epoch     *epoch.Service
 	Inventory *inventory.Service
 	Operation *operation.Service
+	Coverage  *coverage.Service
+	Preflight *privilegepreflight.Service
+	Bootstrap *bootstrap.Service
+	RolePrep  *roleprep.Service
+	Delivery  *delivery.Service
+	Handoff   *handoff.Service
 	Compat    *compat.Service
 }
 
 func Registry(deps Dependencies) *api.Registry {
+	return assemble(deps, false)
+}
+
+func Spec() ([]byte, error) {
+	return assemble(Dependencies{}, true).Spec()
+}
+
+func assemble(deps Dependencies, document bool) *api.Registry {
 	registry := api.NewRegistry()
 	api.RegisterStatus(registry, api.StatusDeps{
 		Version: version.Current(),
@@ -39,15 +59,19 @@ func Registry(deps Dependencies) *api.Registry {
 	epoch.Register(registry, deps.Epoch)
 	inventory.Register(registry, deps.Inventory)
 	operation.Register(registry, deps.Operation)
+	coverage.Register(registry, deps.Coverage)
+	privilegepreflight.Register(registry, deps.Preflight)
+	bootstrap.Register(registry, deps.Bootstrap)
+	roleprep.Register(registry, deps.RolePrep)
+	if deps.Delivery != nil || document {
+		delivery.Register(registry, deps.Delivery)
+	}
+	handoff.Register(registry, deps.Handoff)
 	compat.Register(registry, deps.Compat)
 	if deps.UI != nil {
 		registry.SetFallback(deps.UI)
 	}
 	return registry
-}
-
-func Spec() ([]byte, error) {
-	return Registry(Dependencies{}).Spec()
 }
 
 func (d Dependencies) Authorizer() api.Authorizer {

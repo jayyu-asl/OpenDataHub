@@ -13,6 +13,8 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/compat"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
@@ -49,15 +51,25 @@ type fixture struct {
 	operations *operation.Service
 }
 
+func declaredDerivation(t *testing.T) privilege.Derivation {
+	t.Helper()
+
+	manifest, err := rolemanifest.Load("../../contracts/roles/starter-set.json", "../../contracts/roles/role-manifest.schema.json")
+	if err != nil {
+		t.Fatalf("load the declared role manifest: %v", err)
+	}
+	return privilege.NewDerivation(manifest)
+}
+
 func newFixture(t *testing.T, db *store.DB) *fixture {
 	t.Helper()
 
 	epoch := holdingEpoch{}
-	manager, err := attempt.New(attempt.Options{DB: db, Epoch: epoch, Lease: 30 * time.Second})
+	manager, err := attempt.New(attempt.Options{DB: db, Epoch: epoch, Lease: 30 * time.Second, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the attempt manager: %v", err)
 	}
-	operations, err := operation.New(operation.Options{DB: db, Epoch: epoch, Attempts: manager})
+	operations, err := operation.New(operation.Options{DB: db, Epoch: epoch, Attempts: manager, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}
@@ -433,7 +445,7 @@ func TestExpiryReconcilesOutstandingWorkIntoTheStatus(t *testing.T) {
 			Plan: operation.Plan{Steps: []operation.Step{{
 				Name: "start-datanode",
 				Targets: []operation.Target{{
-					Ref:          "hdfs/" + testHost + "/datanode",
+					Ref:          "datanode/" + testHost + "/dn7",
 					DesiredState: "running",
 					Probe:        effect.ProbeUnitActive,
 					EffectClass:  operation.EffectObserveFirst,

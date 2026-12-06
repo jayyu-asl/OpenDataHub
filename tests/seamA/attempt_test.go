@@ -20,7 +20,7 @@ func singleOperationPlan() map[string]any {
 			map[string]any{
 				"name": "start-datanode",
 				"targets": []any{
-					operationTarget("hdfs/"+operationHostA+"/datanode", "running", operation.ProbeUnitActive, operation.EffectObserveFirst),
+					operationTarget("datanode/"+operationHostA+"/dn7", "running", operation.ProbeUnitActive, operation.EffectObserveFirst),
 				},
 			},
 		},
@@ -38,7 +38,7 @@ func TestTheOperationReportsItsAttemptsAndTheRefusalKind(t *testing.T) {
 		}
 		operationID := field(t, submitted, "operation_id")
 
-		manager, err := attempt.New(attempt.Options{DB: db, Epoch: holdingEpoch{}})
+		manager, err := attempt.New(attempt.Options{DB: db, Epoch: holdingEpoch{}, Derivation: declaredDerivation(t)})
 		if err != nil {
 			t.Fatalf("build the attempt manager: %v", err)
 		}

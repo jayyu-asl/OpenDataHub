@@ -58,7 +58,7 @@ func (s *Service) CreateToken(ctx context.Context, r *http.Request, principal ap
 	event := audit.Event{
 		Actor:           record.Username,
 		Effective:       record.Username,
-		Scope:           managerScope,
+		Scope:           api.ManagerScope,
 		Action:          actionTokenCreate,
 		ObjectType:      objectToken,
 		ObjectID:        tokenID,
@@ -140,7 +140,7 @@ func (s *Service) RevokeToken(ctx context.Context, r *http.Request, principal ap
 	event := audit.Event{
 		Actor:           record.Username,
 		Effective:       record.Username,
-		Scope:           managerScope,
+		Scope:           api.ManagerScope,
 		Action:          actionTokenRevoke,
 		ObjectType:      objectToken,
 		ObjectID:        tokenID,

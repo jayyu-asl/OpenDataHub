@@ -54,7 +54,7 @@ func (s *Service) SignIn(ctx context.Context, r *http.Request, username string, 
 	event := audit.Event{
 		Actor:           record.Username,
 		Effective:       record.Username,
-		Scope:           managerScope,
+		Scope:           api.ManagerScope,
 		Action:          actionSignIn,
 		ObjectType:      objectIdentity,
 		ObjectID:        record.IdentityID,
@@ -100,7 +100,7 @@ func (s *Service) SignOut(ctx context.Context, r *http.Request, secret string) e
 	event := audit.Event{
 		Actor:           record.Username,
 		Effective:       record.Username,
-		Scope:           managerScope,
+		Scope:           api.ManagerScope,
 		Action:          actionSignOut,
 		ObjectType:      objectIdentity,
 		ObjectID:        record.IdentityID,

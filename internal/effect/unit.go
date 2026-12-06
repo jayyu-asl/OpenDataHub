@@ -4,14 +4,17 @@ import (
 	"strings"
 
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 )
 
 const (
-	SystemctlPath     = "/usr/bin/systemctl"
-	SystemctlUnitTail = ".service"
-	UnitPrefix        = "odh-"
-	ActuatorMarker    = "-actuator@"
-	maxTokenLength    = 255
+	SystemctlPath      = entry.SystemctlPath
+	SystemctlUnitTail  = ".service"
+	UnitPrefix         = "odh-"
+	ActuatorMarker     = "-actuator@"
+	ActuatorActionMark = "-actuator-"
+	InstanceSeparator  = "@"
+	maxTokenLength     = 255
 )
 
 func UnitName(family, instance string) string {
@@ -20,6 +23,18 @@ func UnitName(family, instance string) string {
 
 func ActuatorUnitName(family, instance string) string {
 	return UnitPrefix + family + ActuatorMarker + instance + SystemctlUnitTail
+}
+
+func RoleUnitName(role, instance string) string {
+	return UnitPrefix + role + "-" + instance + SystemctlUnitTail
+}
+
+func SingletonUnitName(role string) string {
+	return UnitPrefix + role + SystemctlUnitTail
+}
+
+func ActuatorActionUnitName(family, action, instance string) string {
+	return UnitPrefix + family + ActuatorActionMark + action + InstanceSeparator + instance + SystemctlUnitTail
 }
 
 func Literal(token string) bool {
@@ -86,7 +101,7 @@ func SystemctlVerb(kind agentv1.EffectKind) (string, bool) {
 }
 
 func SystemctlPrivilege(verb, unit string) string {
-	return SystemctlPath + " " + verb + " " + unit
+	return entry.Systemctl(verb, unit).Text()
 }
 
 func splitUnit(unit string) (string, string, bool) {

@@ -16,7 +16,7 @@ import (
 
 const (
 	DefaultBasePath         = "/"
-	DefaultHostContractPath = "/etc/odh/host-contract.json"
+	DefaultHostContractPath = "/etc/odh-manager/conf/host-contract.json"
 	EnvDatabaseDSN          = "ODH_DATABASE_DSN"
 	EnvKeystorePassphrase   = "ODH_KEYSTORE_PASSPHRASE"
 
@@ -39,8 +39,24 @@ type HostContract struct {
 	Path string `yaml:"path"`
 }
 
+type RoleManifest struct {
+	Path       string `yaml:"path"`
+	SchemaPath string `yaml:"schema_path"`
+}
+
+type DistributionManifest struct {
+	Path       string `yaml:"path"`
+	SchemaPath string `yaml:"schema_path"`
+	MediaRoot  string `yaml:"media_root"`
+}
+
 type Keystore struct {
 	Path string `yaml:"path"`
+}
+
+type Bootstrap struct {
+	SSHKeyPath string `yaml:"ssh_key_path"`
+	Port       *int   `yaml:"port"`
 }
 
 type Controller struct {
@@ -84,30 +100,36 @@ type RetryPolicy struct {
 }
 
 type Config struct {
-	Listen       string       `yaml:"listen"`
-	BasePath     string       `yaml:"base_path"`
-	StateDir     string       `yaml:"state_dir"`
-	Database     Database     `yaml:"database"`
-	HostContract HostContract `yaml:"host_contract"`
-	Keystore     Keystore     `yaml:"keystore"`
-	Controller   Controller   `yaml:"controller"`
-	Agent        Agent        `yaml:"agent"`
-	Auth         Auth         `yaml:"auth"`
-	Epoch        Epoch        `yaml:"epoch"`
-	Retry        Retry        `yaml:"retry"`
+	Listen               string               `yaml:"listen"`
+	BasePath             string               `yaml:"base_path"`
+	StateDir             string               `yaml:"state_dir"`
+	Database             Database             `yaml:"database"`
+	HostContract         HostContract         `yaml:"host_contract"`
+	RoleManifest         RoleManifest         `yaml:"role_manifest"`
+	DistributionManifest DistributionManifest `yaml:"distribution_manifest"`
+	Keystore             Keystore             `yaml:"keystore"`
+	Controller           Controller           `yaml:"controller"`
+	Agent                Agent                `yaml:"agent"`
+	Auth                 Auth                 `yaml:"auth"`
+	Epoch                Epoch                `yaml:"epoch"`
+	Retry                Retry                `yaml:"retry"`
+	Bootstrap            Bootstrap            `yaml:"bootstrap"`
 }
 
 type keys map[string]keys
 
 var knownKeys = keys{
-	"listen":        {},
-	"base_path":     {},
-	"state_dir":     {},
-	"database":      keys{"dsn": {}},
-	"host_contract": keys{"path": {}},
-	"keystore":      keys{"path": {}},
-	"controller":    keys{"dns_name": {}},
-	"agent":         keys{"listen": {}},
+	"listen":                {},
+	"base_path":             {},
+	"state_dir":             {},
+	"database":              keys{"dsn": {}},
+	"host_contract":         keys{"path": {}},
+	"role_manifest":         keys{"path": {}, "schema_path": {}},
+	"distribution_manifest": keys{"path": {}, "schema_path": {}, "media_root": {}},
+	"keystore":              keys{"path": {}},
+	"bootstrap":             keys{"ssh_key_path": {}, "port": {}},
+	"controller":            keys{"dns_name": {}},
+	"agent":                 keys{"listen": {}},
 	"auth": keys{
 		"session_idle":     {},
 		"session_absolute": {},
@@ -230,11 +252,31 @@ func (c Config) validate() error {
 		return fmt.Errorf("config: invalid value for host_contract.path")
 	}
 
+	if err := checkManifestBlock("role_manifest", c.RoleManifest.Path, c.RoleManifest.SchemaPath); err != nil {
+		return err
+	}
+	if err := checkManifestBlock("distribution_manifest", c.DistributionManifest.Path, c.DistributionManifest.SchemaPath); err != nil {
+		return err
+	}
+	if c.DistributionManifest.MediaRoot != "" && !filepath.IsAbs(c.DistributionManifest.MediaRoot) {
+		return fmt.Errorf("config: invalid value for distribution_manifest.media_root")
+	}
+	if (c.RoleManifest.Path != "") != (c.DistributionManifest.Path != "") {
+		return fmt.Errorf("config: role_manifest and distribution_manifest are configured together or not at all")
+	}
+
 	if c.Keystore.Path == "" {
 		return fmt.Errorf("keystore: missing required field keystore.path")
 	}
 	if !filepath.IsAbs(c.Keystore.Path) {
 		return fmt.Errorf("config: invalid value for keystore.path")
+	}
+
+	if c.Bootstrap.SSHKeyPath != "" && !filepath.IsAbs(c.Bootstrap.SSHKeyPath) {
+		return fmt.Errorf("config: invalid value for bootstrap.ssh_key_path")
+	}
+	if c.Bootstrap.Port != nil && (*c.Bootstrap.Port < 1 || *c.Bootstrap.Port > 65535) {
+		return fmt.Errorf("config: invalid value for bootstrap.port")
 	}
 
 	if c.Controller.DNSName == "" {
@@ -303,6 +345,22 @@ func validDNSName(name string) bool {
 		return false
 	}
 	return !strings.ContainsAny(name, " /:")
+}
+
+func checkManifestBlock(name, path, schema string) error {
+	if path == "" && schema == "" {
+		return nil
+	}
+	if path == "" || schema == "" {
+		return fmt.Errorf("config: %s needs both path and schema_path", name)
+	}
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("config: invalid value for %s.path", name)
+	}
+	if !filepath.IsAbs(schema) {
+		return fmt.Errorf("config: invalid value for %s.schema_path", name)
+	}
+	return nil
 }
 
 func (e Epoch) Policy() EpochPolicy {

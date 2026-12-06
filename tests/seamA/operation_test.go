@@ -27,12 +27,12 @@ import (
 const (
 	managerOperationsPath = "/api/v1/operations"
 	operationKind         = "restart"
-	operationService      = "hdfs"
+	operationService      = "datanode"
 	operationHostA        = "host-a.example"
 	operationHostB        = "host-b.example"
 	operationHostC        = "host-c.example"
 
-	restartPlanSnapshot = `{"steps":[{"name":"stop-datanode","targets":[{"ref":"hdfs/host-a.example/datanode","desired_state":"stopped","probe":"unit_inactive","effect_class":"observe_first"}]},{"name":"start-datanode","depends_on":["stop-datanode"],"targets":[{"ref":"hdfs/host-a.example/datanode","desired_state":"running","probe":"unit_active","effect_class":"observe_first"},{"ref":"hdfs/host-b.example/datanode","desired_state":"running","probe":"unit_active","effect_class":"observe_first"}]}]}`
+	restartPlanSnapshot = `{"steps":[{"name":"stop-datanode","targets":[{"ref":"datanode/host-a.example/dn7","desired_state":"stopped","probe":"unit_inactive","effect_class":"observe_first"}]},{"name":"start-datanode","depends_on":["stop-datanode"],"targets":[{"ref":"datanode/host-a.example/dn7","desired_state":"running","probe":"unit_active","effect_class":"observe_first"},{"ref":"datanode/host-b.example/dn7","desired_state":"running","probe":"unit_active","effect_class":"observe_first"}]}]}`
 )
 
 func clusterOperationsPath(cluster string) string {
@@ -62,15 +62,15 @@ func restartPlan() map[string]any {
 			map[string]any{
 				"name": "stop-datanode",
 				"targets": []any{
-					operationTarget("hdfs/"+operationHostA+"/datanode", "stopped", operation.ProbeUnitInactive, operation.EffectObserveFirst),
+					operationTarget("datanode/"+operationHostA+"/dn7", "stopped", operation.ProbeUnitInactive, operation.EffectObserveFirst),
 				},
 			},
 			map[string]any{
 				"name":       "start-datanode",
 				"depends_on": []any{"stop-datanode"},
 				"targets": []any{
-					operationTarget("hdfs/"+operationHostA+"/datanode", "running", operation.ProbeUnitActive, operation.EffectObserveFirst),
-					operationTarget("hdfs/"+operationHostB+"/datanode", "running", operation.ProbeUnitActive, operation.EffectObserveFirst),
+					operationTarget("datanode/"+operationHostA+"/dn7", "running", operation.ProbeUnitActive, operation.EffectObserveFirst),
+					operationTarget("datanode/"+operationHostB+"/dn7", "running", operation.ProbeUnitActive, operation.EffectObserveFirst),
 				},
 			},
 		},
@@ -83,7 +83,7 @@ func hivePlan() map[string]any {
 			map[string]any{
 				"name": "restart-metastore",
 				"targets": []any{
-					operationTarget("hive/"+operationHostC+"/metastore", "running", operation.ProbeUnitActive, operation.EffectSafelyRetransmittable),
+					operationTarget("hive-metastore/"+operationHostC+"/hms1", "running", operation.ProbeUnitActive, operation.EffectSafelyRetransmittable),
 				},
 			},
 		},
@@ -113,11 +113,11 @@ func newOperationFixtureWith(t *testing.T, db *store.DB, authority auth.EpochAut
 	if err != nil {
 		t.Fatalf("build the auth service: %v", err)
 	}
-	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: authority})
+	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: authority, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the attempt engine: %v", err)
 	}
-	operations, err := operation.New(operation.Options{DB: db, Epoch: authority, Attempts: attempts})
+	operations, err := operation.New(operation.Options{DB: db, Epoch: authority, Attempts: attempts, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}
@@ -387,8 +387,8 @@ func TestSubmitReplaysTheRecordedOperation(t *testing.T) {
 				map[string]any{
 					"name": "stop-datanode",
 					"targets": []any{
-						operationTarget("hdfs/"+operationHostA+"/datanode", "stopped", operation.ProbeUnitInactive, operation.EffectObserveFirst),
-						operationTarget("hdfs/"+operationHostB+"/datanode", "stopped", operation.ProbeUnitInactive, operation.EffectObserveFirst),
+						operationTarget("datanode/"+operationHostA+"/dn7", "stopped", operation.ProbeUnitInactive, operation.EffectObserveFirst),
+						operationTarget("datanode/"+operationHostB+"/dn7", "stopped", operation.ProbeUnitInactive, operation.EffectObserveFirst),
 					},
 				},
 			},
@@ -550,8 +550,8 @@ func TestProgressIsDerivedPerStepAndPerTarget(t *testing.T) {
 		_ = rows.Close()
 
 		move := store.Bind(db.Engine(), "UPDATE target_intent SET state = ? WHERE step_id = ? AND target_ref = ?")
-		execute(t, db, move, operation.StateCompleted, stepIDs["stop-datanode"], "hdfs/"+operationHostA+"/datanode")
-		execute(t, db, move, operation.StateClaimed, stepIDs["start-datanode"], "hdfs/"+operationHostB+"/datanode")
+		execute(t, db, move, operation.StateCompleted, stepIDs["stop-datanode"], "datanode/"+operationHostA+"/dn7")
+		execute(t, db, move, operation.StateClaimed, stepIDs["start-datanode"], "datanode/"+operationHostB+"/dn7")
 
 		derived := read(t, f, token, clusterOperationPath(clusterA, operationID))
 		if derived.Status != http.StatusOK {
@@ -579,13 +579,13 @@ func TestProgressIsDerivedPerStepAndPerTarget(t *testing.T) {
 				states[fields["name"].(string)+" "+entry["ref"].(string)] = entry["state"].(string)
 			}
 		}
-		if states["stop-datanode hdfs/"+operationHostA+"/datanode"] != operation.StateCompleted {
+		if states["stop-datanode datanode/"+operationHostA+"/dn7"] != operation.StateCompleted {
 			t.Fatalf("target states = %v", states)
 		}
-		if states["start-datanode hdfs/"+operationHostB+"/datanode"] != operation.StateClaimed {
+		if states["start-datanode datanode/"+operationHostB+"/dn7"] != operation.StateClaimed {
 			t.Fatalf("target states = %v", states)
 		}
-		if states["start-datanode hdfs/"+operationHostA+"/datanode"] != operation.StateNotRun {
+		if states["start-datanode datanode/"+operationHostA+"/dn7"] != operation.StateNotRun {
 			t.Fatalf("target states = %v", states)
 		}
 		if got := count(t, db, "SELECT count(*) FROM target_intent WHERE state = ?", operation.StateClaimed); got != 1 {
@@ -628,7 +628,7 @@ func TestHistoryPerClusterServiceAndHost(t *testing.T) {
 			t.Fatalf("history order = %v, want the newest first", listed)
 		}
 
-		byService := read(t, f, token, clusterOperationsPath(clusterA)+"?service=hive")
+		byService := read(t, f, token, clusterOperationsPath(clusterA)+"?service=hive-metastore")
 		if got := items(t, byService.Body["operations"]); len(got) != 1 || object(t, got[0])["operation_id"] != secondID {
 			t.Fatalf("history for service hive = %s", byService.Raw)
 		}
@@ -747,39 +747,39 @@ func TestInvalidPlansAreRefusedAndWriteNothing(t *testing.T) {
 		token := operatorToken(t, f)
 
 		cyclic := map[string]any{"steps": []any{
-			map[string]any{"name": "first", "depends_on": []any{"second"}, "targets": []any{operationTarget("hdfs/"+operationHostA+"/datanode", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
-			map[string]any{"name": "second", "depends_on": []any{"first"}, "targets": []any{operationTarget("hdfs/"+operationHostB+"/datanode", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
+			map[string]any{"name": "first", "depends_on": []any{"second"}, "targets": []any{operationTarget("datanode/"+operationHostA+"/dn7", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
+			map[string]any{"name": "second", "depends_on": []any{"first"}, "targets": []any{operationTarget("datanode/"+operationHostB+"/dn7", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
 		}}
 		unresolved := map[string]any{"steps": []any{
-			map[string]any{"name": "only", "depends_on": []any{"missing"}, "targets": []any{operationTarget("hdfs/"+operationHostA+"/datanode", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
+			map[string]any{"name": "only", "depends_on": []any{"missing"}, "targets": []any{operationTarget("datanode/"+operationHostA+"/dn7", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
 		}}
 		unknownProbe := map[string]any{"steps": []any{
-			map[string]any{"name": "only", "targets": []any{operationTarget("hdfs/"+operationHostA+"/datanode", "running", "systemd_active", operation.EffectObserveFirst)}},
+			map[string]any{"name": "only", "targets": []any{operationTarget("datanode/"+operationHostA+"/dn7", "running", "systemd_active", operation.EffectObserveFirst)}},
 		}}
 		unknownEffect := map[string]any{"steps": []any{
-			map[string]any{"name": "only", "targets": []any{operationTarget("hdfs/"+operationHostA+"/datanode", "running", operation.ProbeUnitActive, "idempotent")}},
+			map[string]any{"name": "only", "targets": []any{operationTarget("datanode/"+operationHostA+"/dn7", "running", operation.ProbeUnitActive, "idempotent")}},
 		}}
 		badRef := map[string]any{"steps": []any{
-			map[string]any{"name": "only", "targets": []any{operationTarget(operationHostA+"/datanode", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
+			map[string]any{"name": "only", "targets": []any{operationTarget(operationHostA+"/dn7", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
 		}}
 		emptyRefPart := map[string]any{"steps": []any{
-			map[string]any{"name": "only", "targets": []any{operationTarget("hdfs//datanode", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
+			map[string]any{"name": "only", "targets": []any{operationTarget("datanode//dn7", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
 		}}
 		fourPartRef := map[string]any{"steps": []any{
-			map[string]any{"name": "only", "targets": []any{operationTarget("hdfs/"+operationHostA+"/datanode/sub", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
+			map[string]any{"name": "only", "targets": []any{operationTarget("datanode/"+operationHostA+"/dn7/sub", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
 		}}
 		emptySteps := map[string]any{"steps": []any{}}
 		emptyTargets := map[string]any{"steps": []any{
 			map[string]any{"name": "only", "targets": []any{}},
 		}}
 		duplicateStep := map[string]any{"steps": []any{
-			map[string]any{"name": "only", "targets": []any{operationTarget("hdfs/"+operationHostA+"/datanode", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
-			map[string]any{"name": "only", "targets": []any{operationTarget("hdfs/"+operationHostB+"/datanode", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
+			map[string]any{"name": "only", "targets": []any{operationTarget("datanode/"+operationHostA+"/dn7", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
+			map[string]any{"name": "only", "targets": []any{operationTarget("datanode/"+operationHostB+"/dn7", "running", operation.ProbeUnitActive, operation.EffectObserveFirst)}},
 		}}
 		duplicateTarget := map[string]any{"steps": []any{
 			map[string]any{"name": "only", "targets": []any{
-				operationTarget("hdfs/"+operationHostA+"/datanode", "running", operation.ProbeUnitActive, operation.EffectObserveFirst),
-				operationTarget("hdfs/"+operationHostA+"/datanode", "stopped", operation.ProbeUnitInactive, operation.EffectObserveFirst),
+				operationTarget("datanode/"+operationHostA+"/dn7", "running", operation.ProbeUnitActive, operation.EffectObserveFirst),
+				operationTarget("datanode/"+operationHostA+"/dn7", "stopped", operation.ProbeUnitInactive, operation.EffectObserveFirst),
 			}},
 		}}
 

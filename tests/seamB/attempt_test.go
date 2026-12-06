@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -23,14 +24,16 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
 
 const (
-	refusalPolicyTarget = "hdfs/" + hostName + "/$(reboot)"
+	undeclaredTarget    = "hdfs/" + hostName + "/$(reboot)"
 	refusalNativeTarget = "postgres/" + hostName + "/patroni"
-	observedUnitTarget  = "hive/" + hostName + "/metastore"
+	observedUnitTarget  = "hive-metastore/" + hostName + "/hms1"
 )
 
 type provisioned struct {
@@ -41,6 +44,19 @@ type provisioned struct {
 	agentConfig   string
 }
 
+func declaredDerivation(t *testing.T) privilege.Derivation {
+	t.Helper()
+
+	manifest, err := rolemanifest.Load(
+		filepath.Join(repositoryRoot(t), "contracts", "roles", "starter-set.json"),
+		filepath.Join(repositoryRoot(t), "contracts", "roles", "role-manifest.schema.json"),
+	)
+	if err != nil {
+		t.Fatalf("load the declared role manifest: %v", err)
+	}
+	return privilege.NewDerivation(manifest)
+}
+
 func provision(t *testing.T, db *store.DB, f *fixture) provisioned {
 	t.Helper()
 
@@ -48,11 +64,11 @@ func provision(t *testing.T, db *store.DB, f *fixture) provisioned {
 	if err != nil {
 		t.Fatalf("build the inventory service: %v", err)
 	}
-	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: staticEpoch{}})
+	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: staticEpoch{}, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the attempt engine: %v", err)
 	}
-	operations, err := operation.New(operation.Options{DB: db, Epoch: staticEpoch{}, Attempts: attempts})
+	operations, err := operation.New(operation.Options{DB: db, Epoch: staticEpoch{}, Attempts: attempts, Derivation: declaredDerivation(t)})
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}
@@ -62,7 +78,7 @@ func provision(t *testing.T, db *store.DB, f *fixture) provisioned {
 		t.Fatalf("create the cluster: %v", err)
 	}
 	fingerprint, publicKeyPath := sshHostKey(t, f.root)
-	host, err := service.CreateHost(ctx, operator, clusterName, hostName, fingerprint)
+	host, err := service.CreateHost(ctx, operator, clusterName, hostName, fingerprint, nil)
 	if err != nil {
 		t.Fatalf("create the host: %v", err)
 	}
@@ -109,13 +125,13 @@ func currentEpoch(t *testing.T, db *store.DB) int64 {
 	return epoch
 }
 
-func TestTheAgentReportsTypedRefusalsThatTheManagerDecides(t *testing.T) {
+func TestTheAgentReportsATypedRefusalThatTheManagerDecides(t *testing.T) {
 	controllerBinary := build(t, "controller")
 	agentBinary := build(t, "agent")
 
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f := newFixture(t, database.DSN)
-		manager := start(t, controllerBinary, []string{"--config", f.config(t)}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager := f.startManager(t, controllerBinary, f.config(t))
 		waitForChannel(t, manager, f.agentAddress)
 
 		db := openDatabase(t, database.DSN)
@@ -130,47 +146,82 @@ func TestTheAgentReportsTypedRefusalsThatTheManagerDecides(t *testing.T) {
 		})
 		waitForEnrollment(t, db, ready.host.HostID, state.AgentID)
 
-		policy := ready.submit(t, "seam-b-policy", refusalPolicyTarget, "unit_active")
 		native := ready.submit(t, "seam-b-native", refusalNativeTarget, "patroni_leader")
 
-		for _, operation := range []operation.Operation{policy, native} {
-			record := operation
-			waitFor(t, "the refused intent of "+record.ID, func() bool {
-				return unfinishedIntents(t, db, record.ID) == 0
-			})
-		}
+		waitFor(t, "the refused intent of "+native.ID, func() bool {
+			return unfinishedIntents(t, db, native.ID) == 0
+		})
 
-		if kind := intentRefusalKind(t, db, policy.ID); kind != "policy_refused" {
-			t.Fatalf("refusal kind = %q, want policy_refused for an argv-like target", kind)
-		}
 		if kind := intentRefusalKind(t, db, native.ID); kind != "command_failed" {
 			t.Fatalf("refusal kind = %q, want command_failed when the native effect fails", kind)
 		}
 
-		for _, operation := range []operation.Operation{policy, native} {
-			detail, err := ready.operations.Get(context.Background(), clusterName, operation.ID)
-			if err != nil {
-				t.Fatalf("read the operation %s: %v", operation.ID, err)
-			}
-			if detail.State != "failed" {
-				t.Fatalf("operation state = %s, want failed", detail.State)
-			}
-			intent := detail.Steps[0].Intents[0]
-			if intent.State != "failed" {
-				t.Fatalf("intent state = %s, want failed", intent.State)
-			}
-			if len(intent.Attempts) != 1 || intent.Attempts[0].State != "result_received" {
-				t.Fatalf("attempts = %+v, want one recorded result", intent.Attempts)
-			}
-			if intent.Attempts[0].RefusalKind != intent.RefusalKind || intent.RefusalKind == "" {
-				t.Fatalf("intent = %+v, want the refusal kind on the attempt and the operation response", intent)
-			}
+		detail, err := ready.operations.Get(context.Background(), clusterName, native.ID)
+		if err != nil {
+			t.Fatalf("read the operation %s: %v", native.ID, err)
+		}
+		if detail.State != "failed" {
+			t.Fatalf("operation state = %s, want failed", detail.State)
+		}
+		intent := detail.Steps[0].Intents[0]
+		if intent.State != "failed" {
+			t.Fatalf("intent state = %s, want failed", intent.State)
+		}
+		if len(intent.Attempts) != 1 || intent.Attempts[0].State != "result_received" {
+			t.Fatalf("attempts = %+v, want one recorded result", intent.Attempts)
+		}
+		if intent.Attempts[0].RefusalKind != intent.RefusalKind || intent.RefusalKind == "" {
+			t.Fatalf("intent = %+v, want the refusal kind on the attempt and the operation response", intent)
 		}
 		if n := count(t, db, "SELECT count(*) FROM observation WHERE satisfies_success = TRUE AND terminal = TRUE"); n != 0 {
 			t.Fatalf("terminal observations = %d, want none for a refusal", n)
 		}
-		if n := count(t, db, "SELECT count(*) FROM management_audit WHERE action = 'intent_failed' AND controller_epoch > 0"); n != 2 {
-			t.Fatalf("intent_failed audits = %d, want two with an epoch", n)
+		if n := count(t, db, "SELECT count(*) FROM management_audit WHERE action = 'intent_failed' AND controller_epoch > 0"); n != 1 {
+			t.Fatalf("intent_failed audits = %d, want one with an epoch", n)
+		}
+		if agent.exited() {
+			t.Fatalf("the agent stopped: %v\n%s", agent.result(), agent.output())
+		}
+	})
+}
+
+func TestAnUndeclaredTargetIsRefusedBeforeTheAgentSeesIt(t *testing.T) {
+	controllerBinary := build(t, "controller")
+	agentBinary := build(t, "agent")
+
+	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
+		f := newFixture(t, database.DSN)
+		manager := f.startManager(t, controllerBinary, f.config(t))
+		waitForChannel(t, manager, f.agentAddress)
+
+		db := openDatabase(t, database.DSN)
+		ready := provision(t, db, f)
+		agent := start(t, agentBinary, []string{"run", "--config", ready.agentConfig}, nil)
+		state := agentState(t, ready.agentDir)
+		t.Cleanup(func() {
+			if t.Failed() {
+				t.Logf("agent log:\n%s", agent.output())
+				t.Logf("manager log:\n%s", manager.output())
+			}
+		})
+		waitForEnrollment(t, db, ready.host.HostID, state.AgentID)
+
+		refused, err := ready.submitPlan(t, "seam-b-undeclared", undeclaredTarget, "unit_active")
+		if err == nil {
+			t.Fatalf("the undeclared target was approved as %s", refused.ID)
+		}
+		var denial *api.Denial
+		if !errors.As(err, &denial) || denial.Code != api.CodeConflict || denial.Params["reason"] != operation.ReasonUnitNotDeclared {
+			t.Fatalf("refusal = %v, want the plan-time unit refusal", err)
+		}
+		if n := count(t, db, "SELECT count(*) FROM operation"); n != 0 {
+			t.Fatalf("operations = %d, want none", n)
+		}
+		if n := count(t, db, "SELECT count(*) FROM target_intent"); n != 0 {
+			t.Fatalf("target intents = %d, want none", n)
+		}
+		if n := count(t, db, "SELECT count(*) FROM attempt"); n != 0 {
+			t.Fatalf("attempts = %d, want none", n)
 		}
 		if agent.exited() {
 			t.Fatalf("the agent stopped: %v\n%s", agent.result(), agent.output())
@@ -179,6 +230,16 @@ func TestTheAgentReportsTypedRefusalsThatTheManagerDecides(t *testing.T) {
 }
 
 func (p provisioned) submit(t *testing.T, key, target, probe string) operation.Operation {
+	t.Helper()
+
+	submitted, err := p.submitPlan(t, key, target, probe)
+	if err != nil {
+		t.Fatalf("submit the operation %s: %v", key, err)
+	}
+	return submitted
+}
+
+func (p provisioned) submitPlan(t *testing.T, key, target, probe string) (operation.Operation, error) {
 	t.Helper()
 
 	submitted, err := p.operations.Submit(context.Background(), operation.Submission{
@@ -198,9 +259,9 @@ func (p provisioned) submit(t *testing.T, key, target, probe string) operation.O
 		Effective: "operator@example",
 	})
 	if err != nil {
-		t.Fatalf("submit the operation %s: %v", key, err)
+		return operation.Operation{}, err
 	}
-	return submitted.Operation
+	return submitted.Operation, nil
 }
 
 func TestASatisfyingObservationFromTheAgentCompletesTheIntent(t *testing.T) {
@@ -208,7 +269,7 @@ func TestASatisfyingObservationFromTheAgentCompletesTheIntent(t *testing.T) {
 
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f := newFixture(t, database.DSN)
-		manager := start(t, controllerBinary, []string{"--config", f.config(t)}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager := f.startManager(t, controllerBinary, f.config(t))
 		waitForChannel(t, manager, f.agentAddress)
 
 		db := openDatabase(t, database.DSN)
@@ -225,7 +286,7 @@ func TestASatisfyingObservationFromTheAgentCompletesTheIntent(t *testing.T) {
 		if claimed.GetEffect().GetKind() != agentv1.EffectKind_EFFECT_KIND_UNIT_START {
 			t.Fatalf("effect = %v, want the typed unit start", claimed.GetEffect().GetKind())
 		}
-		if unit := claimed.GetEffect().GetUnit(); unit != "odh-hive-metastore.service" {
+		if unit := claimed.GetEffect().GetUnit(); unit != "odh-hive-metastore-hms1.service" {
 			t.Fatalf("effect unit = %q, want the literal unit", unit)
 		}
 		if claimed.GetEffect().GetTarget() != "" {
@@ -369,7 +430,7 @@ func TestAClaimWithoutAnAgentCertificateIsRefused(t *testing.T) {
 
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f := newFixture(t, database.DSN)
-		manager := start(t, controllerBinary, []string{"--config", f.config(t)}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager := f.startManager(t, controllerBinary, f.config(t))
 		waitForChannel(t, manager, f.agentAddress)
 
 		rootPEM, err := os.ReadFile(f.rootPEMPath)
@@ -404,7 +465,7 @@ func TestTheAgentSeesTheCancelFlagAndReportsTheObservedStop(t *testing.T) {
 
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f := newFixture(t, database.DSN)
-		manager := start(t, controllerBinary, []string{"--config", f.config(t)}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager := f.startManager(t, controllerBinary, f.config(t))
 		waitForChannel(t, manager, f.agentAddress)
 
 		db := openDatabase(t, database.DSN)

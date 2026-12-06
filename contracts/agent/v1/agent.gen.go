@@ -33,6 +33,7 @@ const (
 	EffectKind_EFFECT_KIND_ACTUATOR_STOP  EffectKind = 5
 	EffectKind_EFFECT_KIND_PROBE          EffectKind = 6
 	EffectKind_EFFECT_KIND_PATRONI_CALL   EffectKind = 7
+	EffectKind_EFFECT_KIND_PRIVILEGE_LIST EffectKind = 8
 )
 
 // Enum value maps for EffectKind.
@@ -46,6 +47,7 @@ var (
 		5: "EFFECT_KIND_ACTUATOR_STOP",
 		6: "EFFECT_KIND_PROBE",
 		7: "EFFECT_KIND_PATRONI_CALL",
+		8: "EFFECT_KIND_PRIVILEGE_LIST",
 	}
 	EffectKind_value = map[string]int32{
 		"EFFECT_KIND_UNSPECIFIED":    0,
@@ -56,6 +58,7 @@ var (
 		"EFFECT_KIND_ACTUATOR_STOP":  5,
 		"EFFECT_KIND_PROBE":          6,
 		"EFFECT_KIND_PATRONI_CALL":   7,
+		"EFFECT_KIND_PRIVILEGE_LIST": 8,
 	}
 )
 
@@ -1131,18 +1134,22 @@ func (x *RenewLeaseResponse) GetCancelRequested() bool {
 }
 
 type ResultRequest struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	AgentId           string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
-	AttemptId         string                 `protobuf:"bytes,2,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
-	Fence             int64                  `protobuf:"varint,3,opt,name=fence,proto3" json:"fence,omitempty"`
-	Outcome           string                 `protobuf:"bytes,4,opt,name=outcome,proto3" json:"outcome,omitempty"`
-	RefusalKind       string                 `protobuf:"bytes,5,opt,name=refusal_kind,json=refusalKind,proto3" json:"refusal_kind,omitempty"`
-	Probe             string                 `protobuf:"bytes,6,opt,name=probe,proto3" json:"probe,omitempty"`
-	ObservedState     string                 `protobuf:"bytes,7,opt,name=observed_state,json=observedState,proto3" json:"observed_state,omitempty"`
-	MissingPrivileges []string               `protobuf:"bytes,8,rep,name=missing_privileges,json=missingPrivileges,proto3" json:"missing_privileges,omitempty"`
-	EvictedThroughSeq uint64                 `protobuf:"varint,9,opt,name=evicted_through_seq,json=evictedThroughSeq,proto3" json:"evicted_through_seq,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	AgentId             string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	AttemptId           string                 `protobuf:"bytes,2,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	Fence               int64                  `protobuf:"varint,3,opt,name=fence,proto3" json:"fence,omitempty"`
+	Outcome             string                 `protobuf:"bytes,4,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	RefusalKind         string                 `protobuf:"bytes,5,opt,name=refusal_kind,json=refusalKind,proto3" json:"refusal_kind,omitempty"`
+	Probe               string                 `protobuf:"bytes,6,opt,name=probe,proto3" json:"probe,omitempty"`
+	ObservedState       string                 `protobuf:"bytes,7,opt,name=observed_state,json=observedState,proto3" json:"observed_state,omitempty"`
+	MissingPrivileges   []string               `protobuf:"bytes,8,rep,name=missing_privileges,json=missingPrivileges,proto3" json:"missing_privileges,omitempty"`
+	EvictedThroughSeq   uint64                 `protobuf:"varint,9,opt,name=evicted_through_seq,json=evictedThroughSeq,proto3" json:"evicted_through_seq,omitempty"`
+	Operation           string                 `protobuf:"bytes,10,opt,name=operation,proto3" json:"operation,omitempty"`
+	Command             string                 `protobuf:"bytes,11,opt,name=command,proto3" json:"command,omitempty"`
+	MissingList         string                 `protobuf:"bytes,12,opt,name=missing_list,json=missingList,proto3" json:"missing_list,omitempty"`
+	EffectivePrivileges []string               `protobuf:"bytes,13,rep,name=effective_privileges,json=effectivePrivileges,proto3" json:"effective_privileges,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ResultRequest) Reset() {
@@ -1236,6 +1243,34 @@ func (x *ResultRequest) GetEvictedThroughSeq() uint64 {
 		return x.EvictedThroughSeq
 	}
 	return 0
+}
+
+func (x *ResultRequest) GetOperation() string {
+	if x != nil {
+		return x.Operation
+	}
+	return ""
+}
+
+func (x *ResultRequest) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
+}
+
+func (x *ResultRequest) GetMissingList() string {
+	if x != nil {
+		return x.MissingList
+	}
+	return ""
+}
+
+func (x *ResultRequest) GetEffectivePrivileges() []string {
+	if x != nil {
+		return x.EffectivePrivileges
+	}
+	return nil
 }
 
 type ResultResponse struct {
@@ -1381,7 +1416,7 @@ const file_agent_proto_rawDesc = "" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12D\n" +
 	"\x10lease_expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12)\n" +
-	"\x10cancel_requested\x18\x04 \x01(\bR\x0fcancelRequested\"\xb8\x02\n" +
+	"\x10cancel_requested\x18\x04 \x01(\bR\x0fcancelRequested\"\xc6\x03\n" +
 	"\rResultRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x1d\n" +
 	"\n" +
@@ -1392,10 +1427,15 @@ const file_agent_proto_rawDesc = "" +
 	"\x05probe\x18\x06 \x01(\tR\x05probe\x12%\n" +
 	"\x0eobserved_state\x18\a \x01(\tR\robservedState\x12-\n" +
 	"\x12missing_privileges\x18\b \x03(\tR\x11missingPrivileges\x12.\n" +
-	"\x13evicted_through_seq\x18\t \x01(\x04R\x11evictedThroughSeq\"D\n" +
+	"\x13evicted_through_seq\x18\t \x01(\x04R\x11evictedThroughSeq\x12\x1c\n" +
+	"\toperation\x18\n" +
+	" \x01(\tR\toperation\x12\x18\n" +
+	"\acommand\x18\v \x01(\tR\acommand\x12!\n" +
+	"\fmissing_list\x18\f \x01(\tR\vmissingList\x121\n" +
+	"\x14effective_privileges\x18\r \x03(\tR\x13effectivePrivileges\"D\n" +
 	"\x0eResultResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason*\xf2\x01\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason*\x92\x02\n" +
 	"\n" +
 	"EffectKind\x12\x1b\n" +
 	"\x17EFFECT_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
@@ -1405,7 +1445,8 @@ const file_agent_proto_rawDesc = "" +
 	"\x1aEFFECT_KIND_ACTUATOR_START\x10\x04\x12\x1d\n" +
 	"\x19EFFECT_KIND_ACTUATOR_STOP\x10\x05\x12\x15\n" +
 	"\x11EFFECT_KIND_PROBE\x10\x06\x12\x1c\n" +
-	"\x18EFFECT_KIND_PATRONI_CALL\x10\a2\xb9\x04\n" +
+	"\x18EFFECT_KIND_PATRONI_CALL\x10\a\x12\x1e\n" +
+	"\x1aEFFECT_KIND_PRIVILEGE_LIST\x10\b2\xb9\x04\n" +
 	"\fAgentChannel\x12C\n" +
 	"\x06Enroll\x12\x1b.odh.agent.v1.EnrollRequest\x1a\x1c.odh.agent.v1.EnrollResponse\x12@\n" +
 	"\x05Hello\x12\x1a.odh.agent.v1.HelloRequest\x1a\x1b.odh.agent.v1.HelloResponse\x12L\n" +

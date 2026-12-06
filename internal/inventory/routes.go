@@ -15,8 +15,9 @@ type CreateClusterRequest struct {
 }
 
 type CreateHostRequest struct {
-	DNSName               string `json:"dns_name"`
-	SSHHostKeyFingerprint string `json:"ssh_host_key_fingerprint"`
+	DNSName               string         `json:"dns_name"`
+	SSHHostKeyFingerprint string         `json:"ssh_host_key_fingerprint"`
+	IntendedRoles         []IntendedRole `json:"intended_roles"`
 }
 
 type ClusterListResponse struct {
@@ -116,7 +117,7 @@ func Register(registry *api.Registry, service *Service) {
 			if !decode(w, r, &request) {
 				return
 			}
-			created, err := service.CreateHost(r.Context(), principal, r.PathValue("cluster"), request.DNSName, request.SSHHostKeyFingerprint)
+			created, err := service.CreateHost(r.Context(), principal, r.PathValue("cluster"), request.DNSName, request.SSHHostKeyFingerprint, request.IntendedRoles)
 			if err != nil {
 				refuse(w, r, err)
 				return

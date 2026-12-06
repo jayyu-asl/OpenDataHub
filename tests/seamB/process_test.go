@@ -51,8 +51,12 @@ func repositoryRoot(t *testing.T) string {
 func build(t *testing.T, name string) string {
 	t.Helper()
 
+	packagePath := "./cmd/" + name
+	if name == "controller" {
+		packagePath = "./tests/seamB/testcontroller"
+	}
 	binary := filepath.Join(t.TempDir(), name)
-	command := exec.Command("go", "build", "-o", binary, "./cmd/"+name)
+	command := exec.Command("go", "build", "-o", binary, packagePath)
 	command.Dir = repositoryRoot(t)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("build %s: %v\n%s", name, err, output)
@@ -68,7 +72,7 @@ func TestAgentEnrollsAndReconnectsAcrossAManagerRestart(t *testing.T) {
 		f := newFixture(t, database.DSN)
 		configPath := f.config(t)
 
-		manager := start(t, controllerBinary, []string{"--config", configPath}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager := f.startManager(t, controllerBinary, configPath)
 		waitForChannel(t, manager, f.agentAddress)
 
 		db := openDatabase(t, database.DSN)
@@ -82,7 +86,7 @@ func TestAgentEnrollsAndReconnectsAcrossAManagerRestart(t *testing.T) {
 			t.Fatalf("create the cluster: %v", err)
 		}
 		fingerprint, publicKeyPath := sshHostKey(t, f.root)
-		host, err := service.CreateHost(ctx, operator, clusterName, hostName, fingerprint)
+		host, err := service.CreateHost(ctx, operator, clusterName, hostName, fingerprint, nil)
 		if err != nil {
 			t.Fatalf("create the host: %v", err)
 		}
@@ -127,7 +131,7 @@ func TestAgentEnrollsAndReconnectsAcrossAManagerRestart(t *testing.T) {
 			t.Fatalf("the manager did not shut down cleanly: %v\n%s", manager.result(), manager.output())
 		}
 
-		manager = start(t, controllerBinary, []string{"--config", configPath}, []string{"ODH_KEYSTORE_PASSPHRASE=" + passphrase})
+		manager = f.startManager(t, controllerBinary, configPath)
 		waitForChannel(t, manager, f.agentAddress)
 		waitForLastSeen(t, db, host.HostID, second)
 

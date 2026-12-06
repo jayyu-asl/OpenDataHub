@@ -1,0 +1,7 @@
+[Unit]
+Description=OpenDataHub actuator namenode-save-namespace on nn2
+
+[Service]
+Type=oneshot
+User=odh-hdfs
+ExecStart=/opt/odh/bundles/hadoop-3.5.0/bin/hdfs dfsadmin -saveNamespace

@@ -2,7 +2,10 @@ package seamb_test
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -15,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
+	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore/keystoretest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
@@ -25,19 +29,24 @@ const (
 	dnsName     = "localhost"
 	clusterName = "cluster-a"
 	hostName    = "node-a.example.test"
+
+	distributionKeyID    = "seam-b-test-release"
+	distributionTrustEnv = "ODH_TEST_DISTRIBUTION_TRUST"
 )
 
 type fixture struct {
-	root         string
-	stateDir     string
-	manifestPath string
-	keystorePath string
-	rootPEMPath  string
-	httpAddress  string
-	agentAddress string
-	managerURL   string
-	dsn          string
-	identity     keystore.Identity
+	root                     string
+	stateDir                 string
+	manifestPath             string
+	keystorePath             string
+	rootPEMPath              string
+	distributionManifestPath string
+	distributionTrustPath    string
+	httpAddress              string
+	agentAddress             string
+	managerURL               string
+	dsn                      string
+	identity                 keystore.Identity
 }
 
 func newFixture(t *testing.T, dsn string) *fixture {
@@ -79,6 +88,7 @@ func newFixture(t *testing.T, dsn string) *fixture {
 	identity := keystoretest.Identity(t, intermediate, rootCA, dnsName)
 	keystorePath := filepath.Join(root, "controller.age")
 	keystoretest.Seal(t, keystorePath, passphrase, identity)
+	distributionManifestPath, distributionTrustPath := signedDistribution(t, root)
 	rootPEMPath := filepath.Join(root, "root.pem")
 	if err := os.WriteFile(rootPEMPath, []byte(identity.RootPEM), 0o644); err != nil {
 		t.Fatalf("write the trust anchor: %v", err)
@@ -91,17 +101,69 @@ func newFixture(t *testing.T, dsn string) *fixture {
 		t.Fatalf("split the agent address: %v", err)
 	}
 	return &fixture{
-		root:         root,
-		identity:     identity,
-		stateDir:     filepath.Join(root, "state"),
-		manifestPath: manifestPath,
-		keystorePath: keystorePath,
-		rootPEMPath:  rootPEMPath,
-		httpAddress:  httpAddress,
-		agentAddress: agentAddress,
-		managerURL:   "localhost:" + agentPort,
-		dsn:          dsn,
+		root:                     root,
+		identity:                 identity,
+		stateDir:                 filepath.Join(root, "state"),
+		manifestPath:             manifestPath,
+		keystorePath:             keystorePath,
+		rootPEMPath:              rootPEMPath,
+		distributionManifestPath: distributionManifestPath,
+		distributionTrustPath:    distributionTrustPath,
+		httpAddress:              httpAddress,
+		agentAddress:             agentAddress,
+		managerURL:               "localhost:" + agentPort,
+		dsn:                      dsn,
 	}
+}
+
+func signedDistribution(t *testing.T, root string) (string, string) {
+	t.Helper()
+
+	source, err := os.ReadFile(filepath.Join(repositoryRoot(t), "contracts", "distribution", "distribution-manifest.json"))
+	if err != nil {
+		t.Fatalf("read the checked-in distribution: %v", err)
+	}
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("draw the distribution signing key: %v", err)
+	}
+
+	manifestPath := filepath.Join(root, "distribution-manifest.json")
+	if err := os.WriteFile(manifestPath, source, 0o600); err != nil {
+		t.Fatalf("write the distribution manifest: %v", err)
+	}
+	signature, err := json.Marshal(map[string]string{
+		"key_id":    distributionKeyID,
+		"signature": base64.StdEncoding.EncodeToString(ed25519.Sign(private, source)),
+	})
+	if err != nil {
+		t.Fatalf("encode the distribution signature: %v", err)
+	}
+	if err := os.WriteFile(distribution.SignaturePath(manifestPath), signature, 0o600); err != nil {
+		t.Fatalf("write the distribution signature: %v", err)
+	}
+
+	trust, err := json.Marshal(map[string]string{
+		"key_id":     distributionKeyID,
+		"public_key": base64.StdEncoding.EncodeToString(public),
+	})
+	if err != nil {
+		t.Fatalf("encode the distribution trust: %v", err)
+	}
+	trustPath := filepath.Join(root, "distribution-trust.json")
+	if err := os.WriteFile(trustPath, trust, 0o600); err != nil {
+		t.Fatalf("write the distribution trust: %v", err)
+	}
+	return manifestPath, trustPath
+}
+
+func (f *fixture) startManager(t *testing.T, binary, configPath string) *child {
+	t.Helper()
+
+	return start(t, binary, []string{"--config", configPath}, []string{
+		"ODH_KEYSTORE_PASSPHRASE=" + passphrase,
+		distributionTrustEnv + "=" + f.distributionTrustPath,
+	})
 }
 
 func (f *fixture) config(t *testing.T) string {
@@ -119,7 +181,17 @@ controller:
   dns_name: %q
 agent:
   listen: %q
-`, f.httpAddress, f.stateDir, f.dsn, f.manifestPath, f.keystorePath, dnsName, f.agentAddress)
+role_manifest:
+  path: %q
+  schema_path: %q
+distribution_manifest:
+  path: %q
+  schema_path: %q
+`, f.httpAddress, f.stateDir, f.dsn, f.manifestPath, f.keystorePath, dnsName, f.agentAddress,
+		filepath.Join(repositoryRoot(t), "contracts", "roles", "starter-set.json"),
+		filepath.Join(repositoryRoot(t), "contracts", "roles", "role-manifest.schema.json"),
+		f.distributionManifestPath,
+		filepath.Join(repositoryRoot(t), "contracts", "distribution", "distribution-manifest.schema.json"))
 	path := filepath.Join(f.root, "odh.yaml")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatalf("write the manager config: %v", err)
@@ -136,8 +208,12 @@ ca_path: %q
 state_dir: %q
 hostname: %q
 ssh_host_key: %q
+role_manifest: %q
+role_manifest_schema: %q
 heartbeat: 200ms
-`, f.managerURL, f.rootPEMPath, stateDir, hostname, publicKeyPath)
+`, f.managerURL, f.rootPEMPath, stateDir, hostname, publicKeyPath,
+		filepath.Join(repositoryRoot(t), "contracts", "roles", "starter-set.json"),
+		filepath.Join(repositoryRoot(t), "contracts", "roles", "role-manifest.schema.json"))
 	path := filepath.Join(f.root, "agent.yaml")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatalf("write the agent config: %v", err)
