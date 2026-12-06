@@ -159,7 +159,7 @@ func operationBody(key string) map[string]any {
 			"steps": []any{map[string]any{
 				"name": "start-datanode",
 				"targets": []any{map[string]any{
-					"ref":           "hdfs/" + t0HostName + "/datanode",
+					"ref":           "datanode/" + t0HostName + "/dn7",
 					"desired_state": "running",
 					"probe":         "unit_active",
 					"effect_class":  "observe_first",

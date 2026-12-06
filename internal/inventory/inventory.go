@@ -12,6 +12,7 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
+	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/pki"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
@@ -33,11 +34,12 @@ const (
 	objectEnrollmentToken = "enrollment_token"
 	stateCreated          = "created"
 	stateIssued           = "issued"
-	managerScope          = "*"
 	reasonClusterExists   = "cluster_exists"
 	reasonHostExists      = "host_exists"
 	reasonClusterNotFound = "cluster_not_found"
 	reasonHostNotFound    = "host_not_found"
+	reasonMalformed       = "malformed"
+	reasonDuplicate       = "duplicate"
 	tokenBytes            = 32
 )
 
@@ -67,17 +69,23 @@ type Cluster struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type IntendedRole struct {
+	Role     string `json:"role"`
+	Instance string `json:"instance"`
+}
+
 type Host struct {
-	HostID                string       `json:"host_id"`
-	Cluster               string       `json:"cluster"`
-	DNSName               string       `json:"dns_name"`
-	SSHHostKeyFingerprint string       `json:"ssh_host_key_fingerprint"`
-	State                 string       `json:"state"`
-	AgentID               *string      `json:"agent_id" jsonschema:"nullable"`
-	AgentVersion          *string      `json:"agent_version" jsonschema:"nullable"`
-	LastSeenAt            *time.Time   `json:"last_seen_at" jsonschema:"nullable"`
-	EnrolledAt            *time.Time   `json:"enrolled_at" jsonschema:"nullable"`
-	Certificate           *Certificate `json:"certificate" jsonschema:"nullable"`
+	HostID                string         `json:"host_id"`
+	Cluster               string         `json:"cluster"`
+	DNSName               string         `json:"dns_name"`
+	SSHHostKeyFingerprint string         `json:"ssh_host_key_fingerprint"`
+	State                 string         `json:"state"`
+	IntendedRoles         []IntendedRole `json:"intended_roles"`
+	AgentID               *string        `json:"agent_id" jsonschema:"nullable"`
+	AgentVersion          *string        `json:"agent_version" jsonschema:"nullable"`
+	LastSeenAt            *time.Time     `json:"last_seen_at" jsonschema:"nullable"`
+	EnrolledAt            *time.Time     `json:"enrolled_at" jsonschema:"nullable"`
+	Certificate           *Certificate   `json:"certificate" jsonschema:"nullable"`
 }
 
 type Certificate struct {
@@ -134,7 +142,7 @@ func (s *Service) CreateCluster(ctx context.Context, principal api.Principal, na
 		return audit.Append(ctx, tx, s.engine, audit.Event{
 			Actor:           principal.Identity,
 			Effective:       principal.Effective,
-			Scope:           managerScope,
+			Scope:           api.ManagerScope,
 			Action:          actionClusterCreate,
 			ObjectType:      objectCluster,
 			ObjectID:        name,
@@ -173,7 +181,7 @@ func (s *Service) ListClusters(ctx context.Context, principal api.Principal) ([]
 	return clusters, nil
 }
 
-func (s *Service) CreateHost(ctx context.Context, principal api.Principal, cluster, dnsName, fingerprint string) (Host, error) {
+func (s *Service) CreateHost(ctx context.Context, principal api.Principal, cluster, dnsName, fingerprint string, intended []IntendedRole) (Host, error) {
 	switch {
 	case cluster == "":
 		return Host{}, api.Deny(api.CodeInvalidRequest, map[string]string{"field": "cluster"})
@@ -181,6 +189,9 @@ func (s *Service) CreateHost(ctx context.Context, principal api.Principal, clust
 		return Host{}, api.Deny(api.CodeInvalidRequest, map[string]string{"field": "dns_name"})
 	case fingerprint == "":
 		return Host{}, api.Deny(api.CodeInvalidRequest, map[string]string{"field": "ssh_host_key_fingerprint"})
+	}
+	if err := checkIntendedRoles(intended); err != nil {
+		return Host{}, err
 	}
 
 	hostID, err := randomIdentifier("host-")
@@ -205,6 +216,12 @@ func (s *Service) CreateHost(ctx context.Context, principal api.Principal, clust
 			}
 			return fmt.Errorf("inventory: cannot create the host: %w", err)
 		}
+		insertRole := store.Bind(s.engine, "INSERT INTO host_intended_role (host_id, role, instance) VALUES (?, ?, ?)")
+		for _, role := range intended {
+			if _, err := tx.ExecContext(ctx, insertRole, hostID, role.Role, role.Instance); err != nil {
+				return fmt.Errorf("inventory: cannot record the intended role: %w", err)
+			}
+		}
 		created, err = readHost(ctx, tx, s.engine, cluster, hostID)
 		if err != nil {
 			return err
@@ -219,8 +236,9 @@ func (s *Service) CreateHost(ctx context.Context, principal api.Principal, clust
 			NewState:        StateInventory,
 			ControllerEpoch: s.epoch.Value(),
 			Detail: map[string]any{
-				"dns_name":    dnsName,
-				"fingerprint": fingerprint,
+				"dns_name":       dnsName,
+				"fingerprint":    fingerprint,
+				"intended_roles": intendedRoleReferences(intended),
 			},
 		})
 	})
@@ -251,14 +269,47 @@ FROM host WHERE cluster_name = ? ORDER BY dns_name`)
 		return nil, fmt.Errorf("inventory: cannot list the hosts: %w", err)
 	}
 
+	intended, err := s.intendedRoles(ctx, cluster)
+	if err != nil {
+		return nil, err
+	}
+
 	certificates, err := s.currentCertificates(ctx, cluster)
 	if err != nil {
 		return nil, err
 	}
 	for index := range hosts {
+		if roles, found := intended[hosts[index].HostID]; found {
+			hosts[index].IntendedRoles = roles
+		}
 		hosts[index].Certificate = certificates[hosts[index].HostID]
 	}
 	return hosts, nil
+}
+
+func (s *Service) intendedRoles(ctx context.Context, cluster string) (map[string][]IntendedRole, error) {
+	query := store.Bind(s.engine, `SELECT r.host_id, r.role, r.instance
+FROM host_intended_role r JOIN host h ON h.host_id = r.host_id
+WHERE h.cluster_name = ? ORDER BY r.host_id, r.role, r.instance`)
+	rows, err := s.db.SQL().QueryContext(ctx, query, cluster)
+	if err != nil {
+		return nil, fmt.Errorf("inventory: cannot read the intended roles: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	intended := map[string][]IntendedRole{}
+	for rows.Next() {
+		var hostID string
+		var role IntendedRole
+		if err := rows.Scan(&hostID, &role.Role, &role.Instance); err != nil {
+			return nil, fmt.Errorf("inventory: cannot read an intended role: %w", err)
+		}
+		intended[hostID] = append(intended[hostID], role)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("inventory: cannot read the intended roles: %w", err)
+	}
+	return intended, nil
 }
 
 func (s *Service) currentCertificates(ctx context.Context, cluster string) (map[string]*Certificate, error) {
@@ -439,7 +490,7 @@ func (s *Service) IssueEnrollmentToken(ctx context.Context, principal api.Princi
 
 func visible(grants []api.Grant, cluster string) bool {
 	for _, grant := range grants {
-		if grant.Scope == managerScope || grant.Scope == cluster {
+		if grant.Scope == api.ManagerScope || grant.Scope == cluster {
 			return true
 		}
 	}
@@ -481,7 +532,57 @@ FROM host WHERE cluster_name = ? AND host_id = ?`)
 	if err != nil {
 		return Host{}, err
 	}
+	roles, err := readIntendedRoles(ctx, tx, engine, hostID)
+	if err != nil {
+		return Host{}, err
+	}
+	host.IntendedRoles = roles
 	return host, nil
+}
+
+func readIntendedRoles(ctx context.Context, tx *sql.Tx, engine store.Engine, hostID string) ([]IntendedRole, error) {
+	query := store.Bind(engine, "SELECT role, instance FROM host_intended_role WHERE host_id = ? ORDER BY role, instance")
+	rows, err := tx.QueryContext(ctx, query, hostID)
+	if err != nil {
+		return nil, fmt.Errorf("inventory: cannot read the intended roles: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	roles := make([]IntendedRole, 0)
+	for rows.Next() {
+		var role IntendedRole
+		if err := rows.Scan(&role.Role, &role.Instance); err != nil {
+			return nil, fmt.Errorf("inventory: cannot read an intended role: %w", err)
+		}
+		roles = append(roles, role)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("inventory: cannot read the intended roles: %w", err)
+	}
+	return roles, nil
+}
+
+func checkIntendedRoles(intended []IntendedRole) error {
+	seen := make(map[string]bool, len(intended))
+	for _, role := range intended {
+		if !effect.Literal(role.Role) || (role.Instance != "" && !effect.Literal(role.Instance)) {
+			return api.Deny(api.CodeInvalidRequest, map[string]string{"field": "intended_roles", "reason": reasonMalformed})
+		}
+		reference := role.Role + "/" + role.Instance
+		if seen[reference] {
+			return api.Deny(api.CodeInvalidRequest, map[string]string{"field": "intended_roles", "reason": reasonDuplicate})
+		}
+		seen[reference] = true
+	}
+	return nil
+}
+
+func intendedRoleReferences(intended []IntendedRole) []string {
+	references := make([]string, 0, len(intended))
+	for _, role := range intended {
+		references = append(references, role.Role+"/"+role.Instance)
+	}
+	return references
 }
 
 type scanner interface {
@@ -495,6 +596,7 @@ func scanHost(row scanner) (Host, error) {
 	if err := row.Scan(&host.HostID, &host.Cluster, &host.DNSName, &host.SSHHostKeyFingerprint, &host.State, &agentID, &agentVersion, &lastSeen, &enrolledAt); err != nil {
 		return Host{}, fmt.Errorf("inventory: cannot read a host: %w", err)
 	}
+	host.IntendedRoles = []IntendedRole{}
 	if agentID.Valid {
 		host.AgentID = &agentID.String
 	}

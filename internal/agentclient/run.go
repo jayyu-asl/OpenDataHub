@@ -19,6 +19,8 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/agentstore"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/pki"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/version"
 )
 
@@ -54,7 +56,24 @@ func (r Refusal) Error() string {
 	return "agent: the Manager refused the connection: " + r.Reason
 }
 
+type StartRefusal struct {
+	Reason string
+}
+
+func (r StartRefusal) Error() string {
+	return "agent: refusing to start: " + r.Reason
+}
+
 func Run(ctx context.Context, cfg agentconfig.Config, out io.Writer) error {
+	if err := cfg.VerifyPlacedDocuments(); err != nil {
+		return StartRefusal{Reason: err.Error()}
+	}
+	manifest, err := rolemanifest.Load(cfg.RoleManifest, cfg.RoleManifestSchema)
+	if err != nil {
+		return StartRefusal{Reason: "role_manifest: " + err.Error()}
+	}
+	executor := Executor{Admission: privilege.Admit(manifest)}
+
 	store, err := agentstore.Open(agentstore.Options{StateDir: cfg.StateDir, BufferEntries: cfg.BufferSize()})
 	if err != nil {
 		return err
@@ -66,7 +85,7 @@ func Run(ctx context.Context, cfg agentconfig.Config, out io.Writer) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		connected, err := attempt(ctx, cfg, out, store)
+		connected, err := attempt(ctx, cfg, out, store, executor)
 		if connected {
 			backoff = initialBackoff
 		}
@@ -94,7 +113,7 @@ func Run(ctx context.Context, cfg agentconfig.Config, out io.Writer) error {
 	}
 }
 
-func attempt(ctx context.Context, cfg agentconfig.Config, out io.Writer, store *agentstore.Store) (bool, error) {
+func attempt(ctx context.Context, cfg agentconfig.Config, out io.Writer, store *agentstore.Store, executor Executor) (bool, error) {
 	state, err := LoadState(cfg.StateDir)
 	if err != nil {
 		return false, err
@@ -111,7 +130,7 @@ func attempt(ctx context.Context, cfg agentconfig.Config, out io.Writer, store *
 	if err != nil {
 		return false, err
 	}
-	return session(ctx, cfg, &state, certificate.Leaf, tlsConfig, store, Executor{}, out)
+	return session(ctx, cfg, &state, certificate.Leaf, tlsConfig, store, executor, out)
 }
 
 func session(ctx context.Context, cfg agentconfig.Config, state *State, leaf *x509.Certificate, tlsConfig *tls.Config, store *agentstore.Store, executor Executor, out io.Writer) (bool, error) {

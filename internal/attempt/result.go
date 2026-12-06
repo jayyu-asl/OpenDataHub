@@ -17,6 +17,9 @@ const (
 	maxProbeLength     = 128
 	maxObservedLength  = 255
 	maxPrivilegeLength = 255
+	maxOperationLength = 64
+	maxCommandLength   = 512
+	maxAccountLength   = 255
 )
 
 var terminalIntents = map[string]struct{}{
@@ -91,6 +94,14 @@ func (m *Manager) Result(ctx context.Context, input ResultInput) (Decision, erro
 			decision = Decision{Reason: ReasonInvalidResult}
 			return nil
 		}
+		if !refusalRecord(input) {
+			decision = Decision{Reason: ReasonInvalidResult}
+			return nil
+		}
+		if input.Source != "" && input.Source != SourceAgent && input.Source != SourceManager {
+			decision = Decision{Reason: ReasonInvalidResult}
+			return nil
+		}
 		if _, terminal := terminalIntents[intent.state]; terminal {
 			decision = Decision{Accepted: true, Reason: intent.state}
 			return nil
@@ -127,6 +138,19 @@ func (m *Manager) recordWatermark(ctx context.Context, tx *sql.Tx, agentID strin
 }
 
 func (m *Manager) record(ctx context.Context, tx *sql.Tx, intent intentRow, attemptID string, input ResultInput) (Decision, error) {
+	if m.privileges != nil && input.Probe == effect.ProbeEffectivePrivileges && listingRead(input.ObservedState) {
+		if err := m.privileges.Record(ctx, tx, EffectivePrivileges{
+			Host:          intent.host,
+			State:         input.ObservedState,
+			Granted:       input.EffectivePrivileges,
+			AgentID:       input.AgentID,
+			Scope:         intent.scope,
+			CorrelationID: input.CorrelationID,
+		}); err != nil {
+			return Decision{}, err
+		}
+	}
+
 	observed := bounded(input.ObservedState, maxObservedLength)
 	probe := bounded(input.Probe, maxProbeLength)
 	hasObservation := probe != "" && observed != ""
@@ -185,8 +209,10 @@ func (m *Manager) record(ctx context.Context, tx *sql.Tx, intent intentRow, atte
 		}
 	}
 
-	attemptUpdate := store.Bind(m.engine, "UPDATE attempt SET state = ?, refusal_kind = ?, result_at = CURRENT_TIMESTAMP(6) WHERE attempt_id = ? AND fence = ? AND state IN ('issued', 'acked')")
-	if _, err := tx.ExecContext(ctx, attemptUpdate, AttemptResultReceived, input.RefusalKind, attemptID, input.Fence); err != nil {
+	attemptUpdate := store.Bind(m.engine, "UPDATE attempt SET state = ?, refusal_kind = ?, refusal_operation = ?, refusal_command = ?, refusal_missing_list = ?, result_at = CURRENT_TIMESTAMP(6) WHERE attempt_id = ? AND fence = ? AND state IN ('issued', 'acked')")
+	if _, err := tx.ExecContext(ctx, attemptUpdate, AttemptResultReceived, input.RefusalKind,
+		bounded(input.Operation, maxOperationLength), bounded(input.Command, maxCommandLength), bounded(input.MissingList, maxAccountLength),
+		attemptID, input.Fence); err != nil {
 		return Decision{}, fmt.Errorf("attempt: cannot record the result: %w", err)
 	}
 
@@ -237,7 +263,7 @@ func (m *Manager) recordStale(ctx context.Context, tx *sql.Tx, intent intentRow,
 
 func (m *Manager) insertObservation(ctx context.Context, tx *sql.Tx, observationID, intentID, attemptID, probe, observed string, satisfies bool, input ResultInput) error {
 	query := store.Bind(m.engine, "INSERT INTO observation (observation_id, intent_id, attempt_id, source, probe, observed_state, satisfies_success, evidence_digest, observed_at, terminal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(6), ?)")
-	if _, err := tx.ExecContext(ctx, query, observationID, intentID, attemptID, observationSourceAgent, probe, observed, satisfies, evidenceDigest(attemptID, input), false); err != nil {
+	if _, err := tx.ExecContext(ctx, query, observationID, intentID, attemptID, observationSource(input), probe, observed, satisfies, evidenceDigest(attemptID, input), false); err != nil {
 		return fmt.Errorf("attempt: cannot record the observation: %w", err)
 	}
 	return nil
@@ -285,6 +311,18 @@ func (m *Manager) outcomeAudit(ctx context.Context, tx *sql.Tx, intent intentRow
 	}
 	if input.RefusalKind != "" {
 		detail["refusal_kind"] = input.RefusalKind
+	}
+	if input.Operation != "" {
+		detail["operation"] = bounded(input.Operation, maxOperationLength)
+	}
+	if input.Command != "" {
+		detail["command"] = bounded(input.Command, maxCommandLength)
+	}
+	if input.MissingList != "" {
+		detail["missing_list"] = bounded(input.MissingList, maxAccountLength)
+	}
+	if input.Reason != "" {
+		detail["reason"] = bounded(input.Reason, maxObservedLength)
 	}
 	if len(input.MissingPrivileges) > 0 {
 		privileges := make([]string, 0, len(input.MissingPrivileges))
@@ -568,18 +606,45 @@ func deriveState(counts map[string]int) string {
 
 func evidenceDigest(attemptID string, input ResultInput) string {
 	encoded, err := json.Marshal(map[string]any{
-		"attempt_id":         attemptID,
-		"fence":              input.Fence,
-		"outcome":            input.Outcome,
-		"refusal_kind":       input.RefusalKind,
-		"probe":              input.Probe,
-		"observed_state":     input.ObservedState,
-		"missing_privileges": input.MissingPrivileges,
+		"attempt_id":           attemptID,
+		"fence":                input.Fence,
+		"outcome":              input.Outcome,
+		"refusal_kind":         input.RefusalKind,
+		"probe":                input.Probe,
+		"observed_state":       input.ObservedState,
+		"missing_privileges":   input.MissingPrivileges,
+		"effective_privileges": input.EffectivePrivileges,
+		"operation":            input.Operation,
+		"command":              input.Command,
+		"missing_list":         input.MissingList,
 	})
 	if err != nil {
 		return ""
 	}
 	return digestOf(encoded)
+}
+
+func refusalRecord(input ResultInput) bool {
+	if input.RefusalKind == "" {
+		return input.Operation == "" && input.Command == "" && input.MissingList == ""
+	}
+	if input.RefusalKind != effect.RefusalPolicyRefused {
+		return input.MissingList == ""
+	}
+	if input.Operation == "" {
+		return false
+	}
+	if input.Command == "" {
+		return input.MissingList == "" && observationSource(input) != SourceManager
+	}
+	return input.MissingList != ""
+}
+
+func listingRead(observed string) bool {	switch observed {
+	case effect.StateListed, effect.StateNoEffectivePrivileges, effect.StateListingUnreadable:
+		return true
+	}
+	return false
 }
 
 func bounded(value string, limit int) string {
@@ -588,6 +653,13 @@ func bounded(value string, limit int) string {
 		return trimmed
 	}
 	return trimmed[:limit]
+}
+
+func observationSource(input ResultInput) string {
+	if input.Source == "" {
+		return SourceAgent
+	}
+	return input.Source
 }
 
 func nullable(value string) any {

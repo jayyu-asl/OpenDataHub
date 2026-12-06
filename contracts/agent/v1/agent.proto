@@ -26,6 +26,7 @@ enum EffectKind {
   EFFECT_KIND_ACTUATOR_STOP = 5;
   EFFECT_KIND_PROBE = 6;
   EFFECT_KIND_PATRONI_CALL = 7;
+  EFFECT_KIND_PRIVILEGE_LIST = 8;
 }
 
 message Effect {
@@ -146,6 +147,10 @@ message ResultRequest {
   string observed_state = 7;
   repeated string missing_privileges = 8;
   uint64 evicted_through_seq = 9;
+  string operation = 10;
+  string command = 11;
+  string missing_list = 12;
+  repeated string effective_privileges = 13;
 }
 
 message ResultResponse {

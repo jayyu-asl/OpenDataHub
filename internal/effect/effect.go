@@ -11,14 +11,20 @@ const (
 	KindActuatorStop  = agentv1.EffectKind_EFFECT_KIND_ACTUATOR_STOP
 	KindProbe         = agentv1.EffectKind_EFFECT_KIND_PROBE
 	KindPatroniCall   = agentv1.EffectKind_EFFECT_KIND_PATRONI_CALL
+	KindPrivilegeList = agentv1.EffectKind_EFFECT_KIND_PRIVILEGE_LIST
 )
 
 const (
-	ProbeUnitActive     = "unit_active"
-	ProbeUnitInactive   = "unit_inactive"
-	ProbeActuatorResult = "actuator_result"
-	ProbePatroniLeader  = "patroni_leader"
-	ProbePatroniReplica = "patroni_replica"
+	ProbeUnitActive          = "unit_active"
+	ProbeUnitInactive        = "unit_inactive"
+	ProbeActuatorResult      = "actuator_result"
+	ProbePatroniLeader       = "patroni_leader"
+	ProbePatroniReplica      = "patroni_replica"
+	ProbeEffectivePrivileges = "effective_privileges"
+	ProbeAccountPresent      = "account_present"
+	ProbePathPresent         = "path_present"
+	ProbeAgentEnrolled       = "agent_enrolled"
+	ProbePackageInstalled    = "package_installed"
 )
 
 const (
@@ -39,6 +45,14 @@ const (
 	StateInactive = "inactive"
 	StateLeader   = "leader"
 	StateReplica  = "replica"
+	StatePresent  = "present"
+	StateAbsent   = "absent"
+	StateEnrolled = "enrolled"
+	StatePending  = "pending"
+
+	StateListed                = "listed"
+	StateNoEffectivePrivileges = "no_effective_privileges"
+	StateListingUnreadable     = "listing_unreadable"
 )
 
 var Families = []string{
@@ -56,11 +70,16 @@ var Families = []string{
 }
 
 var probes = map[string]struct{}{
-	ProbeUnitActive:     {},
-	ProbeUnitInactive:   {},
-	ProbeActuatorResult: {},
-	ProbePatroniLeader:  {},
-	ProbePatroniReplica: {},
+	ProbeUnitActive:          {},
+	ProbeUnitInactive:        {},
+	ProbeActuatorResult:      {},
+	ProbePatroniLeader:       {},
+	ProbePatroniReplica:      {},
+	ProbeEffectivePrivileges: {},
+	ProbeAccountPresent:      {},
+	ProbePathPresent:         {},
+	ProbeAgentEnrolled:       {},
+	ProbePackageInstalled:    {},
 }
 
 var refusalKinds = map[string]struct{}{
@@ -120,37 +139,41 @@ func KindName(kind agentv1.EffectKind) string {
 		return "probe"
 	case KindPatroniCall:
 		return "patroni_call"
+	case KindPrivilegeList:
+		return "privilege_list"
 	}
 	return ""
 }
 
-func Derive(probe, desiredState, family, instance string) (TypedEffect, bool) {
+func Kind(probe, desiredState string) (agentv1.EffectKind, bool) {
 	switch probe {
 	case ProbeUnitActive:
 		switch {
 		case wantsRestart(desiredState):
-			return TypedEffect{Kind: KindUnitRestart, Unit: UnitName(family, instance)}, true
+			return KindUnitRestart, true
 		case wantsRunning(desiredState):
-			return TypedEffect{Kind: KindUnitStart, Unit: UnitName(family, instance)}, true
+			return KindUnitStart, true
 		}
-		return TypedEffect{Kind: KindProbe, Unit: UnitName(family, instance)}, true
+		return KindProbe, true
 	case ProbeUnitInactive:
 		if wantsStopped(desiredState) {
-			return TypedEffect{Kind: KindUnitStop, Unit: UnitName(family, instance)}, true
+			return KindUnitStop, true
 		}
-		return TypedEffect{Kind: KindProbe, Unit: UnitName(family, instance)}, true
+		return KindProbe, true
 	case ProbeActuatorResult:
 		switch {
 		case wantsRunning(desiredState):
-			return TypedEffect{Kind: KindActuatorStart, Unit: ActuatorUnitName(family, instance)}, true
+			return KindActuatorStart, true
 		case wantsStopped(desiredState):
-			return TypedEffect{Kind: KindActuatorStop, Unit: ActuatorUnitName(family, instance)}, true
+			return KindActuatorStop, true
 		}
-		return TypedEffect{Kind: KindProbe, Unit: ActuatorUnitName(family, instance)}, true
+		return KindProbe, true
 	case ProbePatroniLeader, ProbePatroniReplica:
-		return TypedEffect{Kind: KindPatroniCall, Target: PatroniTarget}, true
+		return KindPatroniCall, true
+	case ProbeEffectivePrivileges:
+		return KindPrivilegeList, true
 	}
-	return TypedEffect{}, false
+	return KindUnspecified, false
 }
 
 func Satisfies(probe, desiredState, observedState string) bool {
@@ -168,6 +191,15 @@ func Satisfies(probe, desiredState, observedState string) bool {
 		return wantsLeader(desiredState) && observedState == StateLeader
 	case ProbePatroniReplica:
 		return wantsReplica(desiredState) && observedState == StateReplica
+	case ProbeEffectivePrivileges:
+		return listingRead(observedState)
+	case ProbeAccountPresent, ProbePathPresent, ProbePackageInstalled:
+		if wantsAbsent(desiredState) {
+			return observedState == StateAbsent
+		}
+		return wantsPresent(desiredState) && observedState == StatePresent
+	case ProbeAgentEnrolled:
+		return wantsEnrolled(desiredState) && observedState == StateEnrolled
 	}
 	return false
 }
@@ -184,6 +216,20 @@ func ProbeSatisfied(probe, observedState string) bool {
 		return observedState == StateLeader
 	case ProbePatroniReplica:
 		return observedState == StateReplica
+	case ProbeEffectivePrivileges:
+		return listingRead(observedState)
+	case ProbeAccountPresent, ProbePathPresent, ProbePackageInstalled:
+		return observedState == StatePresent || observedState == StateAbsent
+	case ProbeAgentEnrolled:
+		return observedState == StateEnrolled || observedState == StatePending
+	}
+	return false
+}
+
+func listingRead(observedState string) bool {
+	switch observedState {
+	case StateListed, StateNoEffectivePrivileges, StateListingUnreadable:
+		return true
 	}
 	return false
 }
@@ -197,7 +243,32 @@ func ObservedNotApplied(probe, desiredState, observedState string) bool {
 
 func measuredState(observedState string) bool {
 	switch observedState {
-	case StateActive, StateInactive, StateLeader, StateReplica:
+	case StateActive, StateInactive, StateLeader, StateReplica, StatePresent, StateAbsent, StateEnrolled, StatePending,
+		StateListed, StateNoEffectivePrivileges, StateListingUnreadable:
+		return true
+	}
+	return false
+}
+
+func wantsPresent(desiredState string) bool {
+	switch desiredState {
+	case "present", "created", "placed":
+		return true
+	}
+	return false
+}
+
+func wantsAbsent(desiredState string) bool {
+	switch desiredState {
+	case "absent", "removed":
+		return true
+	}
+	return false
+}
+
+func wantsEnrolled(desiredState string) bool {
+	switch desiredState {
+	case "enrolled":
 		return true
 	}
 	return false

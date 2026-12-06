@@ -147,3 +147,115 @@ _Avoid_: Immediate revocation
 **Trusted Privileged Actor**:
 A holder whose declared position grants authority the platform's own controls cannot constrain, such as OS root, the storage superuser, a platform service account, a certification-authority holder or the management-database administrator. Their actions are auditable, not preventable.
 _Avoid_: Superuser (when implying one specific account), administrator
+
+**Role Manifest**:
+The versioned declaration of role families, the fixed instance vocabulary, variable-count roles, paths, package references and native actions, from which the privilege lists, the unit files, the coverage check, privilege preflight and the handoff packet are all derived. It names artifacts by reference and never pins an artifact identity.
+_Avoid_: Host Contract Manifest (the separate prepared-host evidence document), Role Configuration Group
+
+**Instance Vocabulary**:
+The fixed product set of role instance identifiers, so that units and actuator units stay literal in one shared privilege list even though placement is free. A role whose instance count varies with the deployment shape is outside it and is admitted only through a declared family wildcard.
+_Avoid_: host-derived instance name, per-host unit name
+
+**Native Action**:
+An administrative action that a component's own API or SQL cannot express, carried either by an actuator unit running one literal command as the role's own account or by the component's own network interface.
+_Avoid_: component command repertoire, privileged helper
+
+**Actuator Unit**:
+A systemd unit that runs one native action with a literal `ExecStart` as the role's own account. The Agent may only start or stop it, passing no argument, name or path.
+_Avoid_: privileged helper binary, sudo entry for a component command
+
+**Distribution Manifest**:
+The versioned declaration of one Platform Distribution release: the pinned identity, kind and version of every artifact it carries, the admitted operating-system and architecture cells, the payload root and the media revision. It is the only document that pins an artifact identity; every other document names an artifact by id and resolves it through this one.
+_Avoid_: Role Manifest (which names artifacts by reference and never pins an identity), version lock file
+
+**Bundle Identity**:
+The content digest of a Component Bundle's payload, recorded once in the distribution manifest. A published identity is immutable: payload that does not reproduce it is different content and is refused.
+_Avoid_: version string, artifact file name, install path
+
+**Media Revision**:
+The declared revision of a delivered artifact set, compared with the revision the distribution manifest pins. A media set that declares another revision is refused before its content is compared.
+_Avoid_: bundle version, distribution version
+
+**Integrity Aid**:
+An SPDX inventory, a vulnerability check or a checksum set carried with a Component Bundle. It supports integrity and inventory review and never establishes legal clearance, source fulfilment or a certified path.
+_Avoid_: clearance, certification, compliance evidence
+
+**Principal A**:
+The installation principal on a host: the account the Manager runs as and executes approved installation and declared change with, over the verified SSH route. Its privilege list carries package, account, directory, payload, configuration and unit installation, and the unit control of management roles.
+_Avoid_: root, installer account (when implying a second installation identity)
+
+**Principal B**:
+The non-root system account the Agent runs as on every managed host. Its privilege list carries routine unit control of data-plane and foundation roles and of the admitted actuator units, and never inherits Principal A's installation authority or the unit of a management role.
+_Avoid_: Agent root, per-family principal
+
+**List A**:
+The single privilege list of Principal A, generated from the role manifest and identical on every host of a Customer Deployment, granting installation, declared change and the unit control of management roles.
+_Avoid_: per-host list, installer sudoers
+
+**List B**:
+The single privilege list of Principal B, generated from the role manifest and identical on every host of a Customer Deployment, granting routine unit control of data-plane and foundation roles and of the admitted actuator units.
+_Avoid_: per-host list, agent sudoers
+
+**Privilege Entry**:
+One literal command and argument vector a principal may run as root without a password, emitted from the role manifest into that principal's list. The command the Agent executes is this entry, character for character.
+_Avoid_: sudo rule, template, privileged helper
+
+**Effect Note**:
+The one-line statement of what a privilege entry does, shipped beside the list in a reviewed companion file so that approval does not require reading sudoers syntax.
+_Avoid_: comment inside the sudoers file
+
+**Intended Roles**:
+The Service Role Instances an inventory host is meant to run, recorded on that host as data. They are read, not enforced: recording one neither installs anything nor decides where a role runs.
+_Avoid_: placement, installed roles, host assignment
+
+**Privilege Coverage**:
+The computed property that every Service Role Instance a Customer Deployment intends to place carries the privilege entries its authority requires on the shared list that governs it. An uncovered role fails the deployment at plan time and is closed by a reviewed change to the shared list, never by a wider list.
+_Avoid_: privilege preflight (which reads what a host actually grants), permission check
+
+**Effective Privileges**:
+What a host's own security policy actually grants one principal at the moment it is read, obtained by listing them without running anything. A listing that cannot be read is a gap, never coverage.
+_Avoid_: Privilege Coverage (which is computed from the Role Manifest), sudo rights
+
+**Privilege Preflight**:
+The read of a host's Effective Privileges for Principal B and their comparison with the entries the Role Manifest requires for that host's Intended Roles, reported before the first operation runs. A missing entry blocks only the affected role and names the exact line to add; a gap is a report, never a workaround.
+_Avoid_: Privilege Coverage, Host Contract Manifest check (the separate prepared-host evidence document)
+
+**Offline Repository**:
+The signed, closed package repository a Platform Distribution ships, whose id the Role Manifest declares. Package installation uses it with every other repository disabled, and it stays separate from the customer's own operating-system repository.
+_Avoid_: local mirror, OS repository, package channel
+
+**Activation State**:
+One of the six separately recorded states of one Component Bundle on one host — downloaded, verified, distributed-staged, selected-active, actually-running and validated. Each is reached by an explicit operation, and "installed" is never one of them.
+_Avoid_: install status, deployment state, progress percentage
+
+**Actually Running**:
+The activation state recorded from the host's own observation of the binary a process executes, not from the package that was installed. It carries the unit, its main process and the digest of that executable.
+_Avoid_: installed version, selected bundle, expected runtime
+
+**Placed Document**:
+A document a Platform Distribution places on a host — today the Role Manifest and its published schema — whose id and sha256 digest the Distribution Manifest pins. A placed document that does not reproduce its pinned digest is refused and the refusal is recorded.
+_Avoid_: staged file, configuration file, host contract manifest
+
+**Bootstrap**:
+The Manager-led preparation of one inventory host over SSH as Principal A with the host key pinned to the inventory fingerprint, ending in an enrolled Agent. It is a Management Operation like any other: an approved plan, per-target intents, observations and audit, and it never mutates a target without an approved record.
+_Avoid_: installation, provisioning, onboarding
+
+**Role Preparation**:
+The Manager-led preparation of the accounts, homes and declared paths of the Service Role Instances a host intends to place, over the same SSH route as Bootstrap. It creates only what is absent, reuses an existing account untouched, and reports rather than repairs what it did not create.
+_Avoid_: Bootstrap (which prepares the host and enrolls the Agent), configuration rendering
+
+**Policy Refusal**:
+The refusal kind recorded when an authorization gap stopped an operation: only a denial that `sudo` itself wrote is one. It names the operation, the literal command line and the list that is missing the entry, leaves no partial effect and is never retried automatically.
+_Avoid_: permission error, command failure, sudo error
+
+**Command Failure**:
+The refusal kind recorded when a command was permitted and attempted and did not succeed, including a failure whose text merely resembles a denial. It is never read as an authorization gap.
+_Avoid_: policy refusal, native error (the host's own prose, which is recorded as a digest)
+
+**Wrong Target State**:
+The refusal kind recorded when a command was permitted and ran and the observed state afterwards contradicts the desired state. It is a state disagreement, not an authorization gap and not a broken command.
+_Avoid_: command failure, drift (which is a later comparison, not a refusal)
+
+**Handoff Packet**:
+The single generated document a customer's review is: the per-role account, home, login and path ledger; both privilege lists as the bytes that are installed, beside what the recorded deployment says for each host; one `ExecStart` line per actuator unit with the role account it runs as; the artifact and runtime identities; and the declared boundaries and residual risks. It is generated from the Role Manifest and the recorded deployment and pins no identity of its own.
+_Avoid_: handover document, security whitepaper, compliance report

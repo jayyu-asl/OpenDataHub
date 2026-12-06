@@ -58,7 +58,7 @@ func TestLoadReadsAStrictConfigAndAppliesDefaults(t *testing.T) {
 	if cfg.BasePath != "/" {
 		t.Errorf("base path = %q, want /", cfg.BasePath)
 	}
-	if cfg.HostContract.Path != "/etc/odh/host-contract.json" {
+	if cfg.HostContract.Path != "/etc/odh-manager/conf/host-contract.json" {
 		t.Errorf("host contract path = %q, want the default", cfg.HostContract.Path)
 	}
 }
@@ -73,7 +73,7 @@ func TestLoadRefusesAnUnknownKeyByName(t *testing.T) {
 	}{
 		{
 			name: "top level",
-			body: validConfig + "tls:\n  cert: /etc/odh/tls.crt\n",
+			body: validConfig + "tls:\n  cert: /etc/odh-manager/ca/tls.crt\n",
 			want: "config: unknown key tls",
 		},
 		{
@@ -527,6 +527,90 @@ func TestLoadRefusesABadRetrySectionByName(t *testing.T) {
 			_, err := config.Load(writeConfig(t, tc.body))
 			if err == nil {
 				t.Fatal("load accepted an invalid retry section")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("reason = %q, want it to contain %q", err.Error(), tc.want)
+			}
+		})
+	}
+}
+
+func TestLoadReadsTheManifestSectionsTogether(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cfg, err := config.Load(writeConfig(t, validConfig+`role_manifest:
+  path: "/etc/odh-agent/conf/role-manifest.json"
+  schema_path: "/etc/odh-agent/conf/role-manifest.schema.json"
+distribution_manifest:
+  path: "/etc/odh-manager/conf/distribution-manifest.json"
+  schema_path: "/etc/odh-manager/conf/distribution-manifest.schema.json"
+  media_root: "/var/lib/odh/media"
+`))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.RoleManifest.Path != "/etc/odh-agent/conf/role-manifest.json" || cfg.RoleManifest.SchemaPath != "/etc/odh-agent/conf/role-manifest.schema.json" {
+		t.Fatalf("role manifest = %+v", cfg.RoleManifest)
+	}
+	if cfg.DistributionManifest.Path != "/etc/odh-manager/conf/distribution-manifest.json" || cfg.DistributionManifest.SchemaPath != "/etc/odh-manager/conf/distribution-manifest.schema.json" {
+		t.Fatalf("distribution manifest = %+v", cfg.DistributionManifest)
+	}
+	if cfg.DistributionManifest.MediaRoot != "/var/lib/odh/media" {
+		t.Fatalf("distribution media root = %q", cfg.DistributionManifest.MediaRoot)
+	}
+}
+
+func TestLoadRefusesAHalfConfiguredManifestSectionByName(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "role manifest without its schema",
+			body: validConfig + "role_manifest:\n  path: \"/etc/odh-agent/conf/role-manifest.json\"\n",
+			want: "config: role_manifest needs both path and schema_path",
+		},
+		{
+			name: "relative distribution schema",
+			body: validConfig + `role_manifest:
+  path: "/etc/odh-agent/conf/role-manifest.json"
+  schema_path: "/etc/odh-agent/conf/role-manifest.schema.json"
+distribution_manifest:
+  path: "/etc/odh-manager/conf/distribution-manifest.json"
+  schema_path: "distribution-manifest.schema.json"
+`,
+			want: "config: invalid value for distribution_manifest.schema_path",
+		},
+		{
+			name: "relative distribution media root",
+			body: validConfig + `role_manifest:
+  path: "/etc/odh-agent/conf/role-manifest.json"
+  schema_path: "/etc/odh-agent/conf/role-manifest.schema.json"
+distribution_manifest:
+  path: "/etc/odh-manager/conf/distribution-manifest.json"
+  schema_path: "/etc/odh-manager/conf/distribution-manifest.schema.json"
+  media_root: "media"
+`,
+			want: "config: invalid value for distribution_manifest.media_root",
+		},
+		{
+			name: "role manifest without a distribution manifest",
+			body: validConfig + `role_manifest:
+  path: "/etc/odh-agent/conf/role-manifest.json"
+  schema_path: "/etc/odh-agent/conf/role-manifest.schema.json"
+`,
+			want: "config: role_manifest and distribution_manifest are configured together or not at all",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := config.Load(writeConfig(t, tc.body))
+			if err == nil {
+				t.Fatal("load accepted a half-configured manifest section")
 			}
 			if !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("reason = %q, want it to contain %q", err.Error(), tc.want)

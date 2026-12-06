@@ -208,12 +208,16 @@ func sendResult(ctx context.Context, client agentv1.AgentChannelClient, store *a
 
 func resultRequest(agentID, attemptID string, fence int64, worked Worked) *agentv1.ResultRequest {
 	request := &agentv1.ResultRequest{
-		AgentId:           agentID,
-		AttemptId:         attemptID,
-		Fence:             fence,
-		Probe:             worked.Probe,
-		ObservedState:     worked.ObservedState,
-		MissingPrivileges: worked.MissingPrivileges,
+		AgentId:             agentID,
+		AttemptId:           attemptID,
+		Fence:               fence,
+		Probe:               worked.Probe,
+		ObservedState:       worked.ObservedState,
+		MissingPrivileges:   worked.MissingPrivileges,
+		Operation:           worked.Operation,
+		Command:             worked.Command,
+		MissingList:         worked.MissingList,
+		EffectivePrivileges: worked.EffectivePrivileges,
 	}
 	if worked.RefusalKind != "" {
 		request.Outcome = effect.OutcomeFailed
