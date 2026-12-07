@@ -23,6 +23,10 @@ Two tiers for this acceptance. No third tier is used here.
 | T0 | Containers on a development machine or CI | Implementation self-check only. Never an acceptance row. |
 | T1 | The virtualized acceptance guests, EL9 and EL8, resident for the whole roadmap | The four core cells and the named cases, at the fault classes below |
 
+The evidence in this specification was produced on six virtualized guests, 3 EL8 and 3 EL9, resident for the whole roadmap. The count describes the environment the evidence came from; it is not a requirement on any other pool, and a pool that carries both floors through the fault classes below produces the same rows.
+
+R1 and the 1.0 publication gate both execute every case on both floors. Neither floor's result stands for the other, so a case that runs on both contributes a row per floor at each gate.
+
 This acceptance runs on virtualized guests only; physical hosts and cloud instances are not covered here. Physical host, disk, switch and rack independence is a customer-declared deployment condition, never vendor-side evidence (`ODH-TOPO-002`). A guest is not a host failure domain, so no guest can stand in for a host.
 
 The acceptance environment provider performs every hypervisor action: guest rebuild or OS switch, power on/off/reset, snapshot revert, data-disk detach, port-group change. The agent reaches only running guests, over SSH, through an acceptance account with elevated rights. This is an acceptance account, not a product privilege model; the product's own least-privilege behaviour is what the privilege cases test.

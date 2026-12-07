@@ -47,6 +47,6 @@ The release evidence record required by `ODH-ACC-004`. One row is **one requirem
 | Planning completion | Every case has seeded rows; every requirement in scope has at least one case; every number is F, P with a producer, or N |
 | Implementation and test handoff | Interfaces, rules, fixtures, schema and methods are frozen; no row depends on a machine to be understood |
 | R1 internal acceptance | Every R1 row is `executed` and `pass`, or disposed as `pending-owner` or `no-carrier` with an approved scope note |
-| 1.0 publication | EL9 rows re-run on the 1.0 artifacts, EL8 rows executed, delivery and licensing rows approved separately |
+| 1.0 publication | Every row re-run on the 1.0 artifacts, on both OS floors, delivery and licensing rows approved separately |
 
 A gate is not passed by elapsed time, by a green health endpoint, or by an approval that names no row.
