@@ -1,6 +1,6 @@
 # R1 internal acceptance specification
 
-Planning artifact for the internal R1 milestone of the Batch Lakehouse & Component HA release map ([#23](https://github.com/jayyu-asl/OpenDataHub/issues/23)) and its acceptance decision ([#31](https://github.com/jayyu-asl/OpenDataHub/issues/31)). PRD baseline: accepted revision `e7a2949ade9b1a83706d166c7d1ccb2c505aebe4` of `PRD.md`.
+Planning artifact for the internal R1 milestone of the Batch Lakehouse & Component HA release map ([#23](https://github.com/jayyu-asl/OpenDataHub/issues/23)) and its acceptance decision ([#31](https://github.com/jayyu-asl/OpenDataHub/issues/31)). PRD baseline: accepted revision `866712a335914614d4a217fc8964984915e8050e` of `PRD.md`.
 
 Nothing here is a test result, a certification or a support publication. Every statement below is a plan until a row of the [evidence ledger](evidence-ledger.md) carries an executed run.
 
