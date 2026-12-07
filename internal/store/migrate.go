@@ -17,6 +17,7 @@ const (
 	migrationLockName           = "odh_schema_migration"
 	migrationLockWait           = 60
 	migrationReleaseLimit       = 5 * time.Second
+	mysqlLockScope              = "CONCAT('" + migrationLockName + ":', LEFT(SHA2(DATABASE(), 256), 32))"
 )
 
 var (
@@ -339,12 +340,12 @@ func acquireMigrationLock(ctx context.Context, engine Engine, conn *sql.Conn) er
 	}
 
 	var acquired sql.NullInt64
-	query := fmt.Sprintf("SELECT GET_LOCK('%s', %d)", migrationLockName, migrationLockWait)
+	query := fmt.Sprintf("SELECT GET_LOCK(%s, %d)", mysqlLockScope, migrationLockWait)
 	if err := conn.QueryRowContext(ctx, query).Scan(&acquired); err != nil {
 		return fmt.Errorf("%w: %w", ErrSchemaLock, err)
 	}
 	if !acquired.Valid || acquired.Int64 != 1 {
-		return fmt.Errorf("%w: another connection holds %s", ErrSchemaLock, migrationLockName)
+		return fmt.Errorf("%w: another connection holds the migration lock of this database", ErrSchemaLock)
 	}
 	return nil
 }
@@ -358,9 +359,9 @@ func releaseMigrationLock(engine Engine, conn *sql.Conn) {
 		_, err = conn.ExecContext(ctx, fmt.Sprintf("SELECT pg_advisory_unlock(%d)", migrationLockKey))
 	} else {
 		var released sql.NullInt64
-		err = conn.QueryRowContext(ctx, fmt.Sprintf("SELECT RELEASE_LOCK('%s')", migrationLockName)).Scan(&released)
+		err = conn.QueryRowContext(ctx, fmt.Sprintf("SELECT RELEASE_LOCK(%s)", mysqlLockScope)).Scan(&released)
 		if err == nil && (!released.Valid || released.Int64 != 1) {
-			err = fmt.Errorf("%s was not held", migrationLockName)
+			err = fmt.Errorf("the migration lock of this database was not held")
 		}
 	}
 	if err != nil {

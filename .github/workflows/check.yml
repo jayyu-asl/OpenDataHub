@@ -72,5 +72,3 @@ jobs:
           cache: true
       - name: Gates and Go tests
         run: bash scripts/check.sh
-      - name: Seam D matrix and T0 self-checks
-        run: go test -count=1 -v ./tests/seamD ./tests/t0
