@@ -1,8 +1,8 @@
 # Case inventory
 
-R1 evidence cases for the internal milestone. EL9 cases run at R1; EL8 cases run at the 1.0 publication gate. Every row is a plan until a [ledger](evidence-ledger.md) run exists.
+R1 evidence cases for the internal milestone. Every case runs at R1 on both OS floors, and the 1.0 publication gate repeats the runs on the 1.0 artifacts. Every row is a plan until a [ledger](evidence-ledger.md) run exists.
 
-Columns: **Controls** are the selected data-plane controls, management minimum always on. **Blocker** names what Stage 2 lacks today: `estate` (needs T1 guests), `+HV` (needs a hypervisor runbook by the acceptance environment provider), `+KDC` (needs a customer-operated reference KDC), `1.0` (runs only at the publication gate).
+Columns: **Controls** are the selected data-plane controls, management minimum always on. **Blocker** names what Stage 2 lacks today: `estate` (needs T1 guests), `+HV` (needs a hypervisor runbook by the acceptance environment provider), `+KDC` (needs a customer-operated reference KDC).
 
 ## Fixtures
 
@@ -16,8 +16,8 @@ Columns: **Controls** are the selected data-plane controls, management minimum a
 | --- | --- | --- | --- | --- | --- | --- |
 | CORE-9P | EL9, external PostgreSQL 16 | management minimum only | FIX-CORRECT + FIX-VOL | Real Airflow → Spark/YARN → Iceberg/HMS → Trino execution; management SQL contract against the real engine | Exact oracle match in both runs; contract passes; no data-plane identity or HA claim inferred | estate |
 | CORE-9M | EL9, external MySQL 8.4 | management minimum only | same | same, against MySQL | same | estate |
-| CORE-8P | EL8, external PostgreSQL 16 | management minimum only | same | same, on the EL8 stack | same, with EL8 FreeIPA 4.9.13 available for the identity cases | 1.0 |
-| CORE-8M | EL8, external MySQL 8.4 | management minimum only | same | same | same | 1.0 |
+| CORE-8P | EL8, external PostgreSQL 16 | management minimum only | same | same, on the EL8 stack | same, with EL8 FreeIPA 4.9.13 available for the identity cases | estate |
+| CORE-8M | EL8, external MySQL 8.4 | management minimum only | same | same | same | estate |
 
 ## Security cases
 
@@ -26,7 +26,7 @@ Columns: **Controls** are the selected data-plane controls, management minimum a
 | SEC-T9 | EL9, external PostgreSQL | TLS only | FIX-CORRECT | Peer identity and transport on each claimed link; managed and data links enumerated | Claimed links verified, wrong trust and wrong peer identity refused, no silent plaintext fallback, unprotected links disclosed, batch path still correct | estate |
 | SEC-K9 | EL9, external PostgreSQL | Kerberos only, managed FreeIPA, no Ranger | FIX-CORRECT | Cluster Kerberos, role and client principals, worker effective identity, native denials | Working cluster Kerberos; actual admission and denial by native authority; no protection claim for unencrypted links | estate |
 | SEC-R9 | EL9, external PostgreSQL | Kerberos + TLS + Ranger on managed FreeIPA 4.13.4 | FIX-CORRECT | Ranger policy decision plus native authorization, query and worker context, persisted native audit | Working Kerberos before Ranger install/enable; allow and deny at each declared entry point; initiating and effective identity recorded; no row filtering or masking claim beyond what is proved | estate |
-| SEC-R8 | EL8, external PostgreSQL | Kerberos + TLS + Ranger on managed FreeIPA 4.9.13 | FIX-CORRECT | same, on the EL8 identity stack | same, on its own build; EL9 results never reused | 1.0 |
+| SEC-R8 | EL8, external PostgreSQL | Kerberos + TLS + Ranger on managed FreeIPA 4.9.13 | FIX-CORRECT | same, on the EL8 identity stack | same, on its own build; EL9 results never reused | estate |
 | SEC-RX9 | EL9, external PostgreSQL | Kerberos + TLS + Ranger, customer-operated MIT KDC, customer-provisioned POSIX accounts and explicit group mapping | FIX-CORRECT | Service principals, effective mappings, authorized and denied access | Complete unambiguous mapping admits the workload; missing or ambiguous mapping, stale or untrusted credentials and privilege fallback denied; no FreeIPA installation, no LDAP-only or AD trust claim | estate +KDC |
 | SEC-REFUSE | Reuse CORE-9P and SEC-R9 | none and managed FreeIPA | minimal batch | Ranger install or enable attempted without working cluster Kerberos, both at initial deployment and as a later enablement | Ranger has no effect and no authorization claim before Kerberos works; reachability alone insufficient | estate |
 | SEC-CHANGE | EL9, external PostgreSQL | approved forward Base → Protected activation | FIX-CORRECT | Existing catalog authority and data preserved; interruption and resume; refusal of unsafe disablement | Controlled forward change completes, preserves data and authority, re-observes before resuming, and refuses a downgrade path | estate |
@@ -55,7 +55,7 @@ Columns: **Controls** are the selected data-plane controls, management minimum a
 | Case | Anchor | Controls | Fixture | Native observation | Pass condition | Blocker |
 | --- | --- | --- | --- | --- | --- | --- |
 | EC-R32 | EL9, declared EC-enabled shape | replication and `RS-3-2-1024k` coexisting per directory | declared large-file data set plus FIX-CORRECT | Policy state, eligible DataNodes, block and parity health, degraded reads and writes, reconstruction progress and correctness | Full-stripe preflight; replicated paths still replicated; degraded reads and writes behave as declared and are recorded, not assumed; reconstruction completes and data reconciles; no in-place policy conversion | estate +HV |
-| EC-R63 | EL9, declared shape with at least nine eligible DataNodes | `RS-6-3-1024k` | same | same, at the wider stripe | Same conditions; rack-level tolerance is not claimed | estate (declared shape competes for the pool) |
+| EC-R63 | EL9, declared shape with at least nine eligible DataNodes | `RS-6-3-1024k` | same | same, at the wider stripe | Same conditions; rack-level tolerance is not claimed | estate |
 | AUD-M | EL9 | management audit at its declared buffer limit | management operations under load | Durable write failure, buffer exhaustion, in-flight disposition, refusal before native effect | Critical effects refused without durable attributable evidence; in-flight disposition documented; no console-only refusal accepted as gating | estate |
 | AUD-D | EL9 | native data-plane audit | direct native requests and a failing sink | Native audit sources, spool and backlog visibility, alerts, recovery and disclosed loss, denial presence | Declared native sources reachable and searchable; backlog and loss visible with alerts; denials not filtered; no downstream copy claimed as an enforcement point | estate |
 | PRIV-A | EL9 | List A installation privileges | none | Executed as the real A identity: allowed operations succeed; Agent-only and unapproved actions via A refused | Only admitted installation effects occur; refusals mutate no protected state | estate |
@@ -64,4 +64,4 @@ Columns: **Controls** are the selected data-plane controls, management minimum a
 
 ## Case counts
 
-Twenty-seven cases: four core cells, seven security, four availability and database, five recovery, upgrade and delivery, seven storage, audit and privilege cases. Twenty-four run at R1 on EL9. At the 1.0 publication gate the EL9 rows are re-run on the 1.0 artifacts and three EL8 rows are added: `CORE-8P`, `CORE-8M` and `SEC-R8`.
+Twenty-seven cases: four core cells, seven security, four availability and database, five recovery, upgrade and delivery, seven storage, audit and privilege cases. All twenty-seven run at R1 on both OS floors, and `DELIV-OFF` and `ACCT` contribute a row per floor because neither floor's result stands for the other. The 1.0 publication gate re-runs every row on the 1.0 artifacts, on both floors.
