@@ -7,3 +7,6 @@
 .worktrees
 
 .env
+
+# Local test-environment facts (developer-provided, never committed)
+docs/agents/test-environment.md
