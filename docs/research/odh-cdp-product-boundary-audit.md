@@ -1,6 +1,6 @@
 # OpenDataHub product boundary audit against Cloudera
 
-**Review date:** 2026-12-02. **Scope:** the [closed product map #1][map], [roadmap decision #12][roadmap], and [open R1 map #23][r1] including its resolved decisions, amendments and open acceptance ticket [#31][acceptance]. The R1 map pins [PRD `c7f0f2b`][prd]; `PRD.md` was unchanged between that pin and the reviewed checkout `8b56fe50d5e726f444e42600508868f878e0b7d7`. R2–R8 are roadmap allocations, not reviewed implementation specs. No live cluster was accessed and no behavior was tested for this review. A resolved ticket is a decision, not an installed or certified capability.
+**Review date:** 2026-12-02. **Scope:** the [closed product map #1][map], [roadmap decision #12][roadmap], and [open R1 map #23][r1] including its resolved decisions, amendments and open acceptance ticket [#31][acceptance]. The R1 map pins [PRD `6010d11`][prd]; `PRD.md` was unchanged between that pin and the reviewed checkout `c363be7a73962cd48587e8f2fdb04542db5a079b`. R2–R8 are roadmap allocations, not reviewed implementation specs. No live cluster was accessed and no behavior was tested for this review. A resolved ticket is a decision, not an installed or certified capability.
 
 **Comparison:** Cloudera Private Cloud Base 7.1.9 / Cloudera Manager (CM) 7.11.3 is the primary on-premises baseline. Later CM/Base/Runtime docs and Data Engineering, Data Warehouse, Streaming Analytics, and Anywhere Cloud are explicitly separate examples, not capabilities assumed available in that baseline or a single supported combination. **Documented** means the cited product exposes the specific behavior; **partial** means a different layer, component or scope; **not evidenced** means the sources reviewed do not establish an equivalent. The reasons below are either documented limitations or ODH design judgments, not guesses about Cloudera's internal motivations.
 
@@ -56,9 +56,9 @@ A cross-boundary action needs a named target and current owner, initiating and e
 5. **Thread the same boundary into later maps, without opening them here.** Keep migration, adoption, historical restore, warm takeover, hot automation, and failback as distinct actions; a replication job finishing is no substitute for any of the latter. Keep feature removal or a material reassignment of authority subject to `ODH-PLAN-006`: explicit approval, PRD change, and re-pinned affected map. This note does not change policy, the PRD, map/ticket state, or release scope.
 
 [map]: https://github.com/jayyu-asl/OpenDataHub/issues/1
-[roadmap]: https://github.com/jayyu-asl/OpenDataHub/issues/12#issuecomment-6595175158
+[roadmap]: https://github.com/jayyu-asl/OpenDataHub/issues/12#issuecomment-7475247308
 [r1]: https://github.com/jayyu-asl/OpenDataHub/issues/23
-[prd]: https://github.com/jayyu-asl/OpenDataHub/blob/c7f0f2b076a8f1205b45ad92c2c592dcdd856e5a/PRD.md
+[prd]: https://github.com/jayyu-asl/OpenDataHub/blob/6010d116715cc5f039db1650879aa1b6c0f41d3d/PRD.md
 [product]: https://github.com/jayyu-asl/OpenDataHub/issues/2
 [support]: https://github.com/jayyu-asl/OpenDataHub/issues/6
 [topology]: https://github.com/jayyu-asl/OpenDataHub/issues/7
@@ -70,16 +70,16 @@ A cross-boundary action needs a named target and current owner, initiating and e
 [artifacts]: https://github.com/jayyu-asl/OpenDataHub/issues/24
 [ops]: https://github.com/jayyu-asl/OpenDataHub/issues/25
 [trust]: https://github.com/jayyu-asl/OpenDataHub/issues/26
-[ha]: https://github.com/jayyu-asl/OpenDataHub/issues/27#issuecomment-7287085024
-[profiles]: https://github.com/jayyu-asl/OpenDataHub/issues/28#issuecomment-7288792481
-[profile-activation]: https://github.com/jayyu-asl/OpenDataHub/issues/28#issuecomment-7341402757
-[delivery]: https://github.com/jayyu-asl/OpenDataHub/issues/29#issuecomment-7336348347
-[lifecycle]: https://github.com/jayyu-asl/OpenDataHub/issues/30#issuecomment-7342705084
+[ha]: https://github.com/jayyu-asl/OpenDataHub/issues/27#issuecomment-7475274650
+[profiles]: https://github.com/jayyu-asl/OpenDataHub/issues/28#issuecomment-7475282107
+[profile-activation]: https://github.com/jayyu-asl/OpenDataHub/issues/28#issuecomment-7475286162
+[delivery]: https://github.com/jayyu-asl/OpenDataHub/issues/29#issuecomment-7475293657
+[lifecycle]: https://github.com/jayyu-asl/OpenDataHub/issues/30#issuecomment-7475300625
 [acceptance]: https://github.com/jayyu-asl/OpenDataHub/issues/31
-[pg]: https://github.com/jayyu-asl/OpenDataHub/issues/54#issuecomment-7300886643
-[placement]: https://github.com/jayyu-asl/OpenDataHub/issues/55#issuecomment-7309058636
+[pg]: https://github.com/jayyu-asl/OpenDataHub/issues/54#issuecomment-7475327606
+[placement]: https://github.com/jayyu-asl/OpenDataHub/issues/55#issuecomment-7475332745
 [ec]: https://github.com/jayyu-asl/OpenDataHub/issues/56
-[fixture]: https://github.com/jayyu-asl/OpenDataHub/issues/61#issuecomment-7335566869
+[fixture]: https://github.com/jayyu-asl/OpenDataHub/issues/61#issuecomment-7475335565
 [cm-parcels]: https://docs.cloudera.com/cdp-private-cloud-base/7.1.9/managing-clusters/topics/cm-managing-parcels.html
 [cm-config]: https://docs.cloudera.com/cdp-private-cloud-base/7.1.9/configuring-clusters/topics/cm-changing-the-configuration-of-a-service-or-role-instance.html
 [cm-valve]: https://docs.cloudera.com/cdp-private-cloud-base/7.1.9/configuring-clusters/topics/cm-configuration-snippet.html
