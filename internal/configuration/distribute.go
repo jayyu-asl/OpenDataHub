@@ -108,6 +108,7 @@ type distributedState struct {
 	instance    string
 	host        string
 	distributed map[string]string
+	observed    map[string]string
 	effective   map[string]string
 	report      string
 	evidence    string
@@ -346,20 +347,20 @@ func (s *Service) distribute(ctx context.Context, session *session, change Chang
 
 func (r *session) distribute(ctx context.Context, change Change, instance string, files []RenderedFile) (distributedState, *steprun.Result) {
 	distributed := map[string]string{}
-	effective := map[string]string{}
+	observed := map[string]string{}
 	for _, file := range files {
-		observed, refusal := r.place(ctx, change.Definition, change.Role, file)
+		reading, refusal := r.place(ctx, change.Definition, change.Role, file)
 		if refusal != nil {
 			return distributedState{}, refusal
 		}
 		distributed[file.Path] = file.Digest
-		effective[file.Path] = observed
+		observed[file.Path] = reading
 	}
 
 	report := ReportNone
 	if _, found := r.service.probe(change.Definition, change.Role); found && r.service.observation != nil {
 		report = ReportUnsatisfied
-		reading, err := r.service.observation(ctx, definition.Identity{ID: change.Definition, Major: change.DefinitionMajor}, change.Definition, change.Role, instance, r.host.DNSName)
+		reading, err := r.service.observation(ctx, definition.Identity{ID: change.Definition, Major: change.DefinitionMajor}, change.Definition, change.Role, instance, r.host)
 		if err == nil && reading.Satisfies {
 			report = ReportSatisfied
 		}
@@ -368,9 +369,10 @@ func (r *session) distribute(ctx context.Context, change Change, instance string
 		instance:    instance,
 		host:        r.host.DNSName,
 		distributed: distributed,
-		effective:   effective,
+		observed:    observed,
+		effective:   effectiveOf(observed, report, true),
 		report:      report,
-		evidence:    digestOf(digestDigests(distributed) + digestDigests(effective)),
+		evidence:    digestOf(digestDigests(distributed) + digestDigests(observed)),
 	}, nil
 }
 
@@ -451,7 +453,7 @@ func (s *Service) recordDistributed(ctx context.Context, change Change, state di
 			version:         change.Version,
 			changeID:        change.ChangeID,
 			expected:        state.distributed,
-			observed:        state.effective,
+			observed:        state.observed,
 		})
 	})
 }

@@ -140,6 +140,7 @@ type observedInstance struct {
 	observed        map[string]string
 	evidence        string
 	report          string
+	pending         bool
 }
 
 func (s *Service) Verify(ctx context.Context, input VerifyInput) (DriftReport, error) {
@@ -189,7 +190,7 @@ func (s *Service) Verify(ctx context.Context, input VerifyInput) (DriftReport, e
 		}
 		if _, found := s.probe(loaded.ID, role.Role); found && s.observation != nil {
 			observed.report = ReportUnsatisfied
-			reading, err := s.observation(ctx, definition.Identity{ID: loaded.ID, Major: loaded.SchemaVersion}, loaded.ID, role.Role, state.instance, state.host)
+			reading, err := s.observation(ctx, definition.Identity{ID: loaded.ID, Major: loaded.SchemaVersion}, loaded.ID, role.Role, state.instance, hosts[state.host])
 			if err == nil && reading.Satisfies {
 				observed.report = ReportSatisfied
 			}
@@ -473,7 +474,7 @@ WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role =
 }
 
 func (s *Service) recordEffective(ctx context.Context, tx *sql.Tx, cluster string, loaded definition.Definition, role string, state observedInstance) error {
-	effective, err := encodeDigests(state.observed)
+	effective, err := encodeDigests(effectiveOf(state.observed, state.report, state.pending))
 	if err != nil {
 		return err
 	}
@@ -523,7 +524,7 @@ func (s *Service) driftContext(ctx context.Context, cluster string, definitionID
 }
 
 func (s *Service) driftInstances(ctx context.Context, cluster string, loaded definition.Definition, role string) ([]observedInstance, error) {
-	query := store.Bind(s.engine, `SELECT instance, host, version, distributed, change_id FROM configuration_instance_state
+	query := store.Bind(s.engine, `SELECT instance, host, version, distributed, change_id, pending_restart FROM configuration_instance_state
 WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role = ? ORDER BY instance`)
 	rows, err := s.db.SQL().QueryContext(ctx, query, cluster, loaded.ID, loaded.SchemaVersion, role)
 	if err != nil {
@@ -535,7 +536,7 @@ WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role =
 	for rows.Next() {
 		state := observedInstance{cluster: cluster, definition: loaded.ID, definitionMajor: loaded.SchemaVersion, role: role}
 		var distributed, changeID string
-		if err := rows.Scan(&state.instance, &state.host, &state.version, &distributed, &changeID); err != nil {
+		if err := rows.Scan(&state.instance, &state.host, &state.version, &distributed, &changeID, &state.pending); err != nil {
 			return nil, fmt.Errorf("configuration: cannot read a configuration state: %w", err)
 		}
 		if state.expected, err = decodeDigests(distributed); err != nil {

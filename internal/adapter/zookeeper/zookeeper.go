@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 )
 
 const (
@@ -36,6 +38,11 @@ const (
 	myidFile           = "myid"
 
 	runUserPath    = "/usr/sbin/runuser"
+	installPath    = entry.InstallPath
+	catPath        = "/usr/bin/cat"
+	ncPath         = "/usr/bin/nc"
+	statPath       = "/usr/bin/stat"
+	testPath       = "/usr/bin/test"
 	quotaVerb      = "setquota"
 	quotaFlag      = "-n"
 	listQuotaVerb  = "listquota"
@@ -118,7 +125,7 @@ func (a *Adapter) Install(ctx context.Context, request adapter.Request, target a
 
 	unchanged, evidence, err := a.installed(ctx, instance, target)
 	if err != nil {
-		return adapter.Observation{}, a.refuse(request, adapter.OperationInstall, CodeTargetRefused, err.Error())
+		return adapter.Observation{}, a.refusedTarget(request, adapter.OperationInstall, err)
 	}
 	observed := effect.StateUnchanged
 	if !unchanged {
@@ -157,7 +164,7 @@ func (a *Adapter) Observe(ctx context.Context, request adapter.Request, target a
 
 	answering, evidence, err := a.serving(ctx, instance, configuration, target)
 	if err != nil {
-		return adapter.Observation{}, a.refuse(request, adapter.OperationObserve, CodeTargetRefused, err.Error())
+		return adapter.Observation{}, a.refusedTarget(request, adapter.OperationObserve, err)
 	}
 	observed := effect.StateStopped
 	if answering {
@@ -181,13 +188,13 @@ func (a *Adapter) Drain(ctx context.Context, request adapter.Request, target ada
 
 	self, err := a.self(ctx, instance, configuration, target)
 	if err != nil {
-		return adapter.Observation{}, a.refuse(request, adapter.OperationDrain, CodeTargetRefused, err.Error())
+		return adapter.Observation{}, a.refusedTarget(request, adapter.OperationDrain, err)
 	}
 	remaining := configuration.others(self)
 	majority := len(configuration.servers)/2 + 1
 	before, err := a.answering(ctx, instance, remaining, configuration, target)
 	if err != nil {
-		return adapter.Observation{}, a.refuse(request, adapter.OperationDrain, CodeTargetRefused, err.Error())
+		return adapter.Observation{}, a.refusedTarget(request, adapter.OperationDrain, err)
 	}
 	if len(before) < majority {
 		return adapter.Observation{}, a.refuse(request, adapter.OperationDrain, CodeQuorumAtRisk,
@@ -196,11 +203,11 @@ func (a *Adapter) Drain(ctx context.Context, request adapter.Request, target ada
 
 	stopped, err := a.stop(ctx, instance, configuration, target)
 	if err != nil {
-		return adapter.Observation{}, a.refuse(request, adapter.OperationDrain, CodeTargetRefused, err.Error())
+		return adapter.Observation{}, a.refusedTarget(request, adapter.OperationDrain, err)
 	}
 	admitting, err := a.waitNotAdmitting(ctx, instance, configuration, target)
 	if err != nil {
-		return adapter.Observation{}, a.refuse(request, adapter.OperationDrain, CodeTargetRefused, err.Error())
+		return adapter.Observation{}, a.refusedTarget(request, adapter.OperationDrain, err)
 	}
 	if admitting {
 		return adapter.Observation{}, a.refuse(request, adapter.OperationDrain, CodeStillAdmitting,
@@ -208,7 +215,7 @@ func (a *Adapter) Drain(ctx context.Context, request adapter.Request, target ada
 	}
 	after, err := a.answering(ctx, instance, remaining, configuration, target)
 	if err != nil {
-		return adapter.Observation{}, a.refuse(request, adapter.OperationDrain, CodeTargetRefused, err.Error())
+		return adapter.Observation{}, a.refusedTarget(request, adapter.OperationDrain, err)
 	}
 	if len(after) < majority {
 		return adapter.Observation{}, a.refuse(request, adapter.OperationDrain, CodeQuorumLost,
@@ -231,7 +238,7 @@ func (a *Adapter) Offboard(ctx context.Context, request adapter.Request, target 
 		return adapter.Observation{}, a.refuse(request, adapter.OperationOffboard, CodeNotInstalled, err.Error())
 	}
 	if _, err := a.stop(ctx, instance, configuration, target); err != nil {
-		return adapter.Observation{}, a.refuse(request, adapter.OperationOffboard, CodeTargetRefused, err.Error())
+		return adapter.Observation{}, a.refusedTarget(request, adapter.OperationOffboard, err)
 	}
 	reading := observation(adapter.OperationOffboard, action, effect.StateAbsent)
 	reading.EvidenceDigest = digest(instance, configuration.source)
@@ -257,7 +264,7 @@ func (a *Adapter) Action(ctx context.Context, request adapter.ActionRequest, tar
 
 	actuated, err := a.asAccount(ctx, a.literalAction(declared, instance), target)
 	if err != nil {
-		return adapter.Observation{}, a.refuseAction(request, CodeTargetRefused, err.Error())
+		return adapter.Observation{}, a.refusedActionTarget(request, err)
 	}
 	actuatorState := effect.StateActive
 	if actuated.ExitCode != 0 {
@@ -266,7 +273,7 @@ func (a *Adapter) Action(ctx context.Context, request adapter.ActionRequest, tar
 
 	answer, err := a.asAccount(ctx, a.listQuota(declared), target)
 	if err != nil {
-		return adapter.Observation{}, a.refuseAction(request, CodeTargetRefused, err.Error())
+		return adapter.Observation{}, a.refusedActionTarget(request, err)
 	}
 	observed := effect.StateInactive
 	if quotaHolds(answer.Stdout+answer.Stderr, quotaOf(declared)) {
@@ -399,7 +406,7 @@ func (c configuration) hostOf(server string) string {
 
 func (a *Adapter) configuration(ctx context.Context, instance string, target adapter.Target) (configuration, error) {
 	path := a.path(instance, a.configPath())
-	result, err := target.Run(ctx, []string{"cat", path}, nil)
+	result, err := target.Run(ctx, []string{catPath, path}, nil)
 	if err != nil {
 		return configuration{}, err
 	}
@@ -443,7 +450,7 @@ func (a *Adapter) self(ctx context.Context, instance string, parsed configuratio
 	if dataDirectory == "" {
 		return "", fmt.Errorf("zookeeper: the configuration declares no %s", dataDirectoryKey)
 	}
-	result, err := target.Run(ctx, []string{"cat", strings.TrimSuffix(dataDirectory, "/") + "/" + myidFile}, nil)
+	result, err := target.Run(ctx, []string{catPath, strings.TrimSuffix(dataDirectory, "/") + "/" + myidFile}, nil)
 	if err != nil || result.ExitCode != 0 {
 		return "", fmt.Errorf("zookeeper: cannot read the instance id")
 	}
@@ -485,7 +492,7 @@ func (a *Adapter) answers(ctx context.Context, instance, address, port string, t
 }
 
 func (a *Adapter) srvr(ctx context.Context, instance, address, port string, target adapter.Target) (adapter.Result, error) {
-	return target.Run(ctx, []string{"nc", "-w", probeTimeout, address, port}, []byte("srvr"))
+	return target.Run(ctx, []string{ncPath, "-w", probeTimeout, address, port}, []byte("srvr"))
 }
 
 func (a *Adapter) waitNotAdmitting(ctx context.Context, instance string, parsed configuration, target adapter.Target) (bool, error) {
@@ -518,7 +525,7 @@ func (a *Adapter) installed(ctx context.Context, instance string, target adapter
 	if err != nil {
 		return false, nil, err
 	}
-	result, err := target.Run(ctx, []string{"test", "-x", executable}, nil)
+	result, err := target.Run(ctx, []string{testPath, "-x", executable}, nil)
 	if err != nil {
 		return false, nil, err
 	}
@@ -541,9 +548,9 @@ func (a *Adapter) installed(ctx context.Context, instance string, target adapter
 
 func (a *Adapter) installDirectories(ctx context.Context, request adapter.Request, instance string, target adapter.Target) error {
 	for _, directory := range a.role.Directories {
-		result, err := target.Run(ctx, []string{"install", "-d", "-m", directory.Mode, "-o", directory.Owner, "-g", directory.Group, a.path(instance, directory.Path)}, nil)
+		result, err := target.Run(ctx, []string{installPath, "-d", "-m", directory.Mode, "-o", directory.Owner, "-g", directory.Group, a.path(instance, directory.Path)}, nil)
 		if err != nil {
-			return a.refuse(request, adapter.OperationInstall, CodeTargetRefused, err.Error())
+			return a.refusedTarget(request, adapter.OperationInstall, err)
 		}
 		if result.ExitCode != 0 {
 			return a.refuse(request, adapter.OperationInstall, CodeTargetRefused, strings.TrimSpace(result.Stderr))
@@ -557,7 +564,7 @@ type modeOwnership struct {
 }
 
 func (a *Adapter) stat(ctx context.Context, instance, path string, target adapter.Target) (modeOwnership, error) {
-	result, err := target.Run(ctx, []string{"stat", "-c", "%a %U %G", a.path(instance, path)}, nil)
+	result, err := target.Run(ctx, []string{statPath, "-c", "%a %U %G", a.path(instance, path)}, nil)
 	if err != nil {
 		return modeOwnership{}, err
 	}
@@ -594,9 +601,9 @@ func (a *Adapter) writeConfiguration(ctx context.Context, request adapter.Reques
 		return adapter.Observation{}, a.refuse(request, operation, CodeConfigurationGone, "configuration.files")
 	}
 	content := renderedConfiguration(request.Desired)
-	result, err := target.Run(ctx, []string{"install", "-m", file.Mode, "-o", file.Owner, "-g", file.Group, "/dev/stdin", a.path(instance, file.Path)}, []byte(content))
+	result, err := target.Run(ctx, []string{installPath, "-m", file.Mode, "-o", file.Owner, "-g", file.Group, "/dev/stdin", a.path(instance, file.Path)}, []byte(content))
 	if err != nil {
-		return adapter.Observation{}, a.refuse(request, operation, CodeTargetRefused, err.Error())
+		return adapter.Observation{}, a.refusedTarget(request, operation, err)
 	}
 	if result.ExitCode != 0 {
 		return adapter.Observation{}, a.refuse(request, operation, CodeTargetRefused, strings.TrimSpace(result.Stderr))
@@ -719,6 +726,22 @@ func (a *Adapter) refuse(request adapter.Request, operation adapter.Operation, c
 		Operation:  string(operation),
 		Detail:     detail,
 	}
+}
+
+func (a *Adapter) refusedTarget(request adapter.Request, operation adapter.Operation, err error) error {
+	var policy *adapter.PolicyRefusal
+	if errors.As(err, &policy) {
+		return policy
+	}
+	return a.refuse(request, operation, CodeTargetRefused, err.Error())
+}
+
+func (a *Adapter) refusedActionTarget(request adapter.ActionRequest, err error) error {
+	var policy *adapter.PolicyRefusal
+	if errors.As(err, &policy) {
+		return policy
+	}
+	return a.refuseAction(request, CodeTargetRefused, err.Error())
 }
 
 func observation(operation adapter.Operation, action adapter.Action, observed string) adapter.Observation {

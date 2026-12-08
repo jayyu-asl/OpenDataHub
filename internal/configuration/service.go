@@ -39,7 +39,7 @@ type EpochAuthority interface {
 	Value() int64
 }
 
-type ObservationBinder func(ctx context.Context, identity definition.Identity, service, role, instance, host string) (adapter.Observation, error)
+type ObservationBinder func(ctx context.Context, identity definition.Identity, service, role, instance string, host inventory.Host) (adapter.Observation, error)
 
 type Options struct {
 	DB             *store.DB
@@ -111,6 +111,10 @@ func New(opts Options) (*Service, error) {
 		service.now = func() time.Time { return time.Now().UTC() }
 	}
 	return service, nil
+}
+
+func (s *Service) BindObservation(observation ObservationBinder) {
+	s.observation = observation
 }
 
 type PreviewInput struct {

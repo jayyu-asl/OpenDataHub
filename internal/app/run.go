@@ -245,9 +245,14 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "configuration: " + err.Error()}
 	}
 
-	componentService, err := componentSource(database, definitions, inventoryService, attempts, operations, payloadRoot, configurationService)
+	componentService, err := componentSource(database, definitions, inventoryService, attempts, operations, payloadRoot, configurationService, cfg, privilegeSource)
 	if err != nil {
 		return Refusal{Reason: "component: " + err.Error()}
+	}
+	if componentService.Bound() {
+		configurationService.BindObservation(func(ctx context.Context, identity definition.Identity, service, role, instance string, host inventory.Host) (adapter.Observation, error) {
+			return componentService.Observe(ctx, component.Locator{Cluster: host.Cluster, HostID: host.HostID, Service: service, Role: role, Instance: instance})
+		})
 	}
 
 	handoffService, err := handoffSource(database, privilegeSource, inventoryService, privilegePreflight, rolePreparationService, deliveryService)
@@ -328,12 +333,12 @@ func distributionManifest(cfg config.Config, trust distribution.Trust) (distribu
 	return signed, true, nil
 }
 
-func componentSource(database *store.DB, definitions definition.Registry, inventoryService *inventory.Service, attempts *attempt.Manager, operations *operation.Service, payloadRoot string, rendered component.RenderedValues) (*component.Service, error) {
+func componentSource(database *store.DB, definitions definition.Registry, inventoryService *inventory.Service, attempts *attempt.Manager, operations *operation.Service, payloadRoot string, rendered component.RenderedValues, cfg config.Config, source *privilegeSources) (*component.Service, error) {
 	adapters, err := componentAdapters(definitions, payloadRoot)
 	if err != nil {
 		return nil, err
 	}
-	return component.New(component.Options{
+	options := component.Options{
 		Inventory:   inventoryService,
 		Attempts:    attempts,
 		Operations:  operations,
@@ -341,7 +346,19 @@ func componentSource(database *store.DB, definitions definition.Registry, invent
 		Adapters:    adapters,
 		Rendered:    rendered,
 		DB:          database,
-	})
+	}
+	if source != nil && cfg.Bootstrap.SSHKeyPath != "" {
+		list, declared := source.emitted.List(privilege.PrincipalA)
+		if !declared {
+			return nil, fmt.Errorf("the emitted lists carry no list for principal A")
+		}
+		options.Target = component.RouteTarget(component.RouteOptions{
+			List:    list,
+			KeyPath: cfg.Bootstrap.SSHKeyPath,
+			Port:    portOfBootstrap(cfg),
+		})
+	}
+	return component.New(options)
 }
 
 func componentAdapters(definitions definition.Registry, payloadRoot string) (*adapter.Registry, error) {

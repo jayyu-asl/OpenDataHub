@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
@@ -129,6 +130,8 @@ type StepReport struct {
 	ActuatorUnit   string `json:"actuator_unit"`
 	ActuatorState  string `json:"actuator_state"`
 	CommandDigest  string `json:"command_digest"`
+	Command        string `json:"command"`
+	MissingList    string `json:"missing_list"`
 }
 
 type ActionRecord struct {
@@ -287,6 +290,7 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 	if err != nil {
 		return RunReport{}, err
 	}
+	defer closeTarget(target)
 
 	report := RunReport{
 		OperationID: recorded.ID,
@@ -341,6 +345,38 @@ func (s *Service) Get(ctx context.Context, input GetInput) (Record, error) {
 	return s.record(found, recorded), nil
 }
 
+func (s *Service) Bound() bool {
+	return s.target != nil
+}
+
+func (s *Service) Observe(ctx context.Context, locator Locator) (adapter.Observation, error) {
+	found, err := s.deploy(ctx, locator)
+	if err != nil {
+		return adapter.Observation{}, err
+	}
+	if s.target == nil {
+		return adapter.Observation{}, api.Deny(api.CodeUnavailable, map[string]string{"reason": ReasonTargetUnbound})
+	}
+	target, err := s.target(ctx, found.host)
+	if err != nil {
+		return adapter.Observation{}, err
+	}
+	defer closeTarget(target)
+	return operate(ctx, found.selected, adapter.Request{
+		Definition: found.declaration.Identity(),
+		Service:    found.declaration.ID,
+		Role:       locator.Role,
+		Instance:   locator.Instance,
+		Operation:  adapter.OperationObserve,
+	}, target)
+}
+
+func closeTarget(target adapter.Target) {
+	if closer, ok := target.(io.Closer); ok {
+		_ = closer.Close()
+	}
+}
+
 func (s *Service) advance(ctx context.Context, found deployment, target adapter.Target, claimed attempt.ManagedClaimed, operationID, correlationID string) (StepReport, string, error) {
 	wanted := adapter.Operation(claimed.Step)
 	request := adapter.Request{
@@ -380,13 +416,16 @@ func (s *Service) advance(ctx context.Context, found deployment, target adapter.
 		report.EvidenceDigest = reading.EvidenceDigest
 	} else {
 		report.Outcome = effect.OutcomeFailed
-		report.RefusalKind = refusalKindOf(refusal)
+		report.RefusalKind = refusal.kind
 		report.Refusal = refusal.code
+		report.Command = refusal.command
+		report.MissingList = refusal.missingList
 		refused = refusal.code
 		input.Outcome = effect.OutcomeFailed
 		input.RefusalKind = report.RefusalKind
 		input.Operation = claimed.Step
-		input.Command = refusal.code
+		input.Command = refusal.command
+		input.MissingList = refusal.missingList
 		input.Reason = refusal.detail
 	}
 
@@ -406,8 +445,29 @@ func (s *Service) advance(ctx context.Context, found deployment, target adapter.
 }
 
 type refusal struct {
-	code   string
-	detail string
+	code        string
+	kind        string
+	detail      string
+	command     string
+	missingList string
+}
+
+func refusalOf(err error) *refusal {
+	var policy *adapter.PolicyRefusal
+	if errors.As(err, &policy) {
+		return &refusal{
+			code:        effect.RefusalPolicyRefused,
+			kind:        effect.RefusalPolicyRefused,
+			detail:      policy.Error(),
+			command:     policy.Command,
+			missingList: policy.List,
+		}
+	}
+	var typed *adapter.Refusal
+	if errors.As(err, &typed) {
+		return &refusal{code: typed.Code, kind: effect.RefusalWrongTargetState, detail: typed.Detail}
+	}
+	return &refusal{code: ReasonAdapterUnusable, kind: effect.RefusalCommandFailed, detail: err.Error()}
 }
 
 func invoke(ctx context.Context, selected adapter.Adapter, request adapter.Request, target adapter.Target) (adapter.Observation, *refusal) {
@@ -415,11 +475,7 @@ func invoke(ctx context.Context, selected adapter.Adapter, request adapter.Reque
 	if err == nil {
 		return reading, nil
 	}
-	var typed *adapter.Refusal
-	if errors.As(err, &typed) {
-		return reading, &refusal{code: typed.Code, detail: typed.Detail}
-	}
-	return reading, &refusal{code: ReasonAdapterUnusable, detail: err.Error()}
+	return reading, refusalOf(err)
 }
 
 func operate(ctx context.Context, selected adapter.Adapter, request adapter.Request, target adapter.Target) (adapter.Observation, error) {
@@ -440,13 +496,6 @@ func operate(ctx context.Context, selected adapter.Adapter, request adapter.Requ
 		return selected.Offboard(ctx, request, target)
 	}
 	return adapter.Observation{}, fmt.Errorf("component: no adapter method for %q", request.Operation)
-}
-
-func refusalKindOf(refusal *refusal) string {
-	if refusal.code == ReasonAdapterUnusable {
-		return effect.RefusalCommandFailed
-	}
-	return effect.RefusalWrongTargetState
 }
 
 func Plan(declaration definition.Definition, selected adapter.Adapter, host, role, instance string, wanted adapter.Operation) (operation.Plan, error) {
@@ -715,17 +764,13 @@ func actionOfPlan(plan operation.Plan) string {
 func actuate(ctx context.Context, selected adapter.Adapter, request adapter.ActionRequest, target adapter.Target) (adapter.Observation, *refusal) {
 	actioner, ok := selected.(adapter.Actioner)
 	if !ok {
-		return adapter.Observation{}, &refusal{code: ReasonActionWithoutActuator, detail: request.Action}
+		return adapter.Observation{}, &refusal{code: ReasonActionWithoutActuator, kind: effect.RefusalWrongTargetState, detail: request.Action}
 	}
 	reading, err := actioner.Action(ctx, request, target)
 	if err == nil {
 		return reading, nil
 	}
-	var typed *adapter.Refusal
-	if errors.As(err, &typed) {
-		return reading, &refusal{code: typed.Code, detail: typed.Detail}
-	}
-	return reading, &refusal{code: ReasonAdapterUnusable, detail: err.Error()}
+	return reading, refusalOf(err)
 }
 
 func actionRecordOf(declaration definition.Definition, role, instance string, plan operation.Plan) *ActionRecord {
