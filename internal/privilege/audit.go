@@ -8,44 +8,12 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
 
-const (
-	forbiddenCharacters = ";|&$`<>()\\'\" \t\n\r"
-)
-
 var admittedCommands = map[string]bool{
 	entry.SystemctlPath: true,
 	entry.InstallPath:   true,
 	entry.GroupaddPath:  true,
 	entry.UseraddPath:   true,
 	entry.DnfPath:       true,
-}
-
-var forbiddenArguments = map[string]bool{
-	"ALL":      true,
-	"all":      true,
-	"sh":       true,
-	"bash":     true,
-	"zsh":      true,
-	"ksh":      true,
-	"dash":     true,
-	"csh":      true,
-	"fish":     true,
-	"env":      true,
-	"python":   true,
-	"python3":  true,
-	"perl":     true,
-	"ruby":     true,
-	"node":     true,
-	"awk":      true,
-	"find":     true,
-	"-exec":    true,
-	"-c":       true,
-	"sudo":     true,
-	"su":       true,
-	"kinit":    true,
-	"keytab":   true,
-	"visudo":   true,
-	"sudoedit": true,
 }
 
 func (b *builder) audit() error {
@@ -171,10 +139,10 @@ func (b *builder) auditArgument(item Entry, argument string) error {
 	if argument == "" {
 		return refuse(RuleForbiddenArgument, "the entry %q carries an empty argument", item.Text())
 	}
-	if forbiddenArguments[argument] {
+	if effect.ForbiddenToken(argument) {
 		return refuse(RuleForbiddenArgument, "the entry %q carries the forbidden token %q", item.Text(), argument)
 	}
-	if strings.ContainsAny(argument, forbiddenCharacters) {
+	if strings.ContainsAny(argument, effect.ForbiddenCharacters) {
 		return refuse(RuleForbiddenArgument, "the argument %q of %q carries a separator or shell character", argument, item.Text())
 	}
 	if strings.Contains(argument, "..") {
@@ -271,13 +239,13 @@ func (b *builder) auditUnit(unit Unit) error {
 		return refuse(RuleForbiddenCommand, "the actuator unit %s runs %q, which is not an executable inside a resolved bundle", unit.Unit, fields[0])
 	}
 	for _, argument := range fields[1:] {
-		if argument == "" || forbiddenArguments[argument] {
+		if argument == "" || effect.ForbiddenToken(argument) {
 			return refuse(RuleForbiddenArgument, "the actuator unit %s carries the forbidden argument %q", unit.Unit, argument)
 		}
-		if strings.ContainsAny(argument, forbiddenCharacters) || strings.ContainsAny(argument, "*?[]") {
+		if strings.ContainsAny(argument, effect.ForbiddenCharacters) || strings.ContainsAny(argument, "*?[]") {
 			return refuse(RuleForbiddenArgument, "the actuator unit %s carries the argument %q, which is not one literal token", unit.Unit, argument)
 		}
-		if strings.Contains(argument, "/") && !literalPathArgument(argument) {
+		if strings.Contains(argument, "/") && !effect.LiteralPathArgument(argument) {
 			return refuse(RuleForbiddenArgument, "the actuator unit %s carries the argument %q, which is neither one literal token nor one literal absolute path", unit.Unit, argument)
 		}
 	}
@@ -290,13 +258,6 @@ func (b *builder) auditUnit(unit Unit) error {
 		}
 	}
 	return nil
-}
-
-func literalPathArgument(argument string) bool {
-	if !effect.LiteralAbsolutePath(argument) {
-		return false
-	}
-	return !strings.Contains(argument, "keytab")
 }
 
 func (b *builder) declaredBundleExecutable(command string) bool {

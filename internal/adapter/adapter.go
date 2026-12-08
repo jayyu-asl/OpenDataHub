@@ -86,6 +86,15 @@ func (r *Refusal) Error() string {
 	return builder.String()
 }
 
+type PolicyRefusal struct {
+	Command string
+	List    string
+}
+
+func (r *PolicyRefusal) Error() string {
+	return "adapter: " + effect.RefusalPolicyRefused + ": " + r.Command + " is not admitted by the sudoers list of " + r.List
+}
+
 type Action struct {
 	Operation    Operation
 	Probe        string
@@ -96,6 +105,10 @@ type Action struct {
 type Prerequisite struct {
 	Code        string
 	Description string
+}
+
+type ActionPortGuard interface {
+	ActionPort() (key string, port string)
 }
 
 type Target interface {

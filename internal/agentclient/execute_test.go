@@ -82,7 +82,7 @@ func emitted(t *testing.T) privilege.Emitted {
 
 	bundles := map[string]privilege.Bundle{
 		"hadoop":      {Identity: "hadoop-3.5.0", PayloadRoot: "/opt/odh/bundles"},
-		"zookeeper":   {Identity: "zookeeper-3.9.2", PayloadRoot: "/opt/odh/bundles"},
+		"zookeeper":   {Identity: "zookeeper-3.9.3", PayloadRoot: "/opt/odh/bundles"},
 		"hive":        {Identity: "hive-4.1.0", PayloadRoot: "/opt/odh/bundles"},
 		"ranger":      {Identity: "ranger-2.6.0", PayloadRoot: "/opt/odh/bundles"},
 		"trino":       {Identity: "trino-447", PayloadRoot: "/opt/odh/bundles"},

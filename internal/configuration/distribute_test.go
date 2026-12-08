@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/configuration"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
@@ -68,6 +69,11 @@ type distributing struct {
 
 func newDistributing(t *testing.T, db *store.DB) distributing {
 	t.Helper()
+	return newObserved(t, db, nil)
+}
+
+func newObserved(t *testing.T, db *store.DB, observation configuration.ObservationBinder) distributing {
+	t.Helper()
 
 	manifest, err := rolemanifest.Load(roleManifestPath, roleSchemaPath)
 	if err != nil {
@@ -108,6 +114,7 @@ func newDistributing(t *testing.T, db *store.DB) distributing {
 		Manifest:       &manifest,
 		Emitted:        emitted,
 		OpenRoute:      func(context.Context, inventory.Host) (steprun.Route, error) { return route, nil },
+		Observation:    observation,
 		Epoch:          stubEpoch{},
 	})
 	if err != nil {
@@ -194,12 +201,15 @@ func TestDistributionRunsThroughPrincipalAAndLeavesTheRestartPendingUntilItIsObs
 			if state.Report != configuration.ReportNone {
 				t.Fatalf("state %+v reports %q without a host reading", state, state.Report)
 			}
-			if len(state.Desired) != 1 || len(state.Distributed) != 1 || len(state.Effective) != 1 {
+			if len(state.Desired) != 1 || len(state.Distributed) != 1 {
 				t.Fatalf("state %+v does not carry the four states separately", state)
 			}
+			if len(state.Effective) != 0 {
+				t.Fatalf("state %+v reads effective %v from no component report", state, state.Effective)
+			}
 			for path, digest := range state.Desired {
-				if state.Distributed[path] != digest || state.Effective[path] != digest {
-					t.Fatalf("state %+v carries three different digests for %s", state, path)
+				if state.Distributed[path] != digest {
+					t.Fatalf("state %+v does not carry the placed digest of %s", state, path)
 				}
 			}
 			if state.RestartState != "not_run" {
@@ -255,6 +265,113 @@ func TestDistributionRunsThroughPrincipalAAndLeavesTheRestartPendingUntilItIsObs
 	})
 }
 
+func TestAChangeIsEffectiveOnlyFromASatisfiedComponentReportAndAfterItsRestart(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		reading := adapter.Observation{Operation: string(adapter.OperationObserve), Probe: effect.ProbeComponentServing, ObservedState: effect.StateStopped, Satisfies: false}
+		fixture := newObserved(t, db, func(context.Context, definition.Identity, string, string, string, inventory.Host) (adapter.Observation, error) {
+			return reading, nil
+		})
+		placeVoters(t, db, zkHostA, zkHostB, zkHostC)
+
+		change, err := submitChange(t, fixture.service, "first", zookeeperBaseline(), nil)
+		if err != nil {
+			t.Fatalf("submit the change: %v", err)
+		}
+		if _, err := fixture.service.Distribute(context.Background(), configuration.DistributeInput{
+			Cluster:    testCluster,
+			Definition: "zookeeper",
+			Role:       zookeeperRole,
+			Version:    change.Version,
+			Actor:      testActor,
+			Effective:  testActor,
+		}); err != nil {
+			t.Fatalf("distribute the change: %v", err)
+		}
+
+		states, err := fixture.service.States(context.Background(), testCluster, "zookeeper", zookeeperRole)
+		if err != nil {
+			t.Fatalf("read the states: %v", err)
+		}
+		for _, state := range states.Instances {
+			if state.Report != configuration.ReportUnsatisfied {
+				t.Fatalf("state %+v reports %q, want the component's own unsatisfied answer", state, state.Report)
+			}
+			if len(state.Effective) != 0 {
+				t.Fatalf("state %+v reads effective %v although the component reports unsatisfied", state, state.Effective)
+			}
+			if state.Distributed[zooConfigPath] == "" {
+				t.Fatalf("state %+v lost the placed digest", state)
+			}
+		}
+
+		reading = adapter.Observation{Operation: string(adapter.OperationObserve), Probe: effect.ProbeComponentServing, ObservedState: effect.StateServing, Satisfies: true}
+		if _, err := fixture.service.Verify(context.Background(), configuration.VerifyInput{
+			Cluster:    testCluster,
+			Definition: "zookeeper",
+			Role:       zookeeperRole,
+			Actor:      testActor,
+		}); err != nil {
+			t.Fatalf("verify the configuration: %v", err)
+		}
+		states, err = fixture.service.States(context.Background(), testCluster, "zookeeper", zookeeperRole)
+		if err != nil {
+			t.Fatalf("read the states after the verify: %v", err)
+		}
+		for _, state := range states.Instances {
+			if state.Report != configuration.ReportSatisfied {
+				t.Fatalf("state %+v reports %q, want the component's own satisfied answer", state, state.Report)
+			}
+			if !state.PendingRestart || len(state.Effective) != 0 {
+				t.Fatalf("state %+v reads effective %v while the change is pending its restart", state, state.Effective)
+			}
+		}
+
+		claimed, err := fixture.attempts.Claim(context.Background(), attempt.ClaimInput{AgentID: agentIdentity, Host: zkHostA})
+		if err != nil {
+			t.Fatalf("claim the restart as the Agent: %v", err)
+		}
+		decision, err := fixture.attempts.Result(context.Background(), attempt.ResultInput{
+			AgentID:       agentIdentity,
+			AttemptID:     claimed.AttemptID,
+			Fence:         claimed.Fence,
+			Outcome:       effect.OutcomeObserved,
+			Probe:         claimed.Probe,
+			ObservedState: effect.StateActive,
+			Source:        attempt.SourceAgent,
+		})
+		if err != nil || !decision.Accepted {
+			t.Fatalf("record the Agent restart: %v %+v", err, decision)
+		}
+		if _, err := fixture.service.States(context.Background(), testCluster, "zookeeper", zookeeperRole); err != nil {
+			t.Fatalf("read the states that settle the observed restart: %v", err)
+		}
+		if _, err := fixture.service.Verify(context.Background(), configuration.VerifyInput{
+			Cluster:    testCluster,
+			Definition: "zookeeper",
+			Role:       zookeeperRole,
+			Actor:      testActor,
+		}); err != nil {
+			t.Fatalf("verify the configuration after the restart: %v", err)
+		}
+		states, err = fixture.service.States(context.Background(), testCluster, "zookeeper", zookeeperRole)
+		if err != nil {
+			t.Fatalf("read the states after the restart: %v", err)
+		}
+		for _, state := range states.Instances {
+			switch state.Instance {
+			case "zk1":
+				if state.PendingRestart || state.Effective[zooConfigPath] != state.Distributed[zooConfigPath] {
+					t.Fatalf("zk1 state = %+v, want the observed restart and the satisfied report to make the change effective", state)
+				}
+			default:
+				if !state.PendingRestart || len(state.Effective) != 0 {
+					t.Fatalf("%s state = %+v, want still pending and not effective", state.Instance, state)
+				}
+			}
+		}
+	})
+}
+
 func TestAConfigurationChangeNeverWritesBundleActivationAndABundleChangeNeverRewritesConfiguration(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		fixture := newDistributing(t, db)
@@ -265,7 +382,7 @@ func TestAConfigurationChangeNeverWritesBundleActivationAndABundleChangeNeverRew
 			t.Fatalf("read the host: %v", err)
 		}
 		insert := store.Bind(db.Engine(), `INSERT INTO bundle_activation (activation_id, host_id, bundle_id, identity, selected, recovery_required) VALUES (?, ?, ?, ?, ?, ?)`)
-		if _, err := db.SQL().ExecContext(context.Background(), insert, "act-1", hostID, "zookeeper", "zookeeper-3.9.2-abcdefabcdef", true, false); err != nil {
+		if _, err := db.SQL().ExecContext(context.Background(), insert, "act-1", hostID, "zookeeper", "zookeeper-3.9.3-abcdefabcdef", true, false); err != nil {
 			t.Fatalf("place the bundle activation: %v", err)
 		}
 

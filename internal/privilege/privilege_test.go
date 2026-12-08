@@ -29,7 +29,7 @@ func starterSet(t *testing.T) rolemanifest.Manifest {
 func testResolver(artifact string) (privilege.Bundle, error) {
 	bundles := map[string]privilege.Bundle{
 		"hadoop":      {Identity: "hadoop-3.5.0", PayloadRoot: "/opt/odh/bundles"},
-		"zookeeper":   {Identity: "zookeeper-3.9.2", PayloadRoot: "/opt/odh/bundles"},
+		"zookeeper":   {Identity: "zookeeper-3.9.3", PayloadRoot: "/opt/odh/bundles"},
 		"hive":        {Identity: "hive-4.1.0", PayloadRoot: "/opt/odh/bundles"},
 		"ranger":      {Identity: "ranger-2.6.0", PayloadRoot: "/opt/odh/bundles"},
 		"trino":       {Identity: "trino-447", PayloadRoot: "/opt/odh/bundles"},
@@ -262,8 +262,8 @@ func TestEveryEmittedWildcardArgumentIsADeclaredShapeAndNoOtherIsEmitted(t *test
 	admitted := map[string]bool{
 		"/opt/odh/bundles/hadoop-3.5.0/etc/*":        true,
 		"/opt/odh/bundles/hadoop-3.5.0/systemd/*":    true,
-		"/opt/odh/bundles/zookeeper-3.9.2/etc/*":     true,
-		"/opt/odh/bundles/zookeeper-3.9.2/systemd/*": true,
+		"/opt/odh/bundles/zookeeper-3.9.3/etc/*":     true,
+		"/opt/odh/bundles/zookeeper-3.9.3/systemd/*": true,
 		"/opt/odh/bundles/hive-4.1.0/etc/*":          true,
 		"/opt/odh/bundles/hive-4.1.0/systemd/*":      true,
 		"/opt/odh/bundles/ranger-2.6.0/etc/*":        true,
@@ -411,8 +411,8 @@ func TestEveryEmittedWildcardShapeIsDeclaredAndNoOtherShapeIsEmitted(t *testing.
 	want := []string{
 		"bundle_subtree_install /opt/odh/bundles/hadoop-3.5.0/etc/*",
 		"bundle_subtree_install /opt/odh/bundles/hadoop-3.5.0/systemd/*",
-		"bundle_subtree_install /opt/odh/bundles/zookeeper-3.9.2/etc/*",
-		"bundle_subtree_install /opt/odh/bundles/zookeeper-3.9.2/systemd/*",
+		"bundle_subtree_install /opt/odh/bundles/zookeeper-3.9.3/etc/*",
+		"bundle_subtree_install /opt/odh/bundles/zookeeper-3.9.3/systemd/*",
 		"bundle_subtree_install /opt/odh/bundles/hive-4.1.0/etc/*",
 		"bundle_subtree_install /opt/odh/bundles/hive-4.1.0/systemd/*",
 		"bundle_subtree_install /opt/odh/bundles/ranger-2.6.0/etc/*",

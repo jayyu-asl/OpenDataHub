@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
@@ -35,6 +36,7 @@ const (
 	ReasonDefinitionUnusable    = "definition_unusable"
 	ReasonAdapterUnusable       = "adapter_unusable"
 	ReasonInstanceState         = "instance_state_absent"
+	ReasonActionPortNotLiteral  = "action_port_not_literal"
 	objectComponentOperation    = "component_operation"
 	refSeparator                = "/"
 	maxRunSteps                 = 64
@@ -44,6 +46,10 @@ var ErrNotWired = errors.New("component: the inventory, attempt, operation or ad
 
 type TargetBinder func(ctx context.Context, host inventory.Host) (adapter.Target, error)
 
+type RenderedValues interface {
+	RenderedValues(ctx context.Context, cluster, definitionID, role string) (map[string]map[string]string, error)
+}
+
 type Options struct {
 	Inventory   *inventory.Service
 	Attempts    *attempt.Manager
@@ -51,6 +57,7 @@ type Options struct {
 	Definitions definition.Registry
 	Adapters    *adapter.Registry
 	Target      TargetBinder
+	Rendered    RenderedValues
 	DB          *store.DB
 }
 
@@ -61,6 +68,7 @@ type Service struct {
 	definitions definition.Registry
 	adapters    *adapter.Registry
 	target      TargetBinder
+	rendered    RenderedValues
 	db          *store.DB
 }
 
@@ -122,6 +130,8 @@ type StepReport struct {
 	ActuatorUnit   string `json:"actuator_unit"`
 	ActuatorState  string `json:"actuator_state"`
 	CommandDigest  string `json:"command_digest"`
+	Command        string `json:"command"`
+	MissingList    string `json:"missing_list"`
 }
 
 type ActionRecord struct {
@@ -167,6 +177,7 @@ func New(opts Options) (*Service, error) {
 		definitions: opts.Definitions,
 		adapters:    opts.Adapters,
 		target:      opts.Target,
+		rendered:    opts.Rendered,
 		db:          opts.DB,
 	}, nil
 }
@@ -182,6 +193,11 @@ func (s *Service) Submit(ctx context.Context, input SubmitInput) (Record, error)
 	found, err := s.deploy(ctx, input.Locator)
 	if err != nil {
 		return Record{}, err
+	}
+	if input.Action != "" {
+		if err := s.refuseActionPort(ctx, input.Locator, found.selected); err != nil {
+			return Record{}, err
+		}
 	}
 	var plan operation.Plan
 	if input.Action != "" {
@@ -206,6 +222,37 @@ func (s *Service) Submit(ctx context.Context, input SubmitInput) (Record, error)
 		return Record{}, err
 	}
 	return s.record(found, submitted.Operation), nil
+}
+
+func (s *Service) refuseActionPort(ctx context.Context, locator Locator, selected adapter.Adapter) error {
+	if s.rendered == nil {
+		return nil
+	}
+	values, err := s.rendered.RenderedValues(ctx, locator.Cluster, locator.Service, locator.Role)
+	if err != nil {
+		return err
+	}
+	return RefuseActionPort(locator, selected, values)
+}
+
+func RefuseActionPort(locator Locator, selected adapter.Adapter, values map[string]map[string]string) error {
+	guard, guarded := selected.(adapter.ActionPortGuard)
+	if !guarded {
+		return nil
+	}
+	key, port := guard.ActionPort()
+	rendered := values[locator.Instance][key]
+	if rendered == "" || rendered == port {
+		return nil
+	}
+	return api.Deny(api.CodePreconditionFailed, map[string]string{
+		"reason":   ReasonActionPortNotLiteral,
+		"role":     locator.Role,
+		"instance": locator.Instance,
+		"key":      key,
+		"port":     port,
+		"rendered": rendered,
+	})
 }
 
 func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
@@ -243,6 +290,7 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 	if err != nil {
 		return RunReport{}, err
 	}
+	defer closeTarget(target)
 
 	report := RunReport{
 		OperationID: recorded.ID,
@@ -297,6 +345,38 @@ func (s *Service) Get(ctx context.Context, input GetInput) (Record, error) {
 	return s.record(found, recorded), nil
 }
 
+func (s *Service) Bound() bool {
+	return s.target != nil
+}
+
+func (s *Service) Observe(ctx context.Context, locator Locator) (adapter.Observation, error) {
+	found, err := s.deploy(ctx, locator)
+	if err != nil {
+		return adapter.Observation{}, err
+	}
+	if s.target == nil {
+		return adapter.Observation{}, api.Deny(api.CodeUnavailable, map[string]string{"reason": ReasonTargetUnbound})
+	}
+	target, err := s.target(ctx, found.host)
+	if err != nil {
+		return adapter.Observation{}, err
+	}
+	defer closeTarget(target)
+	return operate(ctx, found.selected, adapter.Request{
+		Definition: found.declaration.Identity(),
+		Service:    found.declaration.ID,
+		Role:       locator.Role,
+		Instance:   locator.Instance,
+		Operation:  adapter.OperationObserve,
+	}, target)
+}
+
+func closeTarget(target adapter.Target) {
+	if closer, ok := target.(io.Closer); ok {
+		_ = closer.Close()
+	}
+}
+
 func (s *Service) advance(ctx context.Context, found deployment, target adapter.Target, claimed attempt.ManagedClaimed, operationID, correlationID string) (StepReport, string, error) {
 	wanted := adapter.Operation(claimed.Step)
 	request := adapter.Request{
@@ -336,13 +416,16 @@ func (s *Service) advance(ctx context.Context, found deployment, target adapter.
 		report.EvidenceDigest = reading.EvidenceDigest
 	} else {
 		report.Outcome = effect.OutcomeFailed
-		report.RefusalKind = refusalKindOf(refusal)
+		report.RefusalKind = refusal.kind
 		report.Refusal = refusal.code
+		report.Command = refusal.command
+		report.MissingList = refusal.missingList
 		refused = refusal.code
 		input.Outcome = effect.OutcomeFailed
 		input.RefusalKind = report.RefusalKind
 		input.Operation = claimed.Step
-		input.Command = refusal.code
+		input.Command = refusal.command
+		input.MissingList = refusal.missingList
 		input.Reason = refusal.detail
 	}
 
@@ -362,8 +445,29 @@ func (s *Service) advance(ctx context.Context, found deployment, target adapter.
 }
 
 type refusal struct {
-	code   string
-	detail string
+	code        string
+	kind        string
+	detail      string
+	command     string
+	missingList string
+}
+
+func refusalOf(err error) *refusal {
+	var policy *adapter.PolicyRefusal
+	if errors.As(err, &policy) {
+		return &refusal{
+			code:        effect.RefusalPolicyRefused,
+			kind:        effect.RefusalPolicyRefused,
+			detail:      policy.Error(),
+			command:     policy.Command,
+			missingList: policy.List,
+		}
+	}
+	var typed *adapter.Refusal
+	if errors.As(err, &typed) {
+		return &refusal{code: typed.Code, kind: effect.RefusalWrongTargetState, detail: typed.Detail}
+	}
+	return &refusal{code: ReasonAdapterUnusable, kind: effect.RefusalCommandFailed, detail: err.Error()}
 }
 
 func invoke(ctx context.Context, selected adapter.Adapter, request adapter.Request, target adapter.Target) (adapter.Observation, *refusal) {
@@ -371,11 +475,7 @@ func invoke(ctx context.Context, selected adapter.Adapter, request adapter.Reque
 	if err == nil {
 		return reading, nil
 	}
-	var typed *adapter.Refusal
-	if errors.As(err, &typed) {
-		return reading, &refusal{code: typed.Code, detail: typed.Detail}
-	}
-	return reading, &refusal{code: ReasonAdapterUnusable, detail: err.Error()}
+	return reading, refusalOf(err)
 }
 
 func operate(ctx context.Context, selected adapter.Adapter, request adapter.Request, target adapter.Target) (adapter.Observation, error) {
@@ -396,13 +496,6 @@ func operate(ctx context.Context, selected adapter.Adapter, request adapter.Requ
 		return selected.Offboard(ctx, request, target)
 	}
 	return adapter.Observation{}, fmt.Errorf("component: no adapter method for %q", request.Operation)
-}
-
-func refusalKindOf(refusal *refusal) string {
-	if refusal.code == ReasonAdapterUnusable {
-		return effect.RefusalCommandFailed
-	}
-	return effect.RefusalWrongTargetState
 }
 
 func Plan(declaration definition.Definition, selected adapter.Adapter, host, role, instance string, wanted adapter.Operation) (operation.Plan, error) {
@@ -671,17 +764,13 @@ func actionOfPlan(plan operation.Plan) string {
 func actuate(ctx context.Context, selected adapter.Adapter, request adapter.ActionRequest, target adapter.Target) (adapter.Observation, *refusal) {
 	actioner, ok := selected.(adapter.Actioner)
 	if !ok {
-		return adapter.Observation{}, &refusal{code: ReasonActionWithoutActuator, detail: request.Action}
+		return adapter.Observation{}, &refusal{code: ReasonActionWithoutActuator, kind: effect.RefusalWrongTargetState, detail: request.Action}
 	}
 	reading, err := actioner.Action(ctx, request, target)
 	if err == nil {
 		return reading, nil
 	}
-	var typed *adapter.Refusal
-	if errors.As(err, &typed) {
-		return reading, &refusal{code: typed.Code, detail: typed.Detail}
-	}
-	return reading, &refusal{code: ReasonAdapterUnusable, detail: err.Error()}
+	return reading, refusalOf(err)
 }
 
 func actionRecordOf(declaration definition.Definition, role, instance string, plan operation.Plan) *ActionRecord {

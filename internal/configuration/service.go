@@ -39,7 +39,7 @@ type EpochAuthority interface {
 	Value() int64
 }
 
-type ObservationBinder func(ctx context.Context, identity definition.Identity, service, role, instance, host string) (adapter.Observation, error)
+type ObservationBinder func(ctx context.Context, identity definition.Identity, service, role, instance string, host inventory.Host) (adapter.Observation, error)
 
 type Options struct {
 	DB             *store.DB
@@ -111,6 +111,10 @@ func New(opts Options) (*Service, error) {
 		service.now = func() time.Time { return time.Now().UTC() }
 	}
 	return service, nil
+}
+
+func (s *Service) BindObservation(observation ObservationBinder) {
+	s.observation = observation
 }
 
 type PreviewInput struct {
@@ -402,6 +406,26 @@ WHERE h.cluster_name = ? AND i.role = ? ORDER BY h.dns_name, i.instance`)
 		return nil, fmt.Errorf("configuration: cannot read the placement: %w", err)
 	}
 	return instances, nil
+}
+
+func (s *Service) RenderedValues(ctx context.Context, cluster string, definitionID string, role string) (map[string]map[string]string, error) {
+	query := store.Bind(s.engine, `SELECT rendered FROM configuration_change WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role = ? ORDER BY version DESC LIMIT 1`)
+	var rendered string
+	switch err := s.db.SQL().QueryRowContext(ctx, query, cluster, definitionID, definition.SupportedMajor, role).Scan(&rendered); {
+	case errors.Is(err, sql.ErrNoRows):
+		return map[string]map[string]string{}, nil
+	case err != nil:
+		return nil, fmt.Errorf("configuration: cannot read the recorded change: %w", err)
+	}
+	var instances []RenderedInstance
+	if err := json.Unmarshal([]byte(rendered), &instances); err != nil {
+		return nil, fmt.Errorf("configuration: cannot decode the recorded change: %w", err)
+	}
+	values := make(map[string]map[string]string, len(instances))
+	for _, instance := range instances {
+		values[instance.Instance] = instance.Values
+	}
+	return values, nil
 }
 
 func (s *Service) storedValues(ctx context.Context, cluster string, definitionID string, major int, role string) (Values, int, error) {

@@ -16,16 +16,16 @@ type Kind string
 const KindComponentOperation Kind = attempt.KindComponentOperation
 
 const (
-	ProbeUnitActive          = "unit_active"
-	ProbeUnitInactive        = "unit_inactive"
-	ProbeActuatorResult      = "actuator_result"
-	ProbePatroniLeader       = "patroni_leader"
-	ProbePatroniReplica      = "patroni_replica"
-	ProbeEffectivePrivileges = "effective_privileges"
-	ProbeAccountPresent      = "account_present"
-	ProbePathPresent         = "path_present"
-	ProbeAgentEnrolled       = "agent_enrolled"
-	ProbePackageInstalled    = "package_installed"
+	ProbeUnitActive          = effect.ProbeUnitActive
+	ProbeUnitInactive        = effect.ProbeUnitInactive
+	ProbeActuatorResult      = effect.ProbeActuatorResult
+	ProbePatroniLeader       = effect.ProbePatroniLeader
+	ProbePatroniReplica      = effect.ProbePatroniReplica
+	ProbeEffectivePrivileges = effect.ProbeEffectivePrivileges
+	ProbeAccountPresent      = effect.ProbeAccountPresent
+	ProbePathPresent         = effect.ProbePathPresent
+	ProbeAgentEnrolled       = effect.ProbeAgentEnrolled
+	ProbePackageInstalled    = effect.ProbePackageInstalled
 	ProbeComponentInstalled  = effect.ProbeComponentInstalled
 	ProbeComponentConfigured = effect.ProbeComponentConfigured
 	ProbeComponentServing    = effect.ProbeComponentServing
@@ -85,23 +85,6 @@ type Target struct {
 	DesiredState string `json:"desired_state"`
 	Probe        string `json:"probe"`
 	EffectClass  string `json:"effect_class"`
-}
-
-var probes = map[string]struct{}{
-	ProbeUnitActive:          {},
-	ProbeUnitInactive:        {},
-	ProbeActuatorResult:      {},
-	ProbePatroniLeader:       {},
-	ProbePatroniReplica:      {},
-	ProbeEffectivePrivileges: {},
-	ProbeAccountPresent:      {},
-	ProbePathPresent:         {},
-	ProbeAgentEnrolled:       {},
-	ProbePackageInstalled:    {},
-	ProbeComponentInstalled:  {},
-	ProbeComponentConfigured: {},
-	ProbeComponentServing:    {},
-	ProbeComponentDrained:    {},
 }
 
 var effectClasses = map[string]struct{}{
@@ -184,7 +167,7 @@ func validateTarget(field string, target Target) error {
 	if len(target.DesiredState) > maxDesiredStateLength {
 		return &FieldError{Field: field + ".desired_state", Reason: ReasonTooLong}
 	}
-	if _, found := probes[target.Probe]; !found {
+	if !effect.ProbeKnown(target.Probe) {
 		return &FieldError{Field: field + ".probe", Reason: ReasonUnknown}
 	}
 	if target.Probe == ProbeEffectivePrivileges {
