@@ -14,11 +14,14 @@ import (
 const (
 	objectConfiguration = "configuration"
 
-	previewPath = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/preview"
-	nativePath  = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/native"
-	nativeEntry = nativePath + "/{instance}/{key}"
-	changesPath = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/changes"
-	changePath  = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/changes/{version}"
+	previewPath    = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/preview"
+	nativePath     = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/native"
+	nativeEntry    = nativePath + "/{instance}/{key}"
+	changesPath    = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/changes"
+	changePath     = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/changes/{version}"
+	statesPath     = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/states"
+	distributePath = changePath + "/distribute"
+	restartPath    = changePath + "/restart"
 
 	maxBodyBytes = 1 << 20
 )
@@ -32,6 +35,10 @@ type NativeRequest struct {
 	Instance string `json:"instance"`
 	Key      string `json:"key"`
 	Value    string `json:"value"`
+}
+
+type RestartRequest struct {
+	IdempotencyKey string `json:"idempotency_key"`
 }
 
 type SubmitRequest struct {
@@ -267,9 +274,8 @@ func Register(registry *api.Registry, service *Service) {
 				unavailable(w, r)
 				return
 			}
-			version, err := strconv.Atoi(r.PathValue("version"))
-			if err != nil || version < 1 {
-				api.Fail(w, r, http.StatusBadRequest, api.CodeInvalidRequest, map[string]string{"field": "version", "reason": "malformed"})
+			version, refused := versionOf(w, r)
+			if refused {
 				return
 			}
 			change, err := service.Change(r.Context(), r.PathValue("cluster"), r.PathValue("definition"), r.PathValue("role"), version)
@@ -280,6 +286,131 @@ func Register(registry *api.Registry, service *Service) {
 			api.WriteJSON(w, r, http.StatusOK, change)
 		},
 	})
+
+	registry.Add(api.Operation{
+		ID:         "getConfigurationStates",
+		Method:     http.MethodGet,
+		Path:       statesPath,
+		Summary:    "Read the desired, distributed, effective and pending-restart states of every Service Role Instance of one Role Configuration Group, separately",
+		Tags:       []string{"configuration"},
+		Grant:      api.Grant{Verb: "read", Object: objectConfiguration},
+		ScopeParam: "cluster",
+		ScopeIn:    api.ScopeInPath,
+		Response:   States{},
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			if service == nil {
+				unavailable(w, r)
+				return
+			}
+			states, err := service.States(r.Context(), r.PathValue("cluster"), r.PathValue("definition"), r.PathValue("role"))
+			if err != nil {
+				refuse(w, r, err)
+				return
+			}
+			api.WriteJSON(w, r, http.StatusOK, states)
+		},
+	})
+
+	registry.Add(api.Operation{
+		ID:         "distributeConfigurationChange",
+		Method:     http.MethodPost,
+		Path:       distributePath,
+		Summary:    "Distribute one recorded change through principal A over the verified SSH route and record the file digests it placed, leaving the restart pending until it is observed",
+		Tags:       []string{"configuration"},
+		Grant:      api.Grant{Verb: "write", Object: objectConfiguration},
+		ScopeParam: "cluster",
+		ScopeIn:    api.ScopeInPath,
+		Mutating:   true,
+		Response:   Distribution{},
+		Success:    http.StatusAccepted,
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			if service == nil {
+				unavailable(w, r)
+				return
+			}
+			principal, ok := principalOf(w, r)
+			if !ok {
+				return
+			}
+			version, refused := versionOf(w, r)
+			if refused {
+				return
+			}
+			distribution, err := service.Distribute(r.Context(), DistributeInput{
+				Cluster:       r.PathValue("cluster"),
+				Definition:    r.PathValue("definition"),
+				Role:          r.PathValue("role"),
+				Version:       version,
+				Actor:         principal.Identity,
+				Effective:     principal.Effective,
+				CorrelationID: r.Header.Get(api.RequestIDHeader),
+			})
+			if err != nil {
+				refuse(w, r, err)
+				return
+			}
+			api.WriteJSON(w, r, http.StatusAccepted, distribution)
+		},
+	})
+
+	registry.Add(api.Operation{
+		ID:         "restartConfigurationChange",
+		Method:     http.MethodPost,
+		Path:       restartPath,
+		Summary:    "Submit the restart of one distributed change as an intent the Agent executes through principal B, and report whether the restart has been observed",
+		Tags:       []string{"configuration"},
+		Grant:      api.Grant{Verb: "write", Object: objectConfiguration},
+		ScopeParam: "cluster",
+		ScopeIn:    api.ScopeInPath,
+		Mutating:   true,
+		Request:    RestartRequest{},
+		Response:   Restart{},
+		Success:    http.StatusAccepted,
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			if service == nil {
+				unavailable(w, r)
+				return
+			}
+			principal, ok := principalOf(w, r)
+			if !ok {
+				return
+			}
+			version, refused := versionOf(w, r)
+			if refused {
+				return
+			}
+			var request RestartRequest
+			if !decode(w, r, &request) {
+				return
+			}
+			restart, err := service.Restart(r.Context(), RestartInput{
+				DistributeInput: DistributeInput{
+					Cluster:       r.PathValue("cluster"),
+					Definition:    r.PathValue("definition"),
+					Role:          r.PathValue("role"),
+					Version:       version,
+					Actor:         principal.Identity,
+					Effective:     principal.Effective,
+					CorrelationID: r.Header.Get(api.RequestIDHeader),
+				},
+				IdempotencyKey: request.IdempotencyKey,
+			})
+			if err != nil {
+				refuse(w, r, err)
+				return
+			}
+			api.WriteJSON(w, r, http.StatusAccepted, restart)
+		},
+	})
+}
+
+func versionOf(w http.ResponseWriter, r *http.Request) (int, bool) {
+	version, err := strconv.Atoi(r.PathValue("version"))
+	if err != nil || version < 1 {
+		api.Fail(w, r, http.StatusBadRequest, api.CodeInvalidRequest, map[string]string{"field": "version", "reason": "malformed"})
+		return 0, true
+	}
+	return version, false
 }
 
 func unavailable(w http.ResponseWriter, r *http.Request) {

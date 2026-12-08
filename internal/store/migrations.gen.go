@@ -428,6 +428,30 @@ CREATE TABLE IF NOT EXISTS configuration_change_file (
     CONSTRAINT configuration_change_file_change FOREIGN KEY (change_id) REFERENCES configuration_change (change_id)
 );
 `},
+		{Version: "1620", Name: "configuration_state", SQL: `CREATE TABLE IF NOT EXISTS configuration_instance_state (
+    cluster_name         varchar(255) NOT NULL,
+    definition_id        varchar(255) NOT NULL,
+    definition_major     integer      NOT NULL,
+    role                 varchar(255) NOT NULL,
+    instance             varchar(255) NOT NULL,
+    host                 varchar(255) NOT NULL,
+    version              integer      NOT NULL,
+    desired              text         NOT NULL,
+    distributed          text         NOT NULL,
+    effective            text         NOT NULL,
+    report               varchar(32)  NOT NULL,
+    pending_restart      boolean      NOT NULL DEFAULT false,
+    change_id            varchar(64),
+    distribute_operation varchar(64),
+    restart_operation    varchar(64),
+    evidence_digest      varchar(64)  NOT NULL,
+    updated_at           timestamptz  NOT NULL DEFAULT now(),
+    PRIMARY KEY (cluster_name, definition_id, definition_major, role, instance),
+    CONSTRAINT configuration_instance_state_version CHECK (version > 0),
+    CONSTRAINT configuration_instance_state_report CHECK (report IN ('none', 'satisfied', 'unsatisfied')),
+    CONSTRAINT configuration_instance_state_change FOREIGN KEY (change_id) REFERENCES configuration_change (change_id)
+);
+`},
 		{Version: "1640", Name: "native_snippets", SQL: `CREATE TABLE IF NOT EXISTS configuration_native_snippet (
     snippet_id       varchar(64)  NOT NULL,
     cluster_name     varchar(191) NOT NULL,
@@ -914,6 +938,30 @@ CREATE TABLE IF NOT EXISTS configuration_change_file (
     content    text         NOT NULL,
     PRIMARY KEY (change_id, instance, path),
     CONSTRAINT configuration_change_file_change_reference FOREIGN KEY (change_id) REFERENCES configuration_change (change_id)
+) ENGINE = InnoDB;
+`},
+		{Version: "1620", Name: "configuration_state", SQL: `CREATE TABLE IF NOT EXISTS configuration_instance_state (
+    cluster_name         varchar(191) NOT NULL,
+    definition_id        varchar(191) NOT NULL,
+    definition_major     int          NOT NULL,
+    role                 varchar(191) NOT NULL,
+    instance             varchar(191) NOT NULL,
+    host                 varchar(255) NOT NULL,
+    version              int          NOT NULL,
+    desired              text         NOT NULL,
+    distributed          text         NOT NULL,
+    effective            text         NOT NULL,
+    report               varchar(32)  NOT NULL,
+    pending_restart      tinyint(1)   NOT NULL DEFAULT 0,
+    change_id            varchar(64),
+    distribute_operation varchar(64),
+    restart_operation    varchar(64),
+    evidence_digest      varchar(64)  NOT NULL,
+    updated_at           datetime(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (cluster_name, definition_id, definition_major, role, instance),
+    CONSTRAINT configuration_instance_state_version CHECK (version > 0),
+    CONSTRAINT configuration_instance_state_report CHECK (report IN ('none', 'satisfied', 'unsatisfied')),
+    CONSTRAINT configuration_instance_state_change_reference FOREIGN KEY (change_id) REFERENCES configuration_change (change_id)
 ) ENGINE = InnoDB;
 `},
 		{Version: "1640", Name: "native_snippets", SQL: `CREATE TABLE IF NOT EXISTS configuration_native_snippet (

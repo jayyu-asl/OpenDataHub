@@ -60,6 +60,22 @@ _Avoid_: Host Group, Authorization Group
 One key and one value entered for one Service Role Instance above the Role Configuration Group's baseline and overrides, validated against the same typed surface a modelled value is, tagged native wherever it is shown and recorded as native in the audit. It carries no file, no path to import and no free-form command: a whole configuration file has no entry point.
 _Avoid_: advanced override (when implying it is unvalidated), custom configuration file, escape hatch
 
+**Desired Configuration State**:
+The digest of each configuration file the recorded version of a Role Configuration Group renders for one Service Role Instance, before anything is placed on a host.
+_Avoid_: Target configuration (when implying the value on the host), current configuration
+
+**Distributed Configuration State**:
+The digest of each configuration file principal A placed on the host for that Service Role Instance, staged under principal A's home and installed from there through the emitted literal entry.
+_Avoid_: Installed configuration (when implying the file is what the process serves), applied configuration
+
+**Effective Configuration State**:
+What the host has: the digest read back from the configuration file, together with the component's own report where the definition declares an `effective_probe`, and `report: none` where it does not. It is never inferred from staleness.
+_Avoid_: Live configuration (when the process has not restarted yet), running configuration
+
+**Pending Restart**:
+The state of a Service Role Instance whose configuration has been distributed but whose restart has not been observed. It stays true until the Agent's restart intent completes, and a query says so instead of reporting the change as done.
+_Avoid_: Applied (when the process still serves the old configuration), in flight
+
 **Service Adoption**:
 The explicit entry of an existing service into the Data Hub's lifecycle-management responsibility under supported compatibility conditions.
 _Avoid_: Service Connection (when implying adoption rather than access)
