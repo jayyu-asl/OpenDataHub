@@ -38,6 +38,8 @@ const (
 	PayloadPlaceholder  = "{payload}"
 	InstancePlaceholder = "{instance}"
 
+	rootPath = "/"
+
 	ParamAction   = "action"
 	ParamRole     = "role"
 	ParamAccount  = "account"
@@ -346,6 +348,9 @@ func literalArgument(token string) bool {
 	if token == "" || forbiddenTokens[token] || strings.ContainsAny(token, forbiddenCharacters) {
 		return false
 	}
+	if token == rootPath {
+		return true
+	}
 	if strings.Contains(token, "..") {
 		return false
 	}
@@ -355,10 +360,26 @@ func literalArgument(token string) bool {
 	if effect.Literal(token) {
 		return true
 	}
+	if literalAddress(token) {
+		return true
+	}
 	if !effect.LiteralAbsolutePath(token) {
 		return false
 	}
 	return !forbiddenTokens[token[strings.LastIndex(token, "/")+1:]]
+}
+
+func literalAddress(token string) bool {
+	host, port, found := strings.Cut(token, ":")
+	if !found || port == "" {
+		return false
+	}
+	for _, segment := range []string{host, port} {
+		if !effect.Literal(segment) {
+			return false
+		}
+	}
+	return true
 }
 
 func checkActionInstances(d Definition, field string, role Role, action Action) error {

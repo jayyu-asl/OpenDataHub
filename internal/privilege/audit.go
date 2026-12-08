@@ -8,7 +8,10 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
 
-const forbiddenCharacters = ";|&$`<>()\\'\" \t\n\r"
+const (
+	forbiddenCharacters = ";|&$`<>()\\'\" \t\n\r"
+	rootPath            = "/"
+)
 
 var admittedCommands = map[string]bool{
 	entry.SystemctlPath: true,
@@ -291,6 +294,9 @@ func (b *builder) auditUnit(unit Unit) error {
 }
 
 func literalPathArgument(argument string) bool {
+	if argument == rootPath {
+		return true
+	}
 	if !effect.LiteralAbsolutePath(argument) {
 		return false
 	}
