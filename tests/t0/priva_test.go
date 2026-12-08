@@ -95,11 +95,11 @@ func runPRIVA(t *testing.T) {
 	accountB := manifest.Principals[privilege.PrincipalB].Account
 	buildT0Image(t, privaImage, t0SudoImage(accountA), nil)
 
-	family := manifest.Families[0]
 	instance, declared := manifest.RoleInstance(privaRole, privaInstance)
 	if !declared {
 		t.Fatalf("the role manifest declares no %s/%s", privaRole, privaInstance)
 	}
+	family := declaredFamily(t, manifest, instance)
 	removed := entry.Entry{
 		Command: entry.UseraddPath,
 		Arguments: []string{

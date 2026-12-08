@@ -12,11 +12,13 @@ import (
 
 	"google.golang.org/grpc"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentchannel"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
 	"github.com/jayyu-asl/OpenDataHub/internal/compat"
+	"github.com/jayyu-asl/OpenDataHub/internal/component"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
 	"github.com/jayyu-asl/OpenDataHub/internal/configuration"
 	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
@@ -85,6 +87,12 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	slog.Info("component definitions loaded", "count", definitions.Len())
 
+	manifest, declared, err := roleManifest(cfg, definitions)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+	derivation := privilege.NewDerivation(manifest)
+
 	identity, err := loadIdentity(ctx, cfg)
 	if err != nil {
 		return Refusal{Reason: err.Error()}
@@ -137,12 +145,6 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return Refusal{Reason: "auth: " + err.Error()}
 	}
-
-	manifest, declared, err := roleManifest(cfg)
-	if err != nil {
-		return Refusal{Reason: err.Error()}
-	}
-	derivation := privilege.NewDerivation(manifest)
 
 	var privilegePreflight *privilegepreflight.Service
 	var recorder attempt.PrivilegeRecorder
@@ -223,6 +225,11 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "delivery: " + err.Error()}
 	}
 
+	componentService, err := componentSource(definitions, inventoryService, attempts, operations)
+	if err != nil {
+		return Refusal{Reason: "component: " + err.Error()}
+	}
+
 	configurationService, err := configuration.New(configuration.Options{
 		DB:             database,
 		Definitions:    definitions,
@@ -270,7 +277,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Bootstrap: bootstrapService, RolePrep: rolePreparationService, Delivery: deliveryService, Configuration: configurationService, Handoff: handoffService, Compat: compatibility}
+	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Bootstrap: bootstrapService, RolePrep: rolePreparationService, Delivery: deliveryService, Component: componentService, Configuration: configurationService, Handoff: handoffService, Compat: compatibility}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
@@ -280,6 +287,20 @@ func Run(ctx context.Context, opts Options) error {
 	return serve(ctx, server, listener, channel.GRPCServer(channelTLS), agentListener)
 }
 
+func componentSource(definitions definition.Registry, inventoryService *inventory.Service, attempts *attempt.Manager, operations *operation.Service) (*component.Service, error) {
+	adapters, err := adapter.NewRegistry()
+	if err != nil {
+		return nil, err
+	}
+	return component.New(component.Options{
+		Inventory:   inventoryService,
+		Attempts:    attempts,
+		Operations:  operations,
+		Definitions: definitions,
+		Adapters:    adapters,
+	})
+}
+
 func definitionRegistry(cfg config.Config) (definition.Registry, error) {
 	if cfg.Definitions.Path == "" {
 		return definition.Registry{}, nil
@@ -287,12 +308,30 @@ func definitionRegistry(cfg config.Config) (definition.Registry, error) {
 	return definition.Load(cfg.Definitions.Path, cfg.Definitions.SchemaPath)
 }
 
-func roleManifest(cfg config.Config) (rolemanifest.Manifest, bool, error) {
+func roleManifest(cfg config.Config, definitions definition.Registry) (rolemanifest.Manifest, bool, error) {
 	if cfg.RoleManifest.Path == "" {
 		return rolemanifest.Manifest{}, false, nil
 	}
-	manifest, err := rolemanifest.Load(cfg.RoleManifest.Path, cfg.RoleManifest.SchemaPath)
+	source, err := os.ReadFile(cfg.RoleManifest.Path)
 	if err != nil {
+		return rolemanifest.Manifest{}, false, fmt.Errorf("rolemanifest: unreadable: %s", cfg.RoleManifest.Path)
+	}
+	schemaSource, err := os.ReadFile(cfg.RoleManifest.SchemaPath)
+	if err != nil {
+		return rolemanifest.Manifest{}, false, fmt.Errorf("rolemanifest: unreadable: %s", cfg.RoleManifest.SchemaPath)
+	}
+	manifest, err := rolemanifest.Parse(source, schemaSource)
+	if err != nil {
+		return rolemanifest.Manifest{}, false, err
+	}
+	if definitions.Len() == 0 {
+		return manifest, true, nil
+	}
+	generated, err := rolemanifest.Generate(definitions.All(), rolemanifest.PlatformOf(manifest))
+	if err != nil {
+		return rolemanifest.Manifest{}, false, err
+	}
+	if err := rolemanifest.Verify(source, generated); err != nil {
 		return rolemanifest.Manifest{}, false, err
 	}
 	return manifest, true, nil

@@ -106,6 +106,18 @@ type fixture struct {
 	guest        *http.Client
 }
 
+func declaredFamily(t *testing.T, manifest rolemanifest.Manifest, instance rolemanifest.RoleInstance) rolemanifest.Family {
+	t.Helper()
+
+	for _, family := range manifest.Families {
+		if family.Family == instance.Family {
+			return family
+		}
+	}
+	t.Fatalf("the role manifest declares no %s family", instance.Family)
+	return rolemanifest.Family{}
+}
+
 func declaredDerivation(t *testing.T) privilege.Derivation {
 	t.Helper()
 
