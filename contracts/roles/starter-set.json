@@ -60,24 +60,47 @@
     }
   ],
   "instance_vocabulary": [
+    "af-sch1",
+    "af-sch2",
     "nn1",
     "nn2",
-    "rm1",
-    "rm2",
     "jn1",
     "jn2",
     "jn3",
-    "zk1",
-    "zk2",
-    "zk3",
     "hms1",
     "hms2",
     "rng1",
     "rng2",
-    "af-sch1",
-    "af-sch2"
+    "rm1",
+    "rm2",
+    "zk1",
+    "zk2",
+    "zk3"
   ],
   "families": [
+    {
+      "family": "airflow",
+      "account": "odh-airflow",
+      "group": "odh-airflow",
+      "home_required": false,
+      "artifact": "airflow",
+      "packages": [
+        "airflow"
+      ],
+      "roles": [
+        {
+          "role": "airflow-scheduler",
+          "authority": "data_plane",
+          "instances": {
+            "kind": "fixed",
+            "values": [
+              "af-sch1",
+              "af-sch2"
+            ]
+          }
+        }
+      ]
+    },
     {
       "family": "hdfs",
       "account": "odh-hdfs",
@@ -113,60 +136,6 @@
         },
         {
           "role": "datanode",
-          "authority": "data_plane",
-          "instances": {
-            "kind": "variable"
-          }
-        }
-      ]
-    },
-    {
-      "family": "zookeeper",
-      "account": "odh-zookeeper",
-      "group": "odh-zookeeper",
-      "home_required": false,
-      "artifact": "zookeeper",
-      "packages": [
-        "zookeeper"
-      ],
-      "roles": [
-        {
-          "role": "zookeeper-voter",
-          "authority": "foundation",
-          "instances": {
-            "kind": "fixed",
-            "values": [
-              "zk1",
-              "zk2",
-              "zk3"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "family": "yarn",
-      "account": "odh-yarn",
-      "group": "odh-yarn",
-      "home_required": true,
-      "artifact": "hadoop",
-      "packages": [
-        "hadoop"
-      ],
-      "roles": [
-        {
-          "role": "resourcemanager",
-          "authority": "data_plane",
-          "instances": {
-            "kind": "fixed",
-            "values": [
-              "rm1",
-              "rm2"
-            ]
-          }
-        },
-        {
-          "role": "nodemanager",
           "authority": "data_plane",
           "instances": {
             "kind": "variable"
@@ -240,25 +209,154 @@
       ]
     },
     {
-      "family": "airflow",
-      "account": "odh-airflow",
-      "group": "odh-airflow",
-      "home_required": false,
-      "artifact": "airflow",
+      "family": "yarn",
+      "account": "odh-yarn",
+      "group": "odh-yarn",
+      "home_required": true,
+      "artifact": "hadoop",
       "packages": [
-        "airflow"
+        "hadoop"
       ],
       "roles": [
         {
-          "role": "airflow-scheduler",
+          "role": "resourcemanager",
           "authority": "data_plane",
           "instances": {
             "kind": "fixed",
             "values": [
-              "af-sch1",
-              "af-sch2"
+              "rm1",
+              "rm2"
             ]
           }
+        },
+        {
+          "role": "nodemanager",
+          "authority": "data_plane",
+          "instances": {
+            "kind": "variable"
+          }
+        }
+      ]
+    },
+    {
+      "family": "zookeeper",
+      "account": "odh-zookeeper",
+      "group": "odh-zookeeper",
+      "home_required": false,
+      "artifact": "zookeeper",
+      "packages": [
+        "zookeeper"
+      ],
+      "roles": [
+        {
+          "role": "zookeeper-voter",
+          "authority": "foundation",
+          "instances": {
+            "kind": "fixed",
+            "values": [
+              "zk1",
+              "zk2",
+              "zk3"
+            ]
+          },
+          "units": [
+            {
+              "name": "odh-zookeeper-voter-zk1.service",
+              "user": "odh-zookeeper",
+              "limits": {},
+              "requires": [],
+              "after": [
+                "network.target"
+              ],
+              "exec_start": "{payload}/bin/zkServer.sh --config /etc/zookeeper/zookeeper-voter/conf start-foreground"
+            },
+            {
+              "name": "odh-zookeeper-voter-zk2.service",
+              "user": "odh-zookeeper",
+              "limits": {},
+              "requires": [],
+              "after": [
+                "network.target"
+              ],
+              "exec_start": "{payload}/bin/zkServer.sh --config /etc/zookeeper/zookeeper-voter/conf start-foreground"
+            },
+            {
+              "name": "odh-zookeeper-voter-zk3.service",
+              "user": "odh-zookeeper",
+              "limits": {},
+              "requires": [],
+              "after": [
+                "network.target"
+              ],
+              "exec_start": "{payload}/bin/zkServer.sh --config /etc/zookeeper/zookeeper-voter/conf start-foreground"
+            }
+          ],
+          "configuration_files": [
+            {
+              "path": "/etc/zookeeper/zookeeper-voter/conf/zoo.cfg",
+              "mode": "0644",
+              "owner": "root",
+              "group": "root",
+              "template": "templates/zookeeper/zoo.cfg"
+            }
+          ],
+          "privileges": [
+            {
+              "principal": "a",
+              "purpose": "Create the odh-zookeeper account and group only when absent.",
+              "target": "odh-zookeeper"
+            },
+            {
+              "principal": "a",
+              "purpose": "Create the literal voter configuration directory with its declared owner, group and mode.",
+              "target": "/etc/zookeeper/zookeeper-voter/conf"
+            },
+            {
+              "principal": "a",
+              "purpose": "Create the literal voter log directory with its declared owner, group and mode.",
+              "target": "/var/log/odh-zookeeper"
+            },
+            {
+              "principal": "a",
+              "purpose": "Install the zookeeper package from the offline repository.",
+              "target": "zookeeper"
+            },
+            {
+              "principal": "a",
+              "purpose": "Install the rendered zoo.cfg into the literal voter configuration directory.",
+              "target": "/etc/zookeeper/zookeeper-voter/conf/zoo.cfg"
+            },
+            {
+              "principal": "b",
+              "purpose": "Start and stop the voter unit of zk1.",
+              "target": "odh-zookeeper-voter-zk1.service"
+            },
+            {
+              "principal": "b",
+              "purpose": "Start and stop the voter unit of zk2.",
+              "target": "odh-zookeeper-voter-zk2.service"
+            },
+            {
+              "principal": "b",
+              "purpose": "Start and stop the voter unit of zk3.",
+              "target": "odh-zookeeper-voter-zk3.service"
+            },
+            {
+              "principal": "b",
+              "purpose": "Start and stop the actuator unit that runs zookeeper-snapshot on zk1.",
+              "target": "odh-zookeeper-actuator-zookeeper-snapshot@zk1.service"
+            },
+            {
+              "principal": "b",
+              "purpose": "Start and stop the actuator unit that runs zookeeper-snapshot on zk2.",
+              "target": "odh-zookeeper-actuator-zookeeper-snapshot@zk2.service"
+            },
+            {
+              "principal": "b",
+              "purpose": "Start and stop the actuator unit that runs zookeeper-snapshot on zk3.",
+              "target": "odh-zookeeper-actuator-zookeeper-snapshot@zk3.service"
+            }
+          ]
         }
       ]
     }
@@ -424,6 +522,25 @@
         "-refreshQueues"
       ],
       "effect_note": "Reloads YARN queue definitions after principal A writes the configuration."
+    },
+    {
+      "id": "zookeeper-snapshot",
+      "family": "zookeeper",
+      "role": "zookeeper-voter",
+      "instances": [
+        "zk1",
+        "zk2",
+        "zk3"
+      ],
+      "account": "odh-zookeeper",
+      "artifact": "zookeeper",
+      "executable": "bin/zkServer.sh",
+      "arguments": [
+        "--config",
+        "/etc/zookeeper/zookeeper-voter/conf",
+        "snapshot"
+      ],
+      "effect_note": "Takes a ZooKeeper snapshot on the addressed voter through its actuator unit."
     }
   ],
   "wildcards": [
@@ -433,11 +550,11 @@
     },
     {
       "position": "variable_count_role_unit",
-      "role": "nodemanager"
+      "role": "trino-worker"
     },
     {
       "position": "variable_count_role_unit",
-      "role": "trino-worker"
+      "role": "nodemanager"
     },
     {
       "position": "bundle_subtree_install"
