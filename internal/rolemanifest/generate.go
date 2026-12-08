@@ -108,17 +108,16 @@ func Generate(definitions []definition.Definition, platform Platform) (Manifest,
 		manifest.Families = append(manifest.Families, family)
 		manifest.NativeActions = append(manifest.NativeActions, actions...)
 		for _, role := range declared.Roles {
-			if role.Instances.Kind != definition.InstancesVariable {
-				for _, instance := range role.Instances.Values {
-					if vocabulary[instance] {
-						continue
-					}
-					vocabulary[instance] = true
-					manifest.InstanceVocabulary = append(manifest.InstanceVocabulary, instance)
+			for _, instance := range role.Instances.Values {
+				if vocabulary[instance] {
+					continue
 				}
-				continue
+				vocabulary[instance] = true
+				manifest.InstanceVocabulary = append(manifest.InstanceVocabulary, instance)
 			}
-			derived = append(derived, Wildcard{Position: PositionVariableCountRoleUnit, Role: role.Role})
+			if role.Instances.Wildcard == definition.WildcardW1 {
+				derived = append(derived, Wildcard{Position: PositionVariableCountRoleUnit, Role: role.Role})
+			}
 		}
 	}
 

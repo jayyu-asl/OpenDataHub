@@ -103,7 +103,8 @@
         "home_required": true
       },
       "instances": {
-        "kind": "variable"
+        "kind": "variable",
+        "wildcard": "W1"
       },
       "directories": [
         {
