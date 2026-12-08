@@ -41,6 +41,11 @@ func validateLayers(role definition.Role, templates Templates, values Values) *R
 			return refusal
 		}
 	}
+	for _, instance := range sortedKeys(values.Native) {
+		if refusal := ValidateEntry(role, templates, LayerNative, instance, values.Native[instance]); refusal != nil {
+			return refusal
+		}
+	}
 	return nil
 }
 
@@ -52,6 +57,11 @@ func resolve(role definition.Role, values Values, instances []Instance) ([]Rende
 	for _, name := range sortedKeys(values.Overrides) {
 		if !placed[name] {
 			return nil, &Refusal{Reason: ReasonOverrideInstanceNotPlaced, Role: role.Role, Instance: name, Layer: LayerOverride}
+		}
+	}
+	for _, name := range sortedKeys(values.Native) {
+		if !placed[name] {
+			return nil, &Refusal{Reason: ReasonNativeInstanceNotPlaced, Role: role.Role, Instance: name, Layer: LayerNative}
 		}
 	}
 
@@ -66,6 +76,10 @@ func resolve(role definition.Role, values Values, instances []Instance) ([]Rende
 		for key, value := range values.Overrides[instance.Instance] {
 			merged[key] = value
 			layers[key] = LayerOverride
+		}
+		for key, value := range values.Native[instance.Instance] {
+			merged[key] = value
+			layers[key] = LayerNative
 		}
 		for _, key := range role.Configuration.Surface {
 			if !key.Required {
@@ -83,29 +97,6 @@ func resolve(role definition.Role, values Values, instances []Instance) ([]Rende
 		})
 	}
 	return resolved, nil
-}
-
-func previousResolved(role definition.Role, values Values, instances []Instance) []RenderedInstance {
-	resolved := make([]RenderedInstance, 0, len(instances))
-	for _, instance := range instances {
-		merged := make(map[string]string, len(values.Baseline))
-		layers := make(map[string]string, len(values.Baseline))
-		for key, value := range values.Baseline {
-			merged[key] = value
-			layers[key] = LayerBaseline
-		}
-		for key, value := range values.Overrides[instance.Instance] {
-			merged[key] = value
-			layers[key] = LayerOverride
-		}
-		resolved = append(resolved, RenderedInstance{
-			Instance: instance.Instance,
-			Host:     instance.Host,
-			Values:   merged,
-			Layers:   layers,
-		})
-	}
-	return resolved
 }
 
 func checkConstraints(role definition.Role, instances []RenderedInstance) *Refusal {
