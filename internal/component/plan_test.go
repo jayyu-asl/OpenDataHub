@@ -1,0 +1,102 @@
+package component_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter/synthetic"
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
+	"github.com/jayyu-asl/OpenDataHub/internal/component"
+	"github.com/jayyu-asl/OpenDataHub/internal/definition"
+	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+)
+
+const (
+	syntheticDirectory = "../adapter/synthetic/testdata"
+	definitionSchema   = "../../contracts/definitions/definition.schema.json"
+	operationHost      = "host-a.example"
+	role               = "synthetic-worker"
+	instance           = "syn1"
+)
+
+func declaration(t *testing.T) definition.Definition {
+	t.Helper()
+
+	registry, err := definition.Load(syntheticDirectory, definitionSchema)
+	if err != nil {
+		t.Fatalf("load the synthetic definition: %v", err)
+	}
+	found, declared := registry.Lookup(synthetic.Identity())
+	if !declared {
+		t.Fatalf("the synthetic definition is not loaded at %s", synthetic.Identity())
+	}
+	return found
+}
+
+func selected(t *testing.T) adapter.Adapter {
+	t.Helper()
+
+	registry, err := adapter.NewRegistry(synthetic.New(synthetic.Options{Root: "/opt/odh/synthetic"}))
+	if err != nil {
+		t.Fatalf("register the synthetic adapter: %v", err)
+	}
+	found, err := registry.Select(synthetic.Identity())
+	if err != nil {
+		t.Fatalf("select the synthetic adapter: %v", err)
+	}
+	return found
+}
+
+func requireDenial(t *testing.T, err error, code string, reason string) {
+	t.Helper()
+
+	var denial *api.Denial
+	if !errors.As(err, &denial) {
+		t.Fatalf("error %v is not a denial", err)
+	}
+	if denial.Code != code {
+		t.Fatalf("denial = %q, want %q", denial.Code, code)
+	}
+	if denial.Params["reason"] != reason {
+		t.Fatalf("params = %v, want the reason %q", denial.Params, reason)
+	}
+}
+
+func TestOneComponentOperationBecomesOneStepCarryingTheAdaptersProbe(t *testing.T) {
+	plan, err := component.Plan(declaration(t), selected(t), operationHost, role, instance, adapter.OperationObserve)
+	if err != nil {
+		t.Fatalf("plan the observe operation: %v", err)
+	}
+	if len(plan.Steps) != 1 || len(plan.Steps[0].Targets) != 1 {
+		t.Fatalf("plan = %+v, want one step with one target", plan)
+	}
+	if plan.Steps[0].Name != string(adapter.OperationObserve) {
+		t.Fatalf("step = %q, want the adapter operation", plan.Steps[0].Name)
+	}
+	target := plan.Steps[0].Targets[0]
+	if target.Ref != "synthetic/"+operationHost+"/"+instance {
+		t.Fatalf("ref = %q, want the service/host/instance form", target.Ref)
+	}
+	if target.Probe != effect.ProbeComponentServing || target.DesiredState != effect.StateServing {
+		t.Fatalf("target = %+v, want the adapter's own probe and desired state", target)
+	}
+	if target.EffectClass != effect.EffectSafelyRetransmittable {
+		t.Fatalf("effect class = %q, want the adapter's declared class", target.EffectClass)
+	}
+}
+
+func TestAnUndeclaredRoleIsRefused(t *testing.T) {
+	_, err := component.Plan(declaration(t), selected(t), operationHost, "synthetic-coordinator", instance, adapter.OperationInstall)
+	requireDenial(t, err, api.CodeInvalidRequest, component.ReasonRoleUndeclared)
+}
+
+func TestAnUndeclaredInstanceIsRefused(t *testing.T) {
+	_, err := component.Plan(declaration(t), selected(t), operationHost, role, "syn9", adapter.OperationInstall)
+	requireDenial(t, err, api.CodeInvalidRequest, component.ReasonInstanceUndeclared)
+}
+
+func TestAnOperationTheAdapterDoesNotDeclareIsRefused(t *testing.T) {
+	_, err := component.Plan(declaration(t), selected(t), operationHost, role, instance, adapter.Operation("rebalance"))
+	requireDenial(t, err, api.CodePreconditionFailed, component.ReasonActionUndeclared)
+}
