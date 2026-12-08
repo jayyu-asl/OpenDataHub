@@ -138,10 +138,11 @@ func (m *Manager) recordWatermark(ctx context.Context, tx *sql.Tx, agentID strin
 }
 
 func (m *Manager) record(ctx context.Context, tx *sql.Tx, intent intentRow, attemptID string, input ResultInput) (Decision, error) {
-	if m.privileges != nil && input.Probe == effect.ProbeEffectivePrivileges && listingRead(input.ObservedState) {
+	reading := readingOf(input)
+	if m.privileges != nil && reading.probe == effect.ProbeEffectivePrivileges && listingRead(reading.observed) {
 		if err := m.privileges.Record(ctx, tx, EffectivePrivileges{
 			Host:          intent.host,
-			State:         input.ObservedState,
+			State:         reading.observed,
 			Granted:       input.EffectivePrivileges,
 			AgentID:       input.AgentID,
 			Scope:         intent.scope,
@@ -151,13 +152,11 @@ func (m *Manager) record(ctx context.Context, tx *sql.Tx, intent intentRow, atte
 		}
 	}
 
-	observed := bounded(input.ObservedState, maxObservedLength)
-	probe := bounded(input.Probe, maxProbeLength)
-	hasObservation := probe != "" && observed != ""
-	satisfies := hasObservation && probe == intent.probe && effect.Satisfies(intent.probe, intent.desiredState, observed)
+	hasObservation := reading.probe != "" && reading.observed != ""
+	satisfies := reading.applied(intent)
 
 	cancelling := intent.state == IntentCancelling
-	stopObserved := cancelling && hasObservation && probe == intent.probe && effect.ObservedNotApplied(intent.probe, intent.desiredState, observed)
+	stopObserved := cancelling && hasObservation && reading.probe == intent.probe && effect.ObservedNotApplied(intent.probe, intent.desiredState, reading.observed)
 
 	observationID := ""
 	if hasObservation {
@@ -165,7 +164,8 @@ func (m *Manager) record(ctx context.Context, tx *sql.Tx, intent intentRow, atte
 		if err != nil {
 			return Decision{}, err
 		}
-		if err := m.insertObservation(ctx, tx, id, intent.intentID, attemptID, probe, observed, satisfies, input); err != nil {
+		reading.satisfies = satisfies
+		if err := m.insertObservation(ctx, tx, id, intent.intentID, attemptID, reading, input); err != nil {
 			return Decision{}, err
 		}
 		observationID = id
@@ -247,32 +247,64 @@ func (m *Manager) record(ctx context.Context, tx *sql.Tx, intent intentRow, atte
 }
 
 func (m *Manager) recordStale(ctx context.Context, tx *sql.Tx, intent intentRow, attemptID string, input ResultInput) error {
-	probe := bounded(input.Probe, maxProbeLength)
-	observed := bounded(input.ObservedState, maxObservedLength)
-	if probe != "" && observed != "" {
+	reading := readingOf(input)
+	if reading.probe != "" && reading.observed != "" {
 		id, err := newID("observation")
 		if err != nil {
 			return err
 		}
-		if err := m.insertObservation(ctx, tx, id, intent.intentID, attemptID, probe, observed, false, input); err != nil {
+		reading.satisfies = false
+		if err := m.insertObservation(ctx, tx, id, intent.intentID, attemptID, reading, input); err != nil {
 			return err
 		}
 	}
 	return m.insertStaleAudit(ctx, tx, intent, attemptID, input, ReasonStaleFence)
 }
 
-func (m *Manager) insertObservation(ctx context.Context, tx *sql.Tx, observationID, intentID, attemptID, probe, observed string, satisfies bool, input ResultInput) error {
-	digest := evidenceDigest(attemptID, input)
+type reading struct {
+	probe     string
+	observed  string
+	satisfies bool
+	reported  bool
+	digest    string
+}
+
+func readingOf(input ResultInput) reading {
 	if reported := input.Observation; reported != nil {
-		probe = bounded(reported.Probe, maxProbeLength)
-		observed = bounded(reported.ObservedState, maxObservedLength)
-		satisfies = reported.Satisfies
-		if reported.EvidenceDigest != "" {
-			digest = reported.EvidenceDigest
+		return reading{
+			probe:     bounded(reported.Probe, maxProbeLength),
+			observed:  bounded(reported.ObservedState, maxObservedLength),
+			satisfies: reported.Satisfies,
+			reported:  true,
+			digest:    reported.EvidenceDigest,
 		}
 	}
+	return reading{
+		probe:    bounded(input.Probe, maxProbeLength),
+		observed: bounded(input.ObservedState, maxObservedLength),
+	}
+}
+
+func (r reading) applied(intent intentRow) bool {
+	if r.probe == "" || r.observed == "" || r.probe != intent.probe {
+		return false
+	}
+	if r.reported {
+		return r.satisfies
+	}
+	return effect.Satisfies(intent.probe, intent.desiredState, r.observed)
+}
+
+func (r reading) evidence(attemptID string, input ResultInput) string {
+	if r.reported && r.digest != "" {
+		return r.digest
+	}
+	return evidenceDigest(attemptID, input)
+}
+
+func (m *Manager) insertObservation(ctx context.Context, tx *sql.Tx, observationID, intentID, attemptID string, reading reading, input ResultInput) error {
 	query := store.Bind(m.engine, "INSERT INTO observation (observation_id, intent_id, attempt_id, source, probe, observed_state, satisfies_success, evidence_digest, observed_at, terminal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(6), ?)")
-	if _, err := tx.ExecContext(ctx, query, observationID, intentID, attemptID, observationSource(input), probe, observed, satisfies, digest, false); err != nil {
+	if _, err := tx.ExecContext(ctx, query, observationID, intentID, attemptID, observationSource(input), reading.probe, reading.observed, reading.satisfies, reading.evidence(attemptID, input), false); err != nil {
 		return fmt.Errorf("attempt: cannot record the observation: %w", err)
 	}
 	return nil
@@ -293,7 +325,7 @@ func (m *Manager) insertStaleAudit(ctx context.Context, tx *sql.Tx, intent inten
 			"attempt_id":    attemptID,
 			"fence":         input.Fence,
 			"current_fence": intent.fence,
-			"probe":         bounded(input.Probe, maxProbeLength),
+			"probe":         readingOf(input).probe,
 			"reason":        reason,
 		},
 		CorrelationID: input.CorrelationID,
