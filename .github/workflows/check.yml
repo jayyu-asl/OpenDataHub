@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 22
       - name: Gates
-        run: bash scripts/check.sh comments adr worktrees
+        run: bash scripts/check.sh comments adr local-facts worktrees
 
   go:
     runs-on: ubuntu-24.04
