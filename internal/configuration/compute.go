@@ -33,31 +33,53 @@ func Render(role definition.Role, templates Templates, instances []RenderedInsta
 	return files, nil
 }
 
-func Diff(role definition.Role, before []RenderedInstance, after []RenderedInstance) []DiffEntry {
-	previous := map[string]map[string]string{}
-	for _, instance := range before {
-		previous[instance.Instance] = instance.Values
-	}
-
+func Diff(instances []Instance, before Values, after Values) []DiffEntry {
 	entries := make([]DiffEntry, 0)
-	for _, instance := range after {
-		for _, key := range sortedKeys(instance.Values) {
-			value := instance.Values[key]
-			held, existed := previous[instance.Instance][key]
-			if existed && held == value {
+	for _, instance := range instances {
+		keys := map[string]bool{}
+		for _, values := range []Values{before, after} {
+			for _, layer := range []map[string]map[string]string{values.Overrides, values.Native} {
+				for key := range layer[instance.Instance] {
+					keys[key] = true
+				}
+			}
+			for key := range values.Baseline {
+				keys[key] = true
+			}
+		}
+		for _, key := range sortedKeys(keys) {
+			afterValue, afterLayer := layerValue(after, instance.Instance, key)
+			beforeValue, _ := layerValue(before, instance.Instance, key)
+			if beforeValue == afterValue {
 				continue
 			}
 			entries = append(entries, DiffEntry{
 				Instance: instance.Instance,
 				Host:     instance.Host,
 				Key:      key,
-				Layer:    instance.Layers[key],
-				Before:   held,
-				After:    value,
+				Layer:    afterLayer,
+				Before:   beforeValue,
+				After:    afterValue,
+				Baseline: after.Baseline[key],
+				Override: after.Overrides[instance.Instance][key],
+				Native:   after.Native[instance.Instance][key],
 			})
 		}
 	}
 	return entries
+}
+
+func layerValue(values Values, instance string, key string) (string, string) {
+	if value, given := values.Native[instance][key]; given {
+		return value, LayerNative
+	}
+	if value, given := values.Overrides[instance][key]; given {
+		return value, LayerOverride
+	}
+	if value, given := values.Baseline[key]; given {
+		return value, LayerBaseline
+	}
+	return "", ""
 }
 
 func Compute(role definition.Role, templates Templates, instances []Instance, previous Values, next Values) (Computed, *Refusal) {
@@ -84,7 +106,7 @@ func Compute(role definition.Role, templates Templates, instances []Instance, pr
 		return Computed{}, refusal
 	}
 
-	diff := Diff(role, previousResolved(role, previous, instances), resolved)
+	diff := Diff(instances, previous, next)
 	if len(diff) == 0 {
 		return Computed{}, &Refusal{Reason: ReasonNoChange, Role: role.Role}
 	}
