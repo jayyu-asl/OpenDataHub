@@ -240,14 +240,14 @@ func Run(ctx context.Context, opts Options) error {
 			payloadRoot = reference.PayloadRoot
 		}
 	}
-	componentService, err := componentSource(database, definitions, inventoryService, attempts, operations, payloadRoot)
-	if err != nil {
-		return Refusal{Reason: "component: " + err.Error()}
-	}
-
 	configurationService, err := configuration.New(configurationOptions(database, authority, cfg, definitions, manifest, declared, privilegeSource, inventoryService, attempts, operations))
 	if err != nil {
 		return Refusal{Reason: "configuration: " + err.Error()}
+	}
+
+	componentService, err := componentSource(database, definitions, inventoryService, attempts, operations, payloadRoot, configurationService)
+	if err != nil {
+		return Refusal{Reason: "component: " + err.Error()}
 	}
 
 	handoffService, err := handoffSource(database, privilegeSource, inventoryService, privilegePreflight, rolePreparationService, deliveryService)
@@ -328,7 +328,7 @@ func distributionManifest(cfg config.Config, trust distribution.Trust) (distribu
 	return signed, true, nil
 }
 
-func componentSource(database *store.DB, definitions definition.Registry, inventoryService *inventory.Service, attempts *attempt.Manager, operations *operation.Service, payloadRoot string) (*component.Service, error) {
+func componentSource(database *store.DB, definitions definition.Registry, inventoryService *inventory.Service, attempts *attempt.Manager, operations *operation.Service, payloadRoot string, rendered component.RenderedValues) (*component.Service, error) {
 	adapters, err := componentAdapters(definitions, payloadRoot)
 	if err != nil {
 		return nil, err
@@ -339,6 +339,7 @@ func componentSource(database *store.DB, definitions definition.Registry, invent
 		Operations:  operations,
 		Definitions: definitions,
 		Adapters:    adapters,
+		Rendered:    rendered,
 		DB:          database,
 	})
 }

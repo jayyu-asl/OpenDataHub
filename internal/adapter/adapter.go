@@ -98,6 +98,10 @@ type Prerequisite struct {
 	Description string
 }
 
+type ActionPortGuard interface {
+	ActionPort() (key string, port string)
+}
+
 type Target interface {
 	Run(ctx context.Context, argv []string, stdin []byte) (Result, error)
 }

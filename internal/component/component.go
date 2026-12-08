@@ -35,6 +35,7 @@ const (
 	ReasonDefinitionUnusable    = "definition_unusable"
 	ReasonAdapterUnusable       = "adapter_unusable"
 	ReasonInstanceState         = "instance_state_absent"
+	ReasonActionPortNotLiteral  = "action_port_not_literal"
 	objectComponentOperation    = "component_operation"
 	refSeparator                = "/"
 	maxRunSteps                 = 64
@@ -44,6 +45,10 @@ var ErrNotWired = errors.New("component: the inventory, attempt, operation or ad
 
 type TargetBinder func(ctx context.Context, host inventory.Host) (adapter.Target, error)
 
+type RenderedValues interface {
+	RenderedValues(ctx context.Context, cluster, definitionID, role string) (map[string]map[string]string, error)
+}
+
 type Options struct {
 	Inventory   *inventory.Service
 	Attempts    *attempt.Manager
@@ -51,6 +56,7 @@ type Options struct {
 	Definitions definition.Registry
 	Adapters    *adapter.Registry
 	Target      TargetBinder
+	Rendered    RenderedValues
 	DB          *store.DB
 }
 
@@ -61,6 +67,7 @@ type Service struct {
 	definitions definition.Registry
 	adapters    *adapter.Registry
 	target      TargetBinder
+	rendered    RenderedValues
 	db          *store.DB
 }
 
@@ -167,6 +174,7 @@ func New(opts Options) (*Service, error) {
 		definitions: opts.Definitions,
 		adapters:    opts.Adapters,
 		target:      opts.Target,
+		rendered:    opts.Rendered,
 		db:          opts.DB,
 	}, nil
 }
@@ -182,6 +190,11 @@ func (s *Service) Submit(ctx context.Context, input SubmitInput) (Record, error)
 	found, err := s.deploy(ctx, input.Locator)
 	if err != nil {
 		return Record{}, err
+	}
+	if input.Action != "" {
+		if err := s.refuseActionPort(ctx, input.Locator, found.selected); err != nil {
+			return Record{}, err
+		}
 	}
 	var plan operation.Plan
 	if input.Action != "" {
@@ -206,6 +219,37 @@ func (s *Service) Submit(ctx context.Context, input SubmitInput) (Record, error)
 		return Record{}, err
 	}
 	return s.record(found, submitted.Operation), nil
+}
+
+func (s *Service) refuseActionPort(ctx context.Context, locator Locator, selected adapter.Adapter) error {
+	if s.rendered == nil {
+		return nil
+	}
+	values, err := s.rendered.RenderedValues(ctx, locator.Cluster, locator.Service, locator.Role)
+	if err != nil {
+		return err
+	}
+	return RefuseActionPort(locator, selected, values)
+}
+
+func RefuseActionPort(locator Locator, selected adapter.Adapter, values map[string]map[string]string) error {
+	guard, guarded := selected.(adapter.ActionPortGuard)
+	if !guarded {
+		return nil
+	}
+	key, port := guard.ActionPort()
+	rendered := values[locator.Instance][key]
+	if rendered == "" || rendered == port {
+		return nil
+	}
+	return api.Deny(api.CodePreconditionFailed, map[string]string{
+		"reason":   ReasonActionPortNotLiteral,
+		"role":     locator.Role,
+		"instance": locator.Instance,
+		"key":      key,
+		"port":     port,
+		"rendered": rendered,
+	})
 }
 
 func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
