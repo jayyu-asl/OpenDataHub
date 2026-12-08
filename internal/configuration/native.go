@@ -39,15 +39,14 @@ type SnippetList struct {
 }
 
 type SnippetInput struct {
-	Cluster       string
-	Definition    string
-	Role          string
-	Instance      string
-	Key           string
-	Value         string
-	Actor         string
-	Effective     string
-	CorrelationID string
+	Cluster    string
+	Definition string
+	Role       string
+	Instance   string
+	Key        string
+	Value      string
+	Actor      string
+	Effective  string
 }
 
 type SnippetKey struct {
@@ -121,7 +120,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 		); err != nil {
 			return fmt.Errorf("configuration: cannot record the native snippet: %w", err)
 		}
-		return audit.Append(ctx, tx, s.engine, s.snippetEvent(snippet, "absent", "native", false))
+		return audit.Append(ctx, tx, s.engine, s.snippetEvent(snippet, input.Effective, "absent", "native", false))
 	}); err != nil {
 		return Snippet{}, err
 	}
@@ -137,7 +136,7 @@ func (s *Service) RemoveSnippet(ctx context.Context, key SnippetKey) (Snippet, e
 		if err := deleteSnippet(ctx, tx, s.engine, snippet); err != nil {
 			return err
 		}
-		return audit.Append(ctx, tx, s.engine, s.snippetEvent(snippet, "native", "absent", true))
+		return audit.Append(ctx, tx, s.engine, s.snippetEvent(snippet, key.Effective, "native", "absent", true))
 	}); err != nil {
 		return Snippet{}, err
 	}
@@ -229,14 +228,14 @@ func deleteSnippet(ctx context.Context, tx *sql.Tx, engine store.Engine, snippet
 	return nil
 }
 
-func (s *Service) snippetEvent(snippet Snippet, previous string, next string, removed bool) audit.Event {
+func (s *Service) snippetEvent(snippet Snippet, effective string, previous string, next string, removed bool) audit.Event {
 	epoch := int64(0)
 	if s.epoch != nil {
 		epoch = s.epoch.Value()
 	}
 	return audit.Event{
 		Actor:           snippet.Actor,
-		Effective:       snippet.Actor,
+		Effective:       effective,
 		Scope:           snippet.Cluster,
 		Action:          actionSnippet,
 		ObjectType:      objectSnippet,
