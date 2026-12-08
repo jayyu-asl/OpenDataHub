@@ -59,6 +59,7 @@ const (
 	KindHostBootstrap       = "host_bootstrap"
 	KindHostRolePreparation = "host_role_preparation"
 	KindOfflineInstall      = "offline_install"
+	KindComponentOperation  = "component_operation"
 	HolderManager           = "manager"
 
 	SourceAgent   = "agent"
@@ -247,11 +248,11 @@ WHERE (t.state = 'not_run'
   AND o.state IN ('approved', 'running', 'unresolved')`
 
 func ManagedKind(kind string) bool {
-	return kind == KindHostBootstrap || kind == KindHostRolePreparation || kind == KindOfflineInstall
+	return kind == KindHostBootstrap || kind == KindHostRolePreparation || kind == KindOfflineInstall || kind == KindComponentOperation
 }
 
 func managedKinds() string {
-	return "'" + KindHostBootstrap + "', '" + KindHostRolePreparation + "', '" + KindOfflineInstall + "'"
+	return "'" + KindHostBootstrap + "', '" + KindHostRolePreparation + "', '" + KindOfflineInstall + "', '" + KindComponentOperation + "'"
 }
 
 type intentRow struct {
