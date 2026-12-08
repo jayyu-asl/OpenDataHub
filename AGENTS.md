@@ -36,6 +36,8 @@ Single-context: one `GLOSSARY.md` at the repo root plus `docs/adr/`. See `docs/a
 
 Database-backed tests need `ODH_TEST_POSTGRES_DSN` and `ODH_TEST_MYSQL_DSN` pointing at PostgreSQL and MySQL instances you provide, plus `ODH_TEST_REQUIRE_DB=1` to turn skips into failures. Container-backed tests need a container engine on `PATH`; a gate that needs a container fails loudly when the container cannot be built or run and never skips.
 
+Where a check runs is a three-way split. Package build, RPM and dependency closure, and offline repository assembly run in a container per EL floor, one for EL8 and one for EL9. Go unit, contract, seam and database-backed tests run on the host or the CI runner, with the two databases as service containers. systemd units, `sudoers`/`visudo`, RPM install semantics, FreeIPA and Kerberos, filesystem and `fsync` behaviour, native HA election and SELinux run on T1 guests only, because a container is not the admitted operating system. Container output never enters the evidence ledger ([ADR-0016](docs/adr/0016-t0-rows-prove-the-admission-decision-on-both-engines.md)).
+
 ## Web UI design
 
 Before writing or reviewing HTML, CSS or client-side JS, read `~/.agents/skills/modern-web-guidance/SKILL.md` and run its search first. This project's Baseline target is Baseline 2024.
