@@ -8,8 +8,8 @@ engines: postgres, mysql
 what_it_proves: In the Manager's T0 fixture on both management engines the shipped definition directory loads at major 1 with its Service Role, typed surface, effective probe, HA prerequisites and native action declared, a document with a malformed field is refused whole while naming the definition and the field, and a document at an unimplemented major is refused before any field is parsed while naming the required and the present major.
 what_it_does_not_prove: Any admitted operating system behaviour or component behaviour: no package is installed, no directory is created, no unit exists, no ZooKeeper process runs, no quorum is formed, no probe is executed and no actuator runs as the role account. The cross-field product rules, the rendered configuration, the drift comparison and the native action are proved only by a run that carries them, and container output never enters the evidence ledger.
 not_a_ledger_row: true
-recorded_at: 2026-12-08T10:39:57Z
-commit: 075e6424b6b674f15e95e77ea06ffba08050516e
+recorded_at: 2026-12-08T10:44:02Z
+commit: 7d4ddffb491524708d7abadb11965a7163abcf3e
 run: go test -count=1 -run TestT0SelfChecks/CORE-9P ./tests/t0
 
 ## Observed
