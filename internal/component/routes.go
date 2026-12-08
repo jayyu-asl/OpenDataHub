@@ -13,6 +13,7 @@ import (
 
 const (
 	componentsPath = "/api/v1/clusters/{cluster}/hosts/{host}/components/{service}/roles/{role}/instances/{instance}/operations"
+	statePath      = "/api/v1/clusters/{cluster}/hosts/{host}/components/{service}/roles/{role}/instances/{instance}/state"
 	executionsPath = componentsPath + "/{operation_id}/execution"
 	componentPath  = componentsPath + "/{operation_id}"
 
@@ -125,6 +126,37 @@ func Register(registry *api.Registry, service *Service) {
 				Locator:     locatorOf(r),
 				OperationID: r.PathValue(operationIDField),
 			})
+			if err != nil {
+				refuse(w, r, err)
+				return
+			}
+			api.WriteJSON(w, r, http.StatusOK, record)
+		},
+	})
+
+	registerState(registry, service)
+}
+
+func registerState(registry *api.Registry, service *Service) {
+	registry.Add(api.Operation{
+		ID:         "getRoleInstanceState",
+		Method:     http.MethodGet,
+		Path:       statePath,
+		Summary:    "Read the placed state of one Service Role Instance, with maintenance as its own state",
+		Tags:       []string{"component"},
+		Grant:      api.Grant{Verb: "read", Object: objectComponentOperation},
+		ScopeParam: clusterParameter,
+		ScopeIn:    api.ScopeInPath,
+		Response:   RoleInstanceState{},
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			if service == nil {
+				unavailable(w, r)
+				return
+			}
+			if _, ok := principalOf(w, r); !ok {
+				return
+			}
+			record, err := service.State(r.Context(), locatorOf(r))
 			if err != nil {
 				refuse(w, r, err)
 				return
