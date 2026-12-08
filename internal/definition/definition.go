@@ -96,8 +96,9 @@ type Account struct {
 }
 
 type Instances struct {
-	Kind   string   `json:"kind"`
-	Values []string `json:"values"`
+	Kind     string   `json:"kind"`
+	Values   []string `json:"values"`
+	Wildcard string   `json:"wildcard"`
 }
 
 type Directory struct {
@@ -235,10 +236,10 @@ func Parse(schemaSource, documentSource []byte) (Definition, error) {
 	if err != nil {
 		return Definition{}, refuse(CodeSchema, "", schemaResourceName, map[string]string{ParamKeyword: "compile"})
 	}
-	return parse(schema, documentSource)
+	return parse(schema, documentSource, nil)
 }
 
-func parse(schema *jsonschema.Schema, documentSource []byte) (Definition, error) {
+func parse(schema *jsonschema.Schema, documentSource []byte, resolveTemplates templateResolver) (Definition, error) {
 	major, err := majorOf(documentSource)
 	if err != nil {
 		return Definition{}, err
@@ -262,7 +263,16 @@ func parse(schema *jsonschema.Schema, documentSource []byte) (Definition, error)
 	if err := json.Unmarshal(documentSource, &parsed); err != nil {
 		return Definition{}, refuse(CodeSchema, "", "", map[string]string{ParamKeyword: "decode"})
 	}
-	if err := parsed.check(); err != nil {
+
+	var templates templateSources
+	if resolveTemplates != nil {
+		resolved, err := resolveTemplates(parsed)
+		if err != nil {
+			return Definition{}, err
+		}
+		templates = resolved
+	}
+	if err := parsed.check(templates); err != nil {
 		return Definition{}, err
 	}
 	return parsed, nil
@@ -357,28 +367,4 @@ func isIndex(segment string) bool {
 		}
 	}
 	return true
-}
-
-var declaredRules = []func(Definition) error{
-	checkRoles,
-}
-
-func (d Definition) check() error {
-	for _, rule := range declaredRules {
-		if err := rule(d); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func checkRoles(d Definition) error {
-	seen := make(map[string]bool, len(d.Roles))
-	for _, role := range d.Roles {
-		if seen[role.Role] {
-			return refuse(CodeDuplicate, d.ID, "roles[].role", map[string]string{"role": role.Role})
-		}
-		seen[role.Role] = true
-	}
-	return nil
 }
