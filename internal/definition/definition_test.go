@@ -191,6 +191,31 @@ func TestParseRefusesAMalformedFieldNamingIt(t *testing.T) {
 			field: "roles[0].owner",
 		},
 		{
+			name: "an actuator carrying an exec_start string",
+			mutate: func(document map[string]any) {
+				action := firstRole(t, document)["actions"].([]any)[0].(map[string]any)
+				action["actuator"].(map[string]any)["exec_start"] = "/bin/zkServer.sh snapshot"
+			},
+			field: "roles[0].actions[0].actuator.exec_start",
+		},
+		{
+			name: "an unknown unit limit",
+			mutate: func(document map[string]any) {
+				unit := firstRole(t, document)["units"].([]any)[0].(map[string]any)
+				unit["limits"].(map[string]any)["owner"] = "odh-zookeeper"
+			},
+			field: "roles[0].units[0].limits.owner",
+		},
+		{
+			name: "a bound on a value that has no range",
+			mutate: func(document map[string]any) {
+				configuration := firstRole(t, document)["configuration"].(map[string]any)
+				key := configuration["surface"].([]any)[2].(map[string]any)
+				key["min"] = 1
+			},
+			field: "roles[0].configuration.surface[2].min",
+		},
+		{
 			name: "an unknown top-level key",
 			mutate: func(document map[string]any) {
 				document["version"] = "3.9.3"
