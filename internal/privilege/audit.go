@@ -272,8 +272,11 @@ func (b *builder) auditUnit(unit Unit) error {
 		if argument == "" || forbiddenArguments[argument] {
 			return refuse(RuleForbiddenArgument, "the actuator unit %s carries the forbidden argument %q", unit.Unit, argument)
 		}
-		if strings.ContainsAny(argument, forbiddenCharacters) || strings.ContainsAny(argument, "*?[]/") {
+		if strings.ContainsAny(argument, forbiddenCharacters) || strings.ContainsAny(argument, "*?[]") {
 			return refuse(RuleForbiddenArgument, "the actuator unit %s carries the argument %q, which is not one literal token", unit.Unit, argument)
+		}
+		if strings.Contains(argument, "/") && !literalPathArgument(argument) {
+			return refuse(RuleForbiddenArgument, "the actuator unit %s carries the argument %q, which is neither one literal token nor one literal absolute path", unit.Unit, argument)
 		}
 	}
 	for _, line := range strings.Split(unit.Content, "\n") {
@@ -285,6 +288,13 @@ func (b *builder) auditUnit(unit Unit) error {
 		}
 	}
 	return nil
+}
+
+func literalPathArgument(argument string) bool {
+	if !effect.LiteralAbsolutePath(argument) {
+		return false
+	}
+	return !strings.Contains(argument, "keytab")
 }
 
 func (b *builder) declaredBundleExecutable(command string) bool {

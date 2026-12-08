@@ -263,8 +263,8 @@ func TestLoadPinnedReturnsARegistryKeyedByIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load the shipped definitions: %v", err)
 	}
-	if registry.Len() != 1 {
-		t.Fatalf("definitions = %d, want the single shipped definition", registry.Len())
+	if registry.Len() != 7 {
+		t.Fatalf("definitions = %d, want the seven shipped definitions", registry.Len())
 	}
 
 	identity := definition.Identity{ID: definitionIdentity, Major: definition.SupportedMajor}
@@ -288,7 +288,7 @@ func TestLoadPinnedReturnsARegistryKeyedByIdentity(t *testing.T) {
 	if refusal.Params["required"] != "2" || refusal.Params["present"] != "1" {
 		t.Fatalf("params = %v, want the required and the present major", refusal.Params)
 	}
-	if _, found := registry.Lookup(definition.Identity{ID: "hdfs", Major: definition.SupportedMajor}); found {
+	if _, found := registry.Lookup(definition.Identity{ID: "spark", Major: definition.SupportedMajor}); found {
 		t.Fatal("the registry carries a definition it never loaded")
 	}
 }

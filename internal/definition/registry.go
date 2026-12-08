@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 const (
@@ -15,6 +16,54 @@ const (
 type Registry struct {
 	definitions []Definition
 	byIdentity  map[Identity]Definition
+}
+
+func LoadAll(dir, schemaPath string) (Registry, error) {
+	schemaSource, err := os.ReadFile(schemaPath)
+	if err != nil {
+		return Registry{}, refuse(CodeUnreadable, "", schemaPath, nil)
+	}
+	schema, err := compileSchema(schemaSource)
+	if err != nil {
+		return Registry{}, refuse(CodeSchema, "", filepath.Base(schemaPath), map[string]string{ParamKeyword: "compile"})
+	}
+	names, err := documentsIn(dir)
+	if err != nil {
+		return Registry{}, refuse(CodeUnreadable, "", dir, nil)
+	}
+	registry := Registry{byIdentity: make(map[Identity]Definition, len(names))}
+	for _, name := range names {
+		source, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return Registry{}, refuse(CodeUnreadable, "", name, nil)
+		}
+		parsed, err := parse(schema, source, func(document Definition) (templateSources, error) {
+			return templatesOf(dir, document)
+		})
+		if err != nil {
+			return Registry{}, named(err, name)
+		}
+		registry.byIdentity[parsed.Identity()] = parsed
+		registry.definitions = append(registry.definitions, parsed)
+	}
+	return registry, nil
+}
+
+func documentsIn(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, documentSuffix) || strings.HasSuffix(name, schemaSuffix) {
+			continue
+		}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names, nil
 }
 
 func LoadPinned(dir, schemaPath string, pinned Pinned) (Registry, error) {
