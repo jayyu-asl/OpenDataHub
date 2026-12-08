@@ -28,6 +28,12 @@ const (
 )
 
 const (
+	EffectSafelyRetransmittable = "safely_retransmittable"
+	EffectObserveFirst          = "observe_first"
+	EffectNonRetryable          = "non_retryable"
+)
+
+const (
 	RefusalPolicyRefused    = "policy_refused"
 	RefusalCommandFailed    = "command_failed"
 	RefusalWrongTargetState = "wrong_target_state"

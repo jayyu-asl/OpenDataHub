@@ -262,8 +262,17 @@ func (m *Manager) recordStale(ctx context.Context, tx *sql.Tx, intent intentRow,
 }
 
 func (m *Manager) insertObservation(ctx context.Context, tx *sql.Tx, observationID, intentID, attemptID, probe, observed string, satisfies bool, input ResultInput) error {
+	digest := evidenceDigest(attemptID, input)
+	if reported := input.Observation; reported != nil {
+		probe = bounded(reported.Probe, maxProbeLength)
+		observed = bounded(reported.ObservedState, maxObservedLength)
+		satisfies = reported.Satisfies
+		if reported.EvidenceDigest != "" {
+			digest = reported.EvidenceDigest
+		}
+	}
 	query := store.Bind(m.engine, "INSERT INTO observation (observation_id, intent_id, attempt_id, source, probe, observed_state, satisfies_success, evidence_digest, observed_at, terminal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(6), ?)")
-	if _, err := tx.ExecContext(ctx, query, observationID, intentID, attemptID, observationSource(input), probe, observed, satisfies, evidenceDigest(attemptID, input), false); err != nil {
+	if _, err := tx.ExecContext(ctx, query, observationID, intentID, attemptID, observationSource(input), probe, observed, satisfies, digest, false); err != nil {
 		return fmt.Errorf("attempt: cannot record the observation: %w", err)
 	}
 	return nil
@@ -640,7 +649,8 @@ func refusalRecord(input ResultInput) bool {
 	return input.MissingList != ""
 }
 
-func listingRead(observed string) bool {	switch observed {
+func listingRead(observed string) bool {
+	switch observed {
 	case effect.StateListed, effect.StateNoEffectivePrivileges, effect.StateListingUnreadable:
 		return true
 	}
