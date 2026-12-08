@@ -16,6 +16,8 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter/zookeeper"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
 
 const (
@@ -346,6 +348,44 @@ func TestTheNativeActionRunsAsTheZooKeeperAccountAndTheEnsembleReportsTheQuota(t
 	for _, command := range target.commands[ran:] {
 		if strings.Contains(command, "zkCli.sh") {
 			t.Fatalf("the refused action still ran %q, want nothing before the actuator starts", command)
+		}
+	}
+}
+
+func TestTheAgentIdentityHoldsNoZooKeeperPrincipalKeytabOrCertificate(t *testing.T) {
+	manifest, err := rolemanifest.Load("../../../contracts/roles/starter-set.json", "../../../contracts/roles/role-manifest.schema.json")
+	if err != nil {
+		t.Fatalf("load the role manifest: %v", err)
+	}
+	if agent := manifest.Principals[privilege.PrincipalB]; agent.Account != "odh-agent" {
+		t.Fatalf("principal B = %+v, want the agent account", agent)
+	}
+	action, declared := manifest.NativeAction("zookeeper-setquota")
+	if !declared || action.Account != "odh-zookeeper" {
+		t.Fatalf("the native action = %+v, want the ZooKeeper role account", action)
+	}
+	for _, declared := range manifest.NativeActions {
+		if declared.Family == zookeeper.ID && declared.Account != "odh-zookeeper" {
+			t.Fatalf("the action %s runs as %s, want the ZooKeeper account", declared.ID, declared.Account)
+		}
+	}
+	control, admitted := privilege.Admit(manifest).ActuatorControl("start", action.ActuatorUnitName("zk1"))
+	if !admitted || control.Principal != privilege.PrincipalB || control.Account != "odh-agent" {
+		t.Fatalf("the actuator control = %+v, want principal B starting the unit and nothing else", control)
+	}
+
+	source, err := os.ReadFile("../../../contracts/roles/starter-set.json")
+	if err != nil {
+		t.Fatalf("read the role manifest: %v", err)
+	}
+	for _, line := range strings.Split(string(source), "\n") {
+		if !strings.Contains(line, zookeeper.ID) {
+			continue
+		}
+		for _, material := range []string{"keytab", "certificate", ".pem", ".crt", ".key"} {
+			if strings.Contains(strings.ToLower(line), material) {
+				t.Fatalf("the manifest line %q carries ZooKeeper material %q", strings.TrimSpace(line), material)
+			}
 		}
 	}
 }
