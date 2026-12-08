@@ -150,15 +150,14 @@ func Register(registry *api.Registry, service *Service) {
 				return
 			}
 			snippet, err := service.AddSnippet(r.Context(), SnippetInput{
-				Cluster:       r.PathValue("cluster"),
-				Definition:    r.PathValue("definition"),
-				Role:          r.PathValue("role"),
-				Instance:      request.Instance,
-				Key:           request.Key,
-				Value:         request.Value,
-				Actor:         principal.Identity,
-				Effective:     principal.Effective,
-				CorrelationID: r.Header.Get(api.RequestIDHeader),
+				Cluster:    r.PathValue("cluster"),
+				Definition: r.PathValue("definition"),
+				Role:       r.PathValue("role"),
+				Instance:   request.Instance,
+				Key:        request.Key,
+				Value:      request.Value,
+				Actor:      principal.Identity,
+				Effective:  principal.Effective,
 			})
 			if err != nil {
 				refuse(w, r, err)
