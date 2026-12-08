@@ -326,6 +326,7 @@ func TestLoadRefusesTheSameIdentityTwice(t *testing.T) {
 	copyDocument(t, definitionSchema, filepath.Join(twinned, "definition.schema.json"))
 	copyDocument(t, zookeeperDocument, filepath.Join(twinned, "a.json"))
 	copyDocument(t, zookeeperDocument, filepath.Join(twinned, "b.json"))
+	copyTemplates(t, twinned)
 
 	registry, err := definition.Load(twinned, filepath.Join(twinned, "definition.schema.json"))
 	refusal := asRefusal(t, err)
@@ -356,6 +357,33 @@ func copyDocument(t *testing.T, from, to string) {
 		t.Fatalf("read %s: %v", from, err)
 	}
 	writeDocument(t, to, source)
+}
+
+func copyTemplates(t *testing.T, dir string) {
+	t.Helper()
+
+	templates := filepath.Join(definitionsDir, "templates")
+	err := filepath.Walk(templates, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		relative, err := filepath.Rel(definitionsDir, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dir, relative)
+		if info.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		source, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, source, 0o644)
+	})
+	if err != nil {
+		t.Fatalf("copy the definition templates into %s: %v", dir, err)
+	}
 }
 
 func writeDocument(t *testing.T, path string, source []byte) {
