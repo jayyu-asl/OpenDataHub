@@ -48,8 +48,8 @@
 - `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/resourcemanager/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the resourcemanager role.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/nodemanager/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the nodemanager role.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/systemd/* /etc/systemd/system/` — Installs the unit files shipped by the hadoop-3.5.0 bundle into /etc/systemd/system.
-- `/usr/bin/install -m 0644 /opt/odh/bundles/zookeeper-3.9.2/etc/* /etc/zookeeper/zookeeper-voter/conf/` — Installs the role configuration shipped by the zookeeper-3.9.2 bundle into the configuration directory of the zookeeper-voter role.
-- `/usr/bin/install -m 0644 /opt/odh/bundles/zookeeper-3.9.2/systemd/* /etc/systemd/system/` — Installs the unit files shipped by the zookeeper-3.9.2 bundle into /etc/systemd/system.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/zookeeper-3.9.3/etc/* /etc/zookeeper/zookeeper-voter/conf/` — Installs the role configuration shipped by the zookeeper-3.9.3 bundle into the configuration directory of the zookeeper-voter role.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/zookeeper-3.9.3/systemd/* /etc/systemd/system/` — Installs the unit files shipped by the zookeeper-3.9.3 bundle into /etc/systemd/system.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/hive-4.1.0/etc/* /etc/hive/hive-metastore/conf/` — Installs the role configuration shipped by the hive-4.1.0 bundle into the configuration directory of the hive-metastore role.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/hive-4.1.0/systemd/* /etc/systemd/system/` — Installs the unit files shipped by the hive-4.1.0 bundle into /etc/systemd/system.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/ranger-2.6.0/etc/* /etc/ranger/ranger-admin/conf/` — Installs the role configuration shipped by the ranger-2.6.0 bundle into the configuration directory of the ranger-admin role.

@@ -382,7 +382,7 @@ func TestAConfigurationChangeNeverWritesBundleActivationAndABundleChangeNeverRew
 			t.Fatalf("read the host: %v", err)
 		}
 		insert := store.Bind(db.Engine(), `INSERT INTO bundle_activation (activation_id, host_id, bundle_id, identity, selected, recovery_required) VALUES (?, ?, ?, ?, ?, ?)`)
-		if _, err := db.SQL().ExecContext(context.Background(), insert, "act-1", hostID, "zookeeper", "zookeeper-3.9.2-abcdefabcdef", true, false); err != nil {
+		if _, err := db.SQL().ExecContext(context.Background(), insert, "act-1", hostID, "zookeeper", "zookeeper-3.9.3-abcdefabcdef", true, false); err != nil {
 			t.Fatalf("place the bundle activation: %v", err)
 		}
 
