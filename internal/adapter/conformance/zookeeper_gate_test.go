@@ -23,7 +23,9 @@ const (
 	zookeeperEngine    = "docker"
 	zookeeperPayload   = "/opt/zookeeper"
 	zookeeperRoot      = "/srv"
-	zookeeperPort      = "2181"
+	zookeeperPort      = "22181"
+	zookeeperServer    = "22888:23888"
+	zookeeperAddress   = "127.0.0.1"
 	zookeeperBudget    = 90 * time.Second
 	zookeeperPoll      = 500 * time.Millisecond
 	zookeeperClientKey = "clientPort"
@@ -76,14 +78,14 @@ func (p *zookeeperPoint) Desired(role, instance string, variant int) map[string]
 	tick := map[int]string{0: "2000", 1: "3000"}[variant]
 	desired := map[string]string{
 		zookeeperClientKey:  zookeeperPort,
-		"clientPortAddress": "127.0.0." + index,
+		"clientPortAddress": zookeeperAddress + index,
 		"tickTime":          tick,
 		"initLimit":         "10",
 		"syncLimit":         "5",
 		"dataDir":           voterRoot(index) + "/var/lib/zookeeper",
 	}
 	for position, value := range declared.Instances.Values {
-		desired[fmt.Sprintf("server.%d", position+1)] = "127.0.0." + voterIndex(declared, value) + ":2888:3888"
+		desired[fmt.Sprintf("server.%d", position+1)] = zookeeperAddress + voterIndex(declared, value) + ":" + zookeeperServer
 	}
 	return desired
 }
@@ -111,7 +113,7 @@ func (p *zookeeperPoint) Start(ctx context.Context, declaration definition.Defin
 	executable := strings.Fields(strings.ReplaceAll(role.Units[0].ExecStart, payloadPlaceholder, zookeeperPayload))[0]
 	for _, voter := range role.Instances.Values {
 		index := voterIndex(role, voter)
-		argv := []string{executable, "--config", voterRoot(index) + role.Configuration.Files[0].Path, "start"}
+		argv := []string{executable, "--config", filepath.Dir(voterRoot(index) + role.Configuration.Files[0].Path), "start"}
 		if _, err := p.Run(ctx, argv, nil); err != nil {
 			return err
 		}
@@ -123,7 +125,7 @@ func (p *zookeeperPoint) awaitServing(ctx context.Context, role definition.Role,
 	index := voterIndex(role, instance)
 	deadline := time.Now().Add(zookeeperBudget)
 	for {
-		result, err := p.Run(ctx, []string{"nc", "-w", "3", "127.0.0." + index, zookeeperPort}, []byte("srvr"))
+		result, err := p.Run(ctx, []string{"nc", "-w", "3", zookeeperAddress + index, zookeeperPort}, []byte("srvr"))
 		if err == nil && result.ExitCode == 0 && strings.Contains(result.Stdout, "Mode:") {
 			return nil
 		}
