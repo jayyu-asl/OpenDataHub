@@ -192,7 +192,7 @@ func requireRefused(t *testing.T, err error, reason string) {
 	}
 }
 
-func TestAHandEditedFileIsDriftOnDemandAndTheObservedDigestIsWhatTheStatesShow(t *testing.T) {
+func TestAHandEditedFileIsDriftOnDemandAndTheStatesReadNoEffectiveDigestWhileTheRestartIsPending(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		fixture := newDrifting(t, db)
 		placeVoters(t, db, zkHostA, zkHostB, zkHostC)
@@ -234,8 +234,8 @@ func TestAHandEditedFileIsDriftOnDemandAndTheObservedDigestIsWhatTheStatesShow(t
 			t.Fatalf("read the states: %v", err)
 		}
 		for _, state := range states.Instances {
-			if state.Effective[zooConfigPath] != drift.ObservedDigest {
-				t.Fatalf("state %+v effective = %q, want the observed digest", state, state.Effective[zooConfigPath])
+			if len(state.Effective) != 0 || !state.PendingRestart {
+				t.Fatalf("state %+v reads effective %v while the change is pending its restart", state, state.Effective)
 			}
 			if state.Distributed[zooConfigPath] != drift.ExpectedDigest {
 				t.Fatalf("state %+v distributed = %q, want the approved digest", state, state.Distributed[zooConfigPath])
@@ -358,8 +358,11 @@ func TestAnApprovedRestoreWritesTheApprovedDigestBackWithItsOwnOperationAndAudit
 			t.Fatalf("read the states: %v", err)
 		}
 		for _, state := range states.Instances {
-			if state.Effective[zooConfigPath] != state.Distributed[zooConfigPath] {
+			if state.Distributed[zooConfigPath] != drift.ExpectedDigest {
 				t.Fatalf("state %+v did not return to the approved digest", state)
+			}
+			if len(state.Effective) != 0 || !state.PendingRestart {
+				t.Fatalf("state %+v reads effective %v while the restored change is pending its restart", state, state.Effective)
 			}
 		}
 
