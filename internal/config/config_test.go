@@ -618,3 +618,74 @@ distribution_manifest:
 		})
 	}
 }
+
+func TestLoadReadsTheDefinitionsSection(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cfg, err := config.Load(writeConfig(t, validConfig+`definitions:
+  path: "/usr/share/odh/definitions"
+  schema_path: "/usr/share/odh/definitions/definition.schema.json"
+`))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.Definitions.Path != "/usr/share/odh/definitions" || cfg.Definitions.SchemaPath != "/usr/share/odh/definitions/definition.schema.json" {
+		t.Fatalf("definitions = %+v", cfg.Definitions)
+	}
+
+	absent, err := config.Load(writeConfig(t, validConfig))
+	if err != nil {
+		t.Fatalf("load without the section: %v", err)
+	}
+	if absent.Definitions.Path != "" || absent.Definitions.SchemaPath != "" {
+		t.Fatalf("definitions = %+v, want the optional section to stay empty", absent.Definitions)
+	}
+}
+
+func TestLoadRefusesABadDefinitionsSectionByName(t *testing.T) {
+	t.Setenv(config.EnvDatabaseDSN, "")
+
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "path without its schema",
+			body: validConfig + "definitions:\n  path: \"/usr/share/odh/definitions\"\n",
+			want: "config: definitions needs both path and schema_path",
+		},
+		{
+			name: "schema without its path",
+			body: validConfig + "definitions:\n  schema_path: \"/usr/share/odh/definition.schema.json\"\n",
+			want: "config: definitions needs both path and schema_path",
+		},
+		{
+			name: "relative path",
+			body: validConfig + "definitions:\n  path: \"definitions\"\n  schema_path: \"/usr/share/odh/definition.schema.json\"\n",
+			want: "config: invalid value for definitions.path",
+		},
+		{
+			name: "relative schema",
+			body: validConfig + "definitions:\n  path: \"/usr/share/odh/definitions\"\n  schema_path: \"definition.schema.json\"\n",
+			want: "config: invalid value for definitions.schema_path",
+		},
+		{
+			name: "unknown key",
+			body: validConfig + "definitions:\n  directory: \"/usr/share/odh/definitions\"\n",
+			want: "config: unknown key definitions.directory",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := config.Load(writeConfig(t, tc.body))
+			if err == nil {
+				t.Fatal("load accepted an invalid definitions section")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("reason = %q, want it to contain %q", err.Error(), tc.want)
+			}
+		})
+	}
+}
