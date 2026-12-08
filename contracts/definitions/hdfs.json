@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "id": "hdfs",
+  "service": "Apache Hadoop HDFS",
+  "artifact": "hadoop",
+  "adapter": {
+    "id": "hdfs",
+    "major": 1
+  },
+  "packages": {
+    "source": "odh-offline",
+    "names": [
+      "hadoop"
+    ]
+  },
+  "roles": [
+    {
+      "role": "namenode",
+      "authority": "data_plane",
+      "account": {
+        "name": "odh-hdfs",
+        "group": "odh-hdfs",
+        "creation": "odh_created",
+        "home_required": true
+      },
+      "instances": {
+        "kind": "fixed",
+        "values": [
+          "nn1",
+          "nn2"
+        ]
+      },
+      "directories": [
+        {
+          "path": "/etc/hadoop/namenode/conf",
+          "owner": "root",
+          "group": "root",
+          "mode": "0755",
+          "mount": "local"
+        },
+        {
+          "path": "/var/log/odh-hdfs",
+          "owner": "odh-hdfs",
+          "group": "odh-hdfs",
+          "mode": "0750",
+          "mount": "local"
+        }
+      ],
+      "units": [],
+      "configuration": {
+        "files": [],
+        "surface": [],
+        "constraints": []
+      },
+      "probes": [],
+      "actions": [
+        {
+          "id": "namenode-transition-to-active",
+          "instances": [
+            "nn1",
+            "nn2"
+          ],
+          "effect_class": "non_retryable",
+          "effect_note": "Planned NameNode transition to active, run as the role account inside an actuator unit.",
+          "actuator": {
+            "executable": "bin/hdfs",
+            "arguments": [
+              "haadmin",
+              "-transitionToActive",
+              "{instance}"
+            ],
+            "user": "odh-hdfs"
+          }
+        },
+        {
+          "id": "namenode-safemode-enter",
+          "instances": [
+            "nn1",
+            "nn2"
+          ],
+          "effect_class": "safely_retransmittable",
+          "effect_note": "Enters HDFS safe mode on the addressed NameNode.",
+          "actuator": {
+            "executable": "bin/hdfs",
+            "arguments": [
+              "dfsadmin",
+              "-safemode",
+              "enter"
+            ],
+            "user": "odh-hdfs"
+          }
+        },
+        {
+          "id": "namenode-safemode-leave",
+          "instances": [
+            "nn1",
+            "nn2"
+          ],
+          "effect_class": "safely_retransmittable",
+          "effect_note": "Leaves HDFS safe mode on the addressed NameNode.",
+          "actuator": {
+            "executable": "bin/hdfs",
+            "arguments": [
+              "dfsadmin",
+              "-safemode",
+              "leave"
+            ],
+            "user": "odh-hdfs"
+          }
+        },
+        {
+          "id": "namenode-save-namespace",
+          "instances": [
+            "nn1",
+            "nn2"
+          ],
+          "effect_class": "observe_first",
+          "effect_note": "Saves the HDFS namespace on the addressed NameNode.",
+          "actuator": {
+            "executable": "bin/hdfs",
+            "arguments": [
+              "dfsadmin",
+              "-saveNamespace"
+            ],
+            "user": "odh-hdfs"
+          }
+        },
+        {
+          "id": "namenode-refresh-nodes",
+          "instances": [
+            "nn1",
+            "nn2"
+          ],
+          "effect_class": "safely_retransmittable",
+          "effect_note": "Re-reads the DataNode exclude file after principal A writes it.",
+          "actuator": {
+            "executable": "bin/hdfs",
+            "arguments": [
+              "dfsadmin",
+              "-refreshNodes"
+            ],
+            "user": "odh-hdfs"
+          }
+        }
+      ],
+      "privileges": [],
+      "ha": []
+    },
+    {
+      "role": "journalnode",
+      "authority": "data_plane",
+      "account": {
+        "name": "odh-hdfs",
+        "group": "odh-hdfs",
+        "creation": "odh_created",
+        "home_required": true
+      },
+      "instances": {
+        "kind": "fixed",
+        "values": [
+          "jn1",
+          "jn2",
+          "jn3"
+        ]
+      },
+      "directories": [
+        {
+          "path": "/etc/hadoop/journalnode/conf",
+          "owner": "root",
+          "group": "root",
+          "mode": "0755",
+          "mount": "local"
+        },
+        {
+          "path": "/var/log/odh-hdfs",
+          "owner": "odh-hdfs",
+          "group": "odh-hdfs",
+          "mode": "0750",
+          "mount": "local"
+        }
+      ],
+      "units": [],
+      "configuration": {
+        "files": [],
+        "surface": [],
+        "constraints": []
+      },
+      "probes": [],
+      "actions": [],
+      "privileges": [],
+      "ha": []
+    },
+    {
+      "role": "datanode",
+      "authority": "data_plane",
+      "account": {
+        "name": "odh-hdfs",
+        "group": "odh-hdfs",
+        "creation": "odh_created",
+        "home_required": true
+      },
+      "instances": {
+        "kind": "variable"
+      },
+      "directories": [
+        {
+          "path": "/etc/hadoop/datanode/conf",
+          "owner": "root",
+          "group": "root",
+          "mode": "0755",
+          "mount": "local"
+        },
+        {
+          "path": "/var/log/odh-hdfs",
+          "owner": "odh-hdfs",
+          "group": "odh-hdfs",
+          "mode": "0750",
+          "mount": "local"
+        }
+      ],
+      "units": [],
+      "configuration": {
+        "files": [],
+        "surface": [],
+        "constraints": []
+      },
+      "probes": [],
+      "actions": [],
+      "privileges": [],
+      "ha": []
+    }
+  ]
+}

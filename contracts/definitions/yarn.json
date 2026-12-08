@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "id": "yarn",
+  "service": "Apache Hadoop YARN",
+  "artifact": "hadoop",
+  "adapter": {
+    "id": "yarn",
+    "major": 1
+  },
+  "packages": {
+    "source": "odh-offline",
+    "names": [
+      "hadoop"
+    ]
+  },
+  "roles": [
+    {
+      "role": "resourcemanager",
+      "authority": "data_plane",
+      "account": {
+        "name": "odh-yarn",
+        "group": "odh-yarn",
+        "creation": "odh_created",
+        "home_required": true
+      },
+      "instances": {
+        "kind": "fixed",
+        "values": [
+          "rm1",
+          "rm2"
+        ]
+      },
+      "directories": [
+        {
+          "path": "/etc/hadoop/resourcemanager/conf",
+          "owner": "root",
+          "group": "root",
+          "mode": "0755",
+          "mount": "local"
+        },
+        {
+          "path": "/var/log/odh-yarn",
+          "owner": "odh-yarn",
+          "group": "odh-yarn",
+          "mode": "0750",
+          "mount": "local"
+        }
+      ],
+      "units": [],
+      "configuration": {
+        "files": [],
+        "surface": [],
+        "constraints": []
+      },
+      "probes": [],
+      "actions": [
+        {
+          "id": "resourcemanager-transition-to-active",
+          "instances": [
+            "rm1",
+            "rm2"
+          ],
+          "effect_class": "non_retryable",
+          "effect_note": "Planned ResourceManager transition to active, run as the role account inside an actuator unit.",
+          "actuator": {
+            "executable": "bin/yarn",
+            "arguments": [
+              "rmadmin",
+              "-transitionToActive",
+              "{instance}"
+            ],
+            "user": "odh-yarn"
+          }
+        },
+        {
+          "id": "resourcemanager-refresh-queues",
+          "instances": [
+            "rm1",
+            "rm2"
+          ],
+          "effect_class": "safely_retransmittable",
+          "effect_note": "Reloads YARN queue definitions after principal A writes the configuration.",
+          "actuator": {
+            "executable": "bin/yarn",
+            "arguments": [
+              "rmadmin",
+              "-refreshQueues"
+            ],
+            "user": "odh-yarn"
+          }
+        }
+      ],
+      "privileges": [],
+      "ha": []
+    },
+    {
+      "role": "nodemanager",
+      "authority": "data_plane",
+      "account": {
+        "name": "odh-yarn",
+        "group": "odh-yarn",
+        "creation": "odh_created",
+        "home_required": true
+      },
+      "instances": {
+        "kind": "variable"
+      },
+      "directories": [
+        {
+          "path": "/etc/hadoop/nodemanager/conf",
+          "owner": "root",
+          "group": "root",
+          "mode": "0755",
+          "mount": "local"
+        },
+        {
+          "path": "/var/log/odh-yarn",
+          "owner": "odh-yarn",
+          "group": "odh-yarn",
+          "mode": "0750",
+          "mount": "local"
+        }
+      ],
+      "units": [],
+      "configuration": {
+        "files": [],
+        "surface": [],
+        "constraints": []
+      },
+      "probes": [],
+      "actions": [],
+      "privileges": [],
+      "ha": []
+    }
+  ]
+}
