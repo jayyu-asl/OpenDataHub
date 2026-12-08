@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 )
@@ -14,6 +15,8 @@ const (
 	objectConfiguration = "configuration"
 
 	previewPath = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/preview"
+	nativePath  = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/native"
+	nativeEntry = nativePath + "/{instance}/{key}"
 	changesPath = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/changes"
 	changePath  = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/changes/{version}"
 
@@ -23,6 +26,12 @@ const (
 type ValuesRequest struct {
 	Baseline  map[string]string            `json:"baseline"`
 	Overrides map[string]map[string]string `json:"overrides,omitempty"`
+}
+
+type NativeRequest struct {
+	Instance string `json:"instance"`
+	Key      string `json:"key"`
+	Value    string `json:"value"`
 }
 
 type SubmitRequest struct {
@@ -115,6 +124,111 @@ func Register(registry *api.Registry, service *Service) {
 	})
 
 	registry.Add(api.Operation{
+		ID:         "addNativeSnippet",
+		Method:     http.MethodPost,
+		Path:       nativePath,
+		Summary:    "Admit one native configuration key for one Service Role Instance, tagged native and validated against the typed surface",
+		Tags:       []string{"configuration"},
+		Grant:      api.Grant{Verb: "write", Object: objectConfiguration},
+		ScopeParam: "cluster",
+		ScopeIn:    api.ScopeInPath,
+		Mutating:   true,
+		Request:    NativeRequest{},
+		Response:   Snippet{},
+		Success:    http.StatusCreated,
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			if service == nil {
+				unavailable(w, r)
+				return
+			}
+			principal, ok := principalOf(w, r)
+			if !ok {
+				return
+			}
+			var request NativeRequest
+			if !decodeNative(w, r, &request) {
+				return
+			}
+			snippet, err := service.AddSnippet(r.Context(), SnippetInput{
+				Cluster:    r.PathValue("cluster"),
+				Definition: r.PathValue("definition"),
+				Role:       r.PathValue("role"),
+				Instance:   request.Instance,
+				Key:        request.Key,
+				Value:      request.Value,
+				Actor:      principal.Identity,
+				Effective:  principal.Effective,
+			})
+			if err != nil {
+				refuse(w, r, err)
+				return
+			}
+			api.WriteJSON(w, r, http.StatusCreated, snippet)
+		},
+	})
+
+	registry.Add(api.Operation{
+		ID:         "removeNativeSnippet",
+		Method:     http.MethodDelete,
+		Path:       nativeEntry,
+		Summary:    "Remove one native configuration key from one Service Role Instance and record the removal as native",
+		Tags:       []string{"configuration"},
+		Grant:      api.Grant{Verb: "write", Object: objectConfiguration},
+		ScopeParam: "cluster",
+		ScopeIn:    api.ScopeInPath,
+		Mutating:   true,
+		Response:   Snippet{},
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			if service == nil {
+				unavailable(w, r)
+				return
+			}
+			principal, ok := principalOf(w, r)
+			if !ok {
+				return
+			}
+			snippet, err := service.RemoveSnippet(r.Context(), SnippetKey{
+				Cluster:    r.PathValue("cluster"),
+				Definition: r.PathValue("definition"),
+				Role:       r.PathValue("role"),
+				Instance:   r.PathValue("instance"),
+				Key:        r.PathValue("key"),
+				Actor:      principal.Identity,
+				Effective:  principal.Effective,
+			})
+			if err != nil {
+				refuse(w, r, err)
+				return
+			}
+			api.WriteJSON(w, r, http.StatusOK, snippet)
+		},
+	})
+
+	registry.Add(api.Operation{
+		ID:         "listNativeSnippets",
+		Method:     http.MethodGet,
+		Path:       nativePath,
+		Summary:    "Read the native snippets of one Service Role, each tagged native with the actor that entered it",
+		Tags:       []string{"configuration"},
+		Grant:      api.Grant{Verb: "read", Object: objectConfiguration},
+		ScopeParam: "cluster",
+		ScopeIn:    api.ScopeInPath,
+		Response:   SnippetList{},
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			if service == nil {
+				unavailable(w, r)
+				return
+			}
+			snippets, err := service.Snippets(r.Context(), r.PathValue("cluster"), r.PathValue("definition"), r.PathValue("role"))
+			if err != nil {
+				refuse(w, r, err)
+				return
+			}
+			api.WriteJSON(w, r, http.StatusOK, snippets)
+		},
+	})
+
+	registry.Add(api.Operation{
 		ID:         "listConfigurationChanges",
 		Method:     http.MethodGet,
 		Path:       changesPath,
@@ -193,6 +307,38 @@ func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	return true
 }
 
+func decodeNative(w http.ResponseWriter, r *http.Request, target any) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		if field := unknownField(err); wholeFileField(field) {
+			api.Fail(w, r, http.StatusBadRequest, api.CodeInvalidRequest, map[string]string{"field": field, "reason": ReasonWholeFileNotAdmitted})
+			return false
+		}
+		api.Fail(w, r, http.StatusBadRequest, api.CodeInvalidRequest, map[string]string{"field": "body"})
+		return false
+	}
+	return true
+}
+
+func unknownField(err error) string {
+	const marker = `unknown field "`
+	message := err.Error()
+	index := strings.Index(message, marker)
+	if index < 0 {
+		return ""
+	}
+	return strings.TrimSuffix(message[index+len(marker):], `"`)
+}
+
+func wholeFileField(field string) bool {
+	switch field {
+	case "file", "contents", "content", "path", "import", "template":
+		return true
+	}
+	return false
+}
+
 func refuse(w http.ResponseWriter, r *http.Request, err error) {
 	var refused *Refusal
 	if errors.As(err, &refused) {
@@ -210,7 +356,7 @@ func refuse(w http.ResponseWriter, r *http.Request, err error) {
 func denialOf(refused *Refusal) (string, map[string]string) {
 	code := api.CodeInvalidRequest
 	switch refused.Reason {
-	case ReasonUnknownRole, ReasonUnknownDefinition, ReasonChangeNotFound:
+	case ReasonUnknownRole, ReasonUnknownDefinition, ReasonChangeNotFound, ReasonSnippetNotFound:
 		code = api.CodeNotFound
 	case ReasonVersionConflict:
 		code = api.CodeConflict
