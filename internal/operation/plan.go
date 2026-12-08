@@ -7,10 +7,13 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 )
 
 type Kind string
+
+const KindComponentOperation Kind = attempt.KindComponentOperation
 
 const (
 	ProbeUnitActive          = "unit_active"
@@ -23,6 +26,10 @@ const (
 	ProbePathPresent         = "path_present"
 	ProbeAgentEnrolled       = "agent_enrolled"
 	ProbePackageInstalled    = "package_installed"
+	ProbeComponentInstalled  = effect.ProbeComponentInstalled
+	ProbeComponentConfigured = effect.ProbeComponentConfigured
+	ProbeComponentServing    = effect.ProbeComponentServing
+	ProbeComponentDrained    = effect.ProbeComponentDrained
 
 	PreflightService      = "privilege-preflight"
 	PreflightInstance     = "listing"
@@ -91,6 +98,10 @@ var probes = map[string]struct{}{
 	ProbePathPresent:         {},
 	ProbeAgentEnrolled:       {},
 	ProbePackageInstalled:    {},
+	ProbeComponentInstalled:  {},
+	ProbeComponentConfigured: {},
+	ProbeComponentServing:    {},
+	ProbeComponentDrained:    {},
 }
 
 var effectClasses = map[string]struct{}{

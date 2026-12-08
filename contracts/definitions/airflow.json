@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "id": "airflow",
+  "service": "Apache Airflow",
+  "artifact": "airflow",
+  "adapter": {
+    "id": "airflow",
+    "major": 1
+  },
+  "packages": {
+    "source": "odh-offline",
+    "names": [
+      "airflow"
+    ]
+  },
+  "roles": [
+    {
+      "role": "airflow-scheduler",
+      "authority": "data_plane",
+      "account": {
+        "name": "odh-airflow",
+        "group": "odh-airflow",
+        "creation": "odh_created",
+        "home_required": false
+      },
+      "instances": {
+        "kind": "fixed",
+        "values": [
+          "af-sch1",
+          "af-sch2"
+        ]
+      },
+      "directories": [
+        {
+          "path": "/etc/airflow/airflow-scheduler/conf",
+          "owner": "root",
+          "group": "root",
+          "mode": "0755",
+          "mount": "local"
+        },
+        {
+          "path": "/var/log/odh-airflow",
+          "owner": "odh-airflow",
+          "group": "odh-airflow",
+          "mode": "0750",
+          "mount": "local"
+        }
+      ],
+      "units": [],
+      "configuration": {
+        "files": [],
+        "surface": [],
+        "constraints": []
+      },
+      "probes": [],
+      "actions": [],
+      "privileges": [],
+      "ha": []
+    }
+  ]
+}

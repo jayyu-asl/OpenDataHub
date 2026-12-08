@@ -2,6 +2,12 @@
 #
 # One line per entry in /etc/sudoers.d/odh-agent, in the same order.
 
+- `/usr/bin/systemctl start odh-airflow-scheduler-af-sch1.service` — Starts odh-airflow-scheduler-af-sch1.service, which runs as the odh-airflow account its own unit declares.
+- `/usr/bin/systemctl stop odh-airflow-scheduler-af-sch1.service` — Stops odh-airflow-scheduler-af-sch1.service, which runs as the odh-airflow account its own unit declares.
+- `/usr/bin/systemctl restart odh-airflow-scheduler-af-sch1.service` — Restarts odh-airflow-scheduler-af-sch1.service, which runs as the odh-airflow account its own unit declares.
+- `/usr/bin/systemctl start odh-airflow-scheduler-af-sch2.service` — Starts odh-airflow-scheduler-af-sch2.service, which runs as the odh-airflow account its own unit declares.
+- `/usr/bin/systemctl stop odh-airflow-scheduler-af-sch2.service` — Stops odh-airflow-scheduler-af-sch2.service, which runs as the odh-airflow account its own unit declares.
+- `/usr/bin/systemctl restart odh-airflow-scheduler-af-sch2.service` — Restarts odh-airflow-scheduler-af-sch2.service, which runs as the odh-airflow account its own unit declares.
 - `/usr/bin/systemctl start odh-namenode-nn1.service` — Starts odh-namenode-nn1.service, which runs as the odh-hdfs account its own unit declares.
 - `/usr/bin/systemctl stop odh-namenode-nn1.service` — Stops odh-namenode-nn1.service, which runs as the odh-hdfs account its own unit declares.
 - `/usr/bin/systemctl restart odh-namenode-nn1.service` — Restarts odh-namenode-nn1.service, which runs as the odh-hdfs account its own unit declares.
@@ -20,24 +26,6 @@
 - `/usr/bin/systemctl start odh-datanode-*.service` — Starts odh-datanode-*.service, which runs as the odh-hdfs account its own unit declares.
 - `/usr/bin/systemctl stop odh-datanode-*.service` — Stops odh-datanode-*.service, which runs as the odh-hdfs account its own unit declares.
 - `/usr/bin/systemctl restart odh-datanode-*.service` — Restarts odh-datanode-*.service, which runs as the odh-hdfs account its own unit declares.
-- `/usr/bin/systemctl start odh-zookeeper-voter-zk1.service` — Starts odh-zookeeper-voter-zk1.service, which runs as the odh-zookeeper account its own unit declares.
-- `/usr/bin/systemctl stop odh-zookeeper-voter-zk1.service` — Stops odh-zookeeper-voter-zk1.service, which runs as the odh-zookeeper account its own unit declares.
-- `/usr/bin/systemctl restart odh-zookeeper-voter-zk1.service` — Restarts odh-zookeeper-voter-zk1.service, which runs as the odh-zookeeper account its own unit declares.
-- `/usr/bin/systemctl start odh-zookeeper-voter-zk2.service` — Starts odh-zookeeper-voter-zk2.service, which runs as the odh-zookeeper account its own unit declares.
-- `/usr/bin/systemctl stop odh-zookeeper-voter-zk2.service` — Stops odh-zookeeper-voter-zk2.service, which runs as the odh-zookeeper account its own unit declares.
-- `/usr/bin/systemctl restart odh-zookeeper-voter-zk2.service` — Restarts odh-zookeeper-voter-zk2.service, which runs as the odh-zookeeper account its own unit declares.
-- `/usr/bin/systemctl start odh-zookeeper-voter-zk3.service` — Starts odh-zookeeper-voter-zk3.service, which runs as the odh-zookeeper account its own unit declares.
-- `/usr/bin/systemctl stop odh-zookeeper-voter-zk3.service` — Stops odh-zookeeper-voter-zk3.service, which runs as the odh-zookeeper account its own unit declares.
-- `/usr/bin/systemctl restart odh-zookeeper-voter-zk3.service` — Restarts odh-zookeeper-voter-zk3.service, which runs as the odh-zookeeper account its own unit declares.
-- `/usr/bin/systemctl start odh-resourcemanager-rm1.service` — Starts odh-resourcemanager-rm1.service, which runs as the odh-yarn account its own unit declares.
-- `/usr/bin/systemctl stop odh-resourcemanager-rm1.service` — Stops odh-resourcemanager-rm1.service, which runs as the odh-yarn account its own unit declares.
-- `/usr/bin/systemctl restart odh-resourcemanager-rm1.service` — Restarts odh-resourcemanager-rm1.service, which runs as the odh-yarn account its own unit declares.
-- `/usr/bin/systemctl start odh-resourcemanager-rm2.service` — Starts odh-resourcemanager-rm2.service, which runs as the odh-yarn account its own unit declares.
-- `/usr/bin/systemctl stop odh-resourcemanager-rm2.service` — Stops odh-resourcemanager-rm2.service, which runs as the odh-yarn account its own unit declares.
-- `/usr/bin/systemctl restart odh-resourcemanager-rm2.service` — Restarts odh-resourcemanager-rm2.service, which runs as the odh-yarn account its own unit declares.
-- `/usr/bin/systemctl start odh-nodemanager-*.service` — Starts odh-nodemanager-*.service, which runs as the odh-yarn account its own unit declares.
-- `/usr/bin/systemctl stop odh-nodemanager-*.service` — Stops odh-nodemanager-*.service, which runs as the odh-yarn account its own unit declares.
-- `/usr/bin/systemctl restart odh-nodemanager-*.service` — Restarts odh-nodemanager-*.service, which runs as the odh-yarn account its own unit declares.
 - `/usr/bin/systemctl start odh-hive-metastore-hms1.service` — Starts odh-hive-metastore-hms1.service, which runs as the odh-hms account its own unit declares.
 - `/usr/bin/systemctl stop odh-hive-metastore-hms1.service` — Stops odh-hive-metastore-hms1.service, which runs as the odh-hms account its own unit declares.
 - `/usr/bin/systemctl restart odh-hive-metastore-hms1.service` — Restarts odh-hive-metastore-hms1.service, which runs as the odh-hms account its own unit declares.
@@ -53,12 +41,24 @@
 - `/usr/bin/systemctl start odh-trino-worker-*.service` — Starts odh-trino-worker-*.service, which runs as the odh-trino account its own unit declares.
 - `/usr/bin/systemctl stop odh-trino-worker-*.service` — Stops odh-trino-worker-*.service, which runs as the odh-trino account its own unit declares.
 - `/usr/bin/systemctl restart odh-trino-worker-*.service` — Restarts odh-trino-worker-*.service, which runs as the odh-trino account its own unit declares.
-- `/usr/bin/systemctl start odh-airflow-scheduler-af-sch1.service` — Starts odh-airflow-scheduler-af-sch1.service, which runs as the odh-airflow account its own unit declares.
-- `/usr/bin/systemctl stop odh-airflow-scheduler-af-sch1.service` — Stops odh-airflow-scheduler-af-sch1.service, which runs as the odh-airflow account its own unit declares.
-- `/usr/bin/systemctl restart odh-airflow-scheduler-af-sch1.service` — Restarts odh-airflow-scheduler-af-sch1.service, which runs as the odh-airflow account its own unit declares.
-- `/usr/bin/systemctl start odh-airflow-scheduler-af-sch2.service` — Starts odh-airflow-scheduler-af-sch2.service, which runs as the odh-airflow account its own unit declares.
-- `/usr/bin/systemctl stop odh-airflow-scheduler-af-sch2.service` — Stops odh-airflow-scheduler-af-sch2.service, which runs as the odh-airflow account its own unit declares.
-- `/usr/bin/systemctl restart odh-airflow-scheduler-af-sch2.service` — Restarts odh-airflow-scheduler-af-sch2.service, which runs as the odh-airflow account its own unit declares.
+- `/usr/bin/systemctl start odh-resourcemanager-rm1.service` — Starts odh-resourcemanager-rm1.service, which runs as the odh-yarn account its own unit declares.
+- `/usr/bin/systemctl stop odh-resourcemanager-rm1.service` — Stops odh-resourcemanager-rm1.service, which runs as the odh-yarn account its own unit declares.
+- `/usr/bin/systemctl restart odh-resourcemanager-rm1.service` — Restarts odh-resourcemanager-rm1.service, which runs as the odh-yarn account its own unit declares.
+- `/usr/bin/systemctl start odh-resourcemanager-rm2.service` — Starts odh-resourcemanager-rm2.service, which runs as the odh-yarn account its own unit declares.
+- `/usr/bin/systemctl stop odh-resourcemanager-rm2.service` — Stops odh-resourcemanager-rm2.service, which runs as the odh-yarn account its own unit declares.
+- `/usr/bin/systemctl restart odh-resourcemanager-rm2.service` — Restarts odh-resourcemanager-rm2.service, which runs as the odh-yarn account its own unit declares.
+- `/usr/bin/systemctl start odh-nodemanager-*.service` — Starts odh-nodemanager-*.service, which runs as the odh-yarn account its own unit declares.
+- `/usr/bin/systemctl stop odh-nodemanager-*.service` — Stops odh-nodemanager-*.service, which runs as the odh-yarn account its own unit declares.
+- `/usr/bin/systemctl restart odh-nodemanager-*.service` — Restarts odh-nodemanager-*.service, which runs as the odh-yarn account its own unit declares.
+- `/usr/bin/systemctl start odh-zookeeper-voter-zk1.service` — Starts odh-zookeeper-voter-zk1.service, which runs as the odh-zookeeper account its own unit declares.
+- `/usr/bin/systemctl stop odh-zookeeper-voter-zk1.service` — Stops odh-zookeeper-voter-zk1.service, which runs as the odh-zookeeper account its own unit declares.
+- `/usr/bin/systemctl restart odh-zookeeper-voter-zk1.service` — Restarts odh-zookeeper-voter-zk1.service, which runs as the odh-zookeeper account its own unit declares.
+- `/usr/bin/systemctl start odh-zookeeper-voter-zk2.service` — Starts odh-zookeeper-voter-zk2.service, which runs as the odh-zookeeper account its own unit declares.
+- `/usr/bin/systemctl stop odh-zookeeper-voter-zk2.service` — Stops odh-zookeeper-voter-zk2.service, which runs as the odh-zookeeper account its own unit declares.
+- `/usr/bin/systemctl restart odh-zookeeper-voter-zk2.service` — Restarts odh-zookeeper-voter-zk2.service, which runs as the odh-zookeeper account its own unit declares.
+- `/usr/bin/systemctl start odh-zookeeper-voter-zk3.service` — Starts odh-zookeeper-voter-zk3.service, which runs as the odh-zookeeper account its own unit declares.
+- `/usr/bin/systemctl stop odh-zookeeper-voter-zk3.service` — Stops odh-zookeeper-voter-zk3.service, which runs as the odh-zookeeper account its own unit declares.
+- `/usr/bin/systemctl restart odh-zookeeper-voter-zk3.service` — Restarts odh-zookeeper-voter-zk3.service, which runs as the odh-zookeeper account its own unit declares.
 - `/usr/bin/systemctl start odh-hdfs-actuator-namenode-transition-to-active@nn1.service` — Starts the actuator unit that runs namenode-transition-to-active on nn1 as odh-hdfs. Planned NameNode transition to active, run as the role account inside an actuator unit.
 - `/usr/bin/systemctl stop odh-hdfs-actuator-namenode-transition-to-active@nn1.service` — Stops the actuator unit that runs namenode-transition-to-active on nn1 as odh-hdfs. Planned NameNode transition to active, run as the role account inside an actuator unit.
 - `/usr/bin/systemctl start odh-hdfs-actuator-namenode-transition-to-active@nn2.service` — Starts the actuator unit that runs namenode-transition-to-active on nn2 as odh-hdfs. Planned NameNode transition to active, run as the role account inside an actuator unit.
@@ -87,3 +87,9 @@
 - `/usr/bin/systemctl stop odh-yarn-actuator-resourcemanager-refresh-queues@rm1.service` — Stops the actuator unit that runs resourcemanager-refresh-queues on rm1 as odh-yarn. Reloads YARN queue definitions after principal A writes the configuration.
 - `/usr/bin/systemctl start odh-yarn-actuator-resourcemanager-refresh-queues@rm2.service` — Starts the actuator unit that runs resourcemanager-refresh-queues on rm2 as odh-yarn. Reloads YARN queue definitions after principal A writes the configuration.
 - `/usr/bin/systemctl stop odh-yarn-actuator-resourcemanager-refresh-queues@rm2.service` — Stops the actuator unit that runs resourcemanager-refresh-queues on rm2 as odh-yarn. Reloads YARN queue definitions after principal A writes the configuration.
+- `/usr/bin/systemctl start odh-zookeeper-actuator-zookeeper-snapshot@zk1.service` — Starts the actuator unit that runs zookeeper-snapshot on zk1 as odh-zookeeper. Takes a ZooKeeper snapshot on the addressed voter through its actuator unit.
+- `/usr/bin/systemctl stop odh-zookeeper-actuator-zookeeper-snapshot@zk1.service` — Stops the actuator unit that runs zookeeper-snapshot on zk1 as odh-zookeeper. Takes a ZooKeeper snapshot on the addressed voter through its actuator unit.
+- `/usr/bin/systemctl start odh-zookeeper-actuator-zookeeper-snapshot@zk2.service` — Starts the actuator unit that runs zookeeper-snapshot on zk2 as odh-zookeeper. Takes a ZooKeeper snapshot on the addressed voter through its actuator unit.
+- `/usr/bin/systemctl stop odh-zookeeper-actuator-zookeeper-snapshot@zk2.service` — Stops the actuator unit that runs zookeeper-snapshot on zk2 as odh-zookeeper. Takes a ZooKeeper snapshot on the addressed voter through its actuator unit.
+- `/usr/bin/systemctl start odh-zookeeper-actuator-zookeeper-snapshot@zk3.service` — Starts the actuator unit that runs zookeeper-snapshot on zk3 as odh-zookeeper. Takes a ZooKeeper snapshot on the addressed voter through its actuator unit.
+- `/usr/bin/systemctl stop odh-zookeeper-actuator-zookeeper-snapshot@zk3.service` — Stops the actuator unit that runs zookeeper-snapshot on zk3 as odh-zookeeper. Takes a ZooKeeper snapshot on the addressed voter through its actuator unit.
