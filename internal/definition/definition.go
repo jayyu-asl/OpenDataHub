@@ -19,6 +19,9 @@ const (
 	CodeDuplicate          = "duplicate_definition"
 	CodeNoDefinitions      = "no_definitions"
 	CodeUnknownDefinition  = "unknown_definition"
+	CodeDocumentMissing    = "document_missing"
+	CodePinMismatch        = "pin_mismatch"
+	CodeAdapterPinMismatch = "adapter_pin_mismatch"
 
 	AuthorityDataPlane  = "data_plane"
 	AuthorityFoundation = "foundation"

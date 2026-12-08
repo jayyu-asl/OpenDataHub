@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
+	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
@@ -36,6 +37,9 @@ func recordedVerification(t *testing.T) distribution.Verification {
 		Artifacts: []distribution.Artifact{
 			testArtifact(t, "one", media.Bundles[0].Entries),
 			testArtifact(t, "two", media.Bundles[1].Entries),
+		},
+		Definitions: []definition.Pin{
+			testDefinitionPin(),
 		},
 		PlacedDocuments: []distribution.Document{
 			{ID: "role-manifest", Digest: documentDigest([]byte("{}\n"))},

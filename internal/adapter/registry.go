@@ -41,9 +41,11 @@ func (r *Registry) Select(identity definition.Identity) (Adapter, error) {
 	}
 
 	detail := "required=" + fmt.Sprint(identity.Major)
+	params := map[string]string{ParamRequired: fmt.Sprint(identity.Major), ParamPresent: ""}
 	for _, known := range r.adapters {
 		if known.Identity().ID == identity.ID {
 			detail += " present=" + fmt.Sprint(known.Identity().Major)
+			params[ParamPresent] = fmt.Sprint(known.Identity().Major)
 			break
 		}
 	}
@@ -52,6 +54,7 @@ func (r *Registry) Select(identity definition.Identity) (Adapter, error) {
 		Definition: identity.ID,
 		Field:      "major",
 		Detail:     detail,
+		Params:     params,
 	}
 }
 

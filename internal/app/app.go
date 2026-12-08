@@ -24,20 +24,21 @@ import (
 )
 
 type Dependencies struct {
-	Store     *store.DB
-	Auth      *auth.Service
-	Identity  *keystore.Identity
-	UI        http.Handler
-	Epoch     *epoch.Service
-	Inventory *inventory.Service
-	Operation *operation.Service
-	Coverage  *coverage.Service
-	Preflight *privilegepreflight.Service
-	Bootstrap *bootstrap.Service
-	RolePrep  *roleprep.Service
-	Delivery  *delivery.Service
-	Handoff   *handoff.Service
-	Compat    *compat.Service
+	Store       *store.DB
+	Auth        *auth.Service
+	Identity    *keystore.Identity
+	UI          http.Handler
+	Epoch       *epoch.Service
+	Inventory   *inventory.Service
+	Operation   *operation.Service
+	Coverage    *coverage.Service
+	Preflight   *privilegepreflight.Service
+	Bootstrap   *bootstrap.Service
+	RolePrep    *roleprep.Service
+	Delivery    *delivery.Service
+	Handoff     *handoff.Service
+	Compat      *compat.Service
+	Definitions *DefinitionPins
 }
 
 func Registry(deps Dependencies) *api.Registry {
@@ -68,6 +69,7 @@ func assemble(deps Dependencies, document bool) *api.Registry {
 	}
 	handoff.Register(registry, deps.Handoff)
 	compat.Register(registry, deps.Compat)
+	registerDefinitionPins(registry, deps.Definitions)
 	if deps.UI != nil {
 		registry.SetFallback(deps.UI)
 	}

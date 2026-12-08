@@ -63,6 +63,9 @@ func TestARegistryRefusesAnIdentityNoAdapterDeclaresNamingBothMajors(t *testing.
 	if !strings.Contains(refusal.Detail, "required=2") || !strings.Contains(refusal.Detail, "present=1") {
 		t.Fatalf("detail = %q, want the required and the present major named", refusal.Detail)
 	}
+	if refusal.Params[adapter.ParamRequired] != "2" || refusal.Params[adapter.ParamPresent] != "1" {
+		t.Fatalf("params = %v, want the required and the present major as tokens", refusal.Params)
+	}
 }
 
 func TestARegistryNamesNoPresentMajorForADefinitionItNeverCarries(t *testing.T) {
@@ -78,6 +81,9 @@ func TestARegistryNamesNoPresentMajorForADefinitionItNeverCarries(t *testing.T) 
 	}
 	if !strings.Contains(refusal.Detail, "required=1") || strings.Contains(refusal.Detail, "present=") {
 		t.Fatalf("detail = %q, want the required major alone when no major is present", refusal.Detail)
+	}
+	if refusal.Params[adapter.ParamRequired] != "1" || refusal.Params[adapter.ParamPresent] != "" {
+		t.Fatalf("params = %v, want the required major and an empty present major", refusal.Params)
 	}
 }
 

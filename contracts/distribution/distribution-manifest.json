@@ -356,6 +356,17 @@
       ]
     }
   ],
+  "definitions": [
+    {
+      "id": "zookeeper",
+      "major": 1,
+      "adapter": {
+        "id": "zookeeper",
+        "major": 1
+      },
+      "document": "sha256:105b24de39db6cf3dac51652e45a2bd2fe6b1f7778c5d03ed80840dfd3a04a9f"
+    }
+  ],
   "placed_documents": [
     {
       "id": "role-manifest",
