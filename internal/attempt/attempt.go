@@ -14,6 +14,7 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/observation"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
@@ -188,6 +189,7 @@ type ResultInput struct {
 	RefusalKind         string
 	Probe               string
 	ObservedState       string
+	Observation         *observation.Observation
 	MissingPrivileges   []string
 	EffectivePrivileges []string
 	Operation           string
