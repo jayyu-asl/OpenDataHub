@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter/zookeeper"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentchannel"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
@@ -233,7 +234,13 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "delivery: " + err.Error()}
 	}
 
-	componentService, err := componentSource(definitions, inventoryService, attempts, operations)
+	payloadRoot := ""
+	if distributed {
+		if reference, err := signed.Manifest.Resolve(zookeeper.Artifact); err == nil {
+			payloadRoot = reference.PayloadRoot
+		}
+	}
+	componentService, err := componentSource(database, definitions, inventoryService, attempts, operations, payloadRoot)
 	if err != nil {
 		return Refusal{Reason: "component: " + err.Error()}
 	}
@@ -306,8 +313,8 @@ func distributionManifest(cfg config.Config, trust distribution.Trust) (distribu
 	return signed, true, nil
 }
 
-func componentSource(definitions definition.Registry, inventoryService *inventory.Service, attempts *attempt.Manager, operations *operation.Service) (*component.Service, error) {
-	adapters, err := adapter.NewRegistry()
+func componentSource(database *store.DB, definitions definition.Registry, inventoryService *inventory.Service, attempts *attempt.Manager, operations *operation.Service, payloadRoot string) (*component.Service, error) {
+	adapters, err := componentAdapters(definitions, payloadRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -317,7 +324,21 @@ func componentSource(definitions definition.Registry, inventoryService *inventor
 		Operations:  operations,
 		Definitions: definitions,
 		Adapters:    adapters,
+		DB:          database,
 	})
+}
+
+func componentAdapters(definitions definition.Registry, payloadRoot string) (*adapter.Registry, error) {
+	identity := definition.Identity{ID: zookeeper.ID, Major: zookeeper.Version}
+	declaration, declared := definitions.Lookup(identity)
+	if !declared {
+		return adapter.NewRegistry()
+	}
+	selected, err := zookeeper.New(declaration, zookeeper.Options{PayloadRoot: payloadRoot})
+	if err != nil {
+		return nil, err
+	}
+	return adapter.NewRegistry(selected)
 }
 
 func definitionRegistry(cfg config.Config, signed distribution.SignedManifest, distributed bool) (definition.Registry, error) {

@@ -365,6 +365,23 @@ ALTER TABLE attempt ADD COLUMN IF NOT EXISTS refusal_missing_list varchar(255) N
     CONSTRAINT host_role_data_path_host FOREIGN KEY (host_id) REFERENCES host (host_id)
 );
 `},
+		{Version: "1600", Name: "role_instance_state", SQL: `CREATE TABLE IF NOT EXISTS role_instance_state (
+    cluster_name      varchar(128) NOT NULL,
+    host              varchar(128) NOT NULL,
+    service           varchar(128) NOT NULL,
+    definition_major  integer      NOT NULL,
+    role              varchar(128) NOT NULL,
+    instance          varchar(128) NOT NULL,
+    state             varchar(64)  NOT NULL,
+    observed_state    varchar(64)  NOT NULL,
+    evidence_digest   varchar(64)  NOT NULL,
+    operation_id      varchar(64),
+    updated_at        timestamptz  NOT NULL DEFAULT now(),
+    PRIMARY KEY (cluster_name, host, service, definition_major, role, instance),
+    CONSTRAINT role_instance_state_present CHECK (state <> ''),
+    CONSTRAINT role_instance_state_operation FOREIGN KEY (operation_id) REFERENCES operation (operation_id)
+);
+`},
 		{Version: "1610", Name: "configuration_group", SQL: `CREATE TABLE IF NOT EXISTS configuration_group (
     cluster_name     varchar(255) NOT NULL,
     definition_id    varchar(255) NOT NULL,
@@ -834,6 +851,23 @@ DEALLOCATE PREPARE odh_attempt_refusal_missing_list_stmt;
     PRIMARY KEY (host_id, role, instance),
     CONSTRAINT host_role_data_path_present CHECK (path <> '' AND mount_point <> ''),
     CONSTRAINT host_role_data_path_host_reference FOREIGN KEY (host_id) REFERENCES host (host_id)
+) ENGINE = InnoDB;
+`},
+		{Version: "1600", Name: "role_instance_state", SQL: `CREATE TABLE IF NOT EXISTS role_instance_state (
+    cluster_name      varchar(128) NOT NULL,
+    host              varchar(128) NOT NULL,
+    service           varchar(128) NOT NULL,
+    definition_major  int          NOT NULL,
+    role              varchar(128) NOT NULL,
+    instance          varchar(128) NOT NULL,
+    state             varchar(64)  NOT NULL,
+    observed_state    varchar(64)  NOT NULL,
+    evidence_digest   varchar(64)  NOT NULL,
+    operation_id      varchar(64),
+    updated_at        datetime(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (cluster_name, host, service, definition_major, role, instance),
+    CONSTRAINT role_instance_state_present CHECK (state <> ''),
+    CONSTRAINT role_instance_state_operation_reference FOREIGN KEY (operation_id) REFERENCES operation (operation_id)
 ) ENGINE = InnoDB;
 `},
 		{Version: "1610", Name: "configuration_group", SQL: `CREATE TABLE IF NOT EXISTS configuration_group (

@@ -1,17 +1,26 @@
 package t0_test
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
+	"fmt"
+	"net/http"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter/zookeeper"
+	"github.com/jayyu-asl/OpenDataHub/internal/app"
+	"github.com/jayyu-asl/OpenDataHub/internal/component"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
+	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
+	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
@@ -22,7 +31,245 @@ const (
 	t0DefinitionID       = "zookeeper"
 	t0Distribution       = "../../contracts/distribution/distribution-manifest.json"
 	t0DistributionSchema = "../../contracts/distribution/distribution-manifest.schema.json"
+
+	zkT0Image       = "odh-t0-core9p:1"
+	zkT0Payload     = "/opt/zookeeper"
+	zkT0Root        = "/srv"
+	zkT0Role        = "zookeeper-voter"
+	zkT0Instance    = "zk1"
+	zkT0Host        = "zookeeper-host.example.test"
+	zkT0Fingerprint = "SHA256:2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a"
+	zkT0Budget      = 90 * time.Second
+	zkT0Config      = "/etc/zookeeper/zookeeper-voter/conf"
 )
+
+const zkT0Dockerfile = `FROM rockylinux:9
+RUN dnf install -y -q java-17-openjdk-headless nmap-ncat tar gzip && dnf clean all
+RUN curl -fsSL https://archive.apache.org/dist/zookeeper/zookeeper-3.9.2/apache-zookeeper-3.9.2-bin.tar.gz -o /tmp/zookeeper.tar.gz \
+ && tar -xzf /tmp/zookeeper.tar.gz -C /opt \
+ && mv /opt/apache-zookeeper-3.9.2-bin /opt/zookeeper \
+ && rm -f /tmp/zookeeper.tar.gz
+RUN groupadd -r odh-zookeeper && useradd -r -g odh-zookeeper -M -s /sbin/nologin odh-zookeeper
+`
+
+type zkT0Container struct {
+	name string
+}
+
+func startZKT0Container(t *testing.T) *zkT0Container {
+	t.Helper()
+
+	buildT0Image(t, zkT0Image, zkT0Dockerfile, nil)
+	name := fmt.Sprintf("odh-t0-core9p-%d", time.Now().UnixNano())
+	output, err := exec.Command(containerEngine, "run", "-d", "--network", "host", "--name", name, zkT0Image, "sleep", "infinity").CombinedOutput()
+	if err != nil {
+		t.Fatalf("the CORE-9P self-check could not start its ZooKeeper container: %v\n%s", err, output)
+	}
+	t.Cleanup(func() { _ = exec.Command(containerEngine, "rm", "-f", name).Run() })
+	return &zkT0Container{name: name}
+}
+
+func (c *zkT0Container) exec(t *testing.T, stdin []byte, argv ...string) adapter.Result {
+	t.Helper()
+
+	arguments := []string{"exec"}
+	if stdin != nil {
+		arguments = append(arguments, "-i")
+	}
+	arguments = append(arguments, c.name)
+	arguments = append(arguments, argv...)
+	command := exec.Command(containerEngine, arguments...)
+	if stdin != nil {
+		command.Stdin = bytes.NewReader(stdin)
+	}
+	var stdout, stderr bytes.Buffer
+	command.Stdout = &stdout
+	command.Stderr = &stderr
+	err := command.Run()
+	result := adapter.Result{Stdout: stdout.String(), Stderr: stderr.String()}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		result.ExitCode = exit.ExitCode()
+		return result
+	}
+	if err != nil {
+		t.Fatalf("docker exec %v: %v", argv, err)
+	}
+	return result
+}
+
+func (c *zkT0Container) write(t *testing.T, path, content string) {
+	t.Helper()
+
+	if result := c.exec(t, []byte(content), "sh", "-c", "cat > "+path); result.ExitCode != 0 {
+		t.Fatalf("write %s: %s%s", path, result.Stdout, result.Stderr)
+	}
+}
+
+type zkT0Target struct {
+	container *zkT0Container
+}
+
+func (t zkT0Target) Run(ctx context.Context, argv []string, stdin []byte) (adapter.Result, error) {
+	arguments := []string{"exec"}
+	if stdin != nil {
+		arguments = append(arguments, "-i")
+	}
+	arguments = append(arguments, t.container.name)
+	arguments = append(arguments, argv...)
+	command := exec.CommandContext(ctx, containerEngine, arguments...)
+	if stdin != nil {
+		command.Stdin = bytes.NewReader(stdin)
+	}
+	var stdout, stderr bytes.Buffer
+	command.Stdout = &stdout
+	command.Stderr = &stderr
+	err := command.Run()
+	result := adapter.Result{Stdout: stdout.String(), Stderr: stderr.String()}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		result.ExitCode = exit.ExitCode()
+		return result, nil
+	}
+	if err != nil {
+		return adapter.Result{}, err
+	}
+	return result, nil
+}
+
+func zkT0Configuration(index string) string {
+	return fmt.Sprintf(`tickTime=2000
+initLimit=10
+syncLimit=5
+admin.enableServer=false
+dataDir=%s/zk%s/var/lib/zookeeper
+clientPort=2181
+clientPortAddress=127.0.0.%s
+server.1=127.0.0.1:2888:3888
+server.2=127.0.0.2:2888:3888
+server.3=127.0.0.3:2888:3888
+`, zkT0Root, index, index)
+}
+
+func (c *zkT0Container) prepareEnsemble(t *testing.T) {
+	t.Helper()
+
+	for _, index := range []string{"1", "2", "3"} {
+		root := zkT0Root + "/zk" + index
+		if result := c.exec(t, nil, "install", "-d", "-m", "0755", "-o", "root", "-g", "root", root+zkT0Config); result.ExitCode != 0 {
+			t.Fatalf("create the zk%s configuration directory: %s", index, result.Stderr)
+		}
+		if result := c.exec(t, nil, "install", "-d", "-m", "0755", "-o", "odh-zookeeper", "-g", "odh-zookeeper", root+"/var/lib/zookeeper"); result.ExitCode != 0 {
+			t.Fatalf("create the zk%s data directory: %s", index, result.Stderr)
+		}
+		c.write(t, root+zkT0Config+"/zoo.cfg", zkT0Configuration(index))
+		c.write(t, root+"/var/lib/zookeeper/myid", index+"\n")
+		_, _ = exec.Command(containerEngine, "exec", "-i", c.name, zkT0Payload+"/bin/zkServer.sh", "--config", root+zkT0Config, "start").CombinedOutput()
+	}
+}
+
+func (c *zkT0Container) serving(t *testing.T, address string) bool {
+	t.Helper()
+
+	result := c.exec(t, []byte("srvr"), "nc", "-w", "3", address, "2181")
+	return result.ExitCode == 0 && strings.Contains(result.Stdout, "Mode:")
+}
+
+func (c *zkT0Container) waitForQuorum(t *testing.T) {
+	t.Helper()
+
+	deadline := time.Now().Add(zkT0Budget)
+	for time.Now().Before(deadline) {
+		if c.serving(t, "127.0.0.1") && c.serving(t, "127.0.0.2") && c.serving(t, "127.0.0.3") {
+			return
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	t.Fatalf("the three ZooKeeper voters did not all answer srvr within %s", zkT0Budget)
+}
+
+func zkT0ComponentPath(hostID, suffix string) string {
+	return "/api/v1/clusters/" + t0Cluster + "/hosts/" + hostID + "/components/" + t0DefinitionID +
+		"/roles/" + zkT0Role + "/instances/" + zkT0Instance + suffix
+}
+
+func zkT0PlaceHost(t *testing.T, f *fixture, token string) string {
+	t.Helper()
+
+	status, body := f.do(t, f.client, http.MethodPost, "/api/v1/clusters", map[string]any{"name": t0Cluster}, bearerHeader(token))
+	if status != http.StatusCreated {
+		t.Fatalf("create the cluster = %d (%s)", status, body)
+	}
+	status, body = f.do(t, f.client, http.MethodPost, "/api/v1/clusters/"+t0Cluster+"/hosts", map[string]any{
+		"dns_name":                 zkT0Host,
+		"ssh_host_key_fingerprint": zkT0Fingerprint,
+		"intended_roles":           []map[string]any{{"role": zkT0Role, "instance": zkT0Instance}},
+	}, bearerHeader(token))
+	if status != http.StatusCreated {
+		t.Fatalf("place the zookeeper role instance = %d (%s)", status, body)
+	}
+	var host struct {
+		HostID string `json:"host_id"`
+	}
+	if err := json.Unmarshal([]byte(body), &host); err != nil || host.HostID == "" {
+		t.Fatalf("decode the placed host %q: %v", body, err)
+	}
+	return host.HostID
+}
+
+func zkT0Drive(t *testing.T, f *fixture, token, hostID, operation, key string) component.RunReport {
+	t.Helper()
+
+	status, body := f.do(t, f.client, http.MethodPost, zkT0ComponentPath(hostID, "/operations"), map[string]any{
+		"idempotency_key": key,
+		"operation":       operation,
+	}, bearerHeader(token))
+	if status != http.StatusAccepted {
+		t.Fatalf("submit %s = %d (%s)", operation, status, body)
+	}
+	var submitted struct {
+		OperationID string `json:"operation_id"`
+	}
+	if err := json.Unmarshal([]byte(submittedRecord(t, body)), &submitted); err != nil || submitted.OperationID == "" {
+		t.Fatalf("decode the submitted %s operation: %v", operation, err)
+	}
+	status, body = f.do(t, f.client, http.MethodPost,
+		zkT0ComponentPath(hostID, "/operations/"+submitted.OperationID+"/execution"), nil, bearerHeader(token))
+	if status != http.StatusOK {
+		t.Fatalf("run %s = %d (%s)", operation, status, body)
+	}
+	var report component.RunReport
+	if err := json.Unmarshal([]byte(body), &report); err != nil {
+		t.Fatalf("decode the %s report %q: %v", operation, body, err)
+	}
+	return report
+}
+
+func submittedRecord(t *testing.T, body string) string {
+	t.Helper()
+
+	var envelope struct {
+		Operation json.RawMessage `json:"operation"`
+	}
+	if err := json.Unmarshal([]byte(body), &envelope); err != nil || len(envelope.Operation) == 0 {
+		t.Fatalf("the submission carries no operation record: %q", body)
+	}
+	return string(envelope.Operation)
+}
+
+func zkT0State(t *testing.T, f *fixture, token, hostID string) component.RoleInstanceState {
+	t.Helper()
+
+	status, body := f.do(t, f.client, http.MethodGet, zkT0ComponentPath(hostID, "/state"), nil, bearerHeader(token))
+	if status != http.StatusOK {
+		t.Fatalf("read the role-instance state = %d (%s)", status, body)
+	}
+	var state component.RoleInstanceState
+	if err := json.Unmarshal([]byte(body), &state); err != nil {
+		t.Fatalf("decode the role-instance state %q: %v", body, err)
+	}
+	return state
+}
 
 func runCORE9P(t *testing.T) {
 	clearRecord(t, t0CaseCORE9P)
@@ -30,50 +277,90 @@ func runCORE9P(t *testing.T) {
 	observed := make([]string, 0, 8)
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		engine := string(db.Engine())
-		f := newFixture(t, db, "")
+		container := startZKT0Container(t)
+		container.prepareEnsemble(t)
+		container.waitForQuorum(t)
+
+		f := newFixture(t, db, "", withServices(func(t *testing.T, parts fixtureParts) (app.Dependencies, error) {
+			registry, err := definition.LoadPinned(t0Definitions, t0DefinitionSchema, t0Pins(t))
+			if err != nil {
+				return app.Dependencies{}, err
+			}
+			declaration, declared := registry.Lookup(zookeeper.Identity())
+			if !declared {
+				return app.Dependencies{}, fmt.Errorf("the shipped definitions carry no zookeeper")
+			}
+			selected, err := zookeeper.New(declaration, zookeeper.Options{PayloadRoot: zkT0Payload, Root: zkT0Root})
+			if err != nil {
+				return app.Dependencies{}, err
+			}
+			adapters, err := adapter.NewRegistry(selected)
+			if err != nil {
+				return app.Dependencies{}, err
+			}
+			service, err := component.New(component.Options{
+				Inventory:   parts.Inventory,
+				Attempts:    parts.Attempts,
+				Operations:  parts.Operations,
+				Definitions: registry,
+				Adapters:    adapters,
+				DB:          parts.DB,
+				Target: func(context.Context, inventory.Host) (adapter.Target, error) {
+					return zkT0Target{container: container}, nil
+				},
+			})
+			if err != nil {
+				return app.Dependencies{}, err
+			}
+			return app.Dependencies{Component: service}, nil
+		}))
 		f.take(t)
+		f.bootstrap(t)
+		token := f.createToken(t, f.client, f.signIn(t, f.client, t0Actor, t0Password))
+		hostID := zkT0PlaceHost(t, f, token)
 
-		registry, err := definition.LoadPinned(t0Definitions, t0DefinitionSchema, t0Pins(t))
-		if err != nil {
-			t.Fatalf("load the shipped definitions: %v", err)
+		installed := zkT0Drive(t, f, token, hostID, "install", "core9p-install-1")
+		if installed.State != operation.StateCompleted || len(installed.Steps) != 1 {
+			t.Fatalf("the install run = %+v", installed)
 		}
-		if registry.Len() == 0 {
-			t.Fatalf("the definitions directory carries no definition")
+		if installed.Steps[0].ObservedState != effect.StateInstalled || !installed.Steps[0].Satisfies {
+			t.Fatalf("the install step = %+v", installed.Steps[0])
 		}
-		shipped, found := registry.Lookup(definition.Identity{ID: t0DefinitionID, Major: definition.SupportedMajor})
-		if !found {
-			t.Fatalf("the definitions directory carries no %s at major %d", t0DefinitionID, definition.SupportedMajor)
-		}
-		voter, declared := shipped.Role("zookeeper-voter")
-		if !declared || len(voter.Configuration.Surface) == 0 || voter.Configuration.EffectiveProbe == "" || len(voter.Probes) == 0 || len(voter.HA) == 0 || len(voter.Actions) == 0 {
-			t.Fatalf("the shipped definition declares %+v", voter)
-		}
-
-		malformed := copyDefinition(t, func(document map[string]any) {
-			role := document["roles"].([]any)[0].(map[string]any)
-			delete(role["account"].(map[string]any), "creation")
-		})
-		malformedRefusal := loadRefusal(t, malformed)
-		if malformedRefusal.Code != definition.CodeSchema || malformedRefusal.Field != "roles[0].account.creation" || malformedRefusal.Definition != t0DefinitionID {
-			t.Fatalf("the malformed definition was refused with %+v", malformedRefusal)
-		}
-		if partial, err := definition.LoadPinned(malformed, filepath.Join(malformed, "definition.schema.json"), pinnedDocument(t, malformed)); err == nil || partial.Len() != 0 {
-			t.Fatalf("a refused directory loaded %d definitions (%v)", partial.Len(), err)
+		again := zkT0Drive(t, f, token, hostID, "install", "core9p-install-2")
+		if again.State != operation.StateCompleted || again.Steps[0].ObservedState != effect.StateUnchanged || !again.Steps[0].Satisfies {
+			t.Fatalf("the second install = %+v", again)
 		}
 
-		future := copyDefinition(t, func(document map[string]any) {
-			document["schema_version"] = 2
-		})
-		futureRefusal := loadRefusal(t, future)
-		if futureRefusal.Code != definition.CodeUnimplementedMajor || futureRefusal.Params[definition.ParamRequired] != "1" || futureRefusal.Params[definition.ParamPresent] != "2" {
-			t.Fatalf("the definition at another major was refused with %+v", futureRefusal)
+		serving := zkT0Drive(t, f, token, hostID, "observe", "core9p-observe-1")
+		if serving.State != operation.StateCompleted || serving.Steps[0].ObservedState != effect.StateServing || !serving.Steps[0].Satisfies {
+			t.Fatalf("the observe run = %+v", serving)
+		}
+
+		drained := zkT0Drive(t, f, token, hostID, "drain", "core9p-drain-1")
+		if drained.State != operation.StateCompleted || drained.Steps[0].ObservedState != effect.StateDrained || !drained.Steps[0].Satisfies {
+			t.Fatalf("the drain run = %+v", drained)
+		}
+
+		state := zkT0State(t, f, token, hostID)
+		if state.State != component.StateMaintenance || state.ObservedState != effect.StateDrained {
+			t.Fatalf("the recorded role-instance state = %+v, want maintenance", state)
+		}
+		if state.EvidenceDigest != drained.Steps[0].EvidenceDigest {
+			t.Fatalf("the state digest %q is not the drain observation %q", state.EvidenceDigest, drained.Steps[0].EvidenceDigest)
+		}
+		if container.serving(t, "127.0.0.1") {
+			t.Fatalf("zk1 still answers srvr after the drain reported drained")
+		}
+		if !container.serving(t, "127.0.0.2") || !container.serving(t, "127.0.0.3") {
+			t.Fatalf("the two remaining voters no longer answer srvr, so the quorum was lost")
 		}
 
 		observed = append(observed,
-			engine+": the manager fixture took the controller epoch and the shipped directory loaded "+t0DefinitionID+" at major 1 with its surface, effective probe, HA prerequisites and native action declared",
-			engine+": a document whose account carried no creation value was refused with code "+malformedRefusal.Code+" naming the definition "+malformedRefusal.Definition+" and the field "+malformedRefusal.Field+", and nothing was partially loaded",
-			engine+": a document carrying schema_version 2 was refused before any field was parsed, naming the required major 1 and the present major 2",
-			engine+": the refused directory returned no definition at all, so the manager refuses start-up instead of serving a partial set",
+			engine+": the inventory API placed "+zkT0Role+"/"+zkT0Instance+" on the container host and the component API installed it, reporting "+effect.StateInstalled+" and then "+effect.StateUnchanged+" on a second run",
+			engine+": the observe route reported "+effect.StateServing+" with evidence digest "+serving.Steps[0].EvidenceDigest+" only while the voter answered srvr on the client protocol",
+			engine+": the drain route stopped the voter, reported "+effect.StateDrained+" and the state route then read "+state.State+" with that observation's digest",
+			engine+": after the drain zk1 no longer answered srvr while zk2 and zk3 still did, so the two remaining voters kept the quorum",
+			engine+": the docker-exec target stands in for the verified SSH route; the container has no systemd, so the drain stopped the payload's zkServer.sh rather than the unit through principal B, and the production target binder is not exercised",
 		)
 	})
 
@@ -81,48 +368,16 @@ func runCORE9P(t *testing.T) {
 		started:            time.Now().UTC(),
 		Case:               t0CaseCORE9P,
 		Tier:               "T0",
-		Substrate:          "containers on a developer workstation or CI with one management database process per engine and the Manager's own in-process fixture over the shipped definition directory; container behaviour is not the admitted operating system's behaviour",
+		Substrate:          "a rockylinux:9 container running Apache ZooKeeper 3.9.2 as a three-server loopback ensemble, driven by the Manager's in-process T0 fixture over its authenticated API on one management database process per engine, with a docker-exec target bound in place of the verified SSH route; container behaviour is not the admitted operating system's behaviour",
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
-		WhatItProves:       "The definition contract slice only. In the Manager's T0 fixture on both management engines the shipped definition directory loads at major 1 with its Service Role, typed surface, effective probe, HA prerequisites and native action declared, a document with a malformed field is refused whole while naming the definition and the field, and a document at an unimplemented major is refused before any field is parsed while naming the required and the present major.",
-		WhatItDoesNotProve: "Container behaviour is not the admitted operating system's behaviour, and no component behaviour is exercised: no package is installed, no directory is created, no unit exists, no ZooKeeper process runs, no quorum is formed, no probe is executed and no actuator runs as the role account. The cross-field product rules, the rendered configuration, the drift comparison and the native action are proved only by a run that carries them, and container output never enters the evidence ledger.",
+		WhatItProves:       "Through the authenticated Manager API on both management engines the shipped zookeeper definition and adapter placed the zookeeper-voter/zk1 role instance on a container host, installed the component (installed, then unchanged on a second run), observed it as serving only while it answered the client protocol, drained it after requiring the remaining voters to keep a quorum, reported drained only once the stopped instance no longer answered, and recorded the role-instance state as maintenance rather than failed while the two remaining voters kept the quorum.",
+		WhatItDoesNotProve: "Container behaviour is not the admitted operating system's behaviour: the container has no systemd, so the drain stopped the payload's zkServer.sh rather than the unit through the principal-B control path; the docker-exec target stands in for the verified SSH route and the production component service keeps its target binder unbound, which returns a typed target_unbound refusal. No verified SSH route, offline-repository package installation, account creation, systemd unit, principal-B admission, T1 guest or evidence-ledger row is exercised.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),
 		Run:                "go test -count=1 -run TestT0SelfChecks/CORE-9P ./tests/t0",
 		Observed:           observed,
 	})
-}
-
-func copyDefinition(t *testing.T, mutate func(document map[string]any)) string {
-	t.Helper()
-
-	source, err := os.ReadFile(t0DefinitionSchema)
-	if err != nil {
-		t.Fatalf("read the definition schema: %v", err)
-	}
-	documentSource, err := os.ReadFile(filepath.Join(t0Definitions, t0DefinitionID+".json"))
-	if err != nil {
-		t.Fatalf("read the shipped definition: %v", err)
-	}
-
-	var document map[string]any
-	if err := json.Unmarshal(documentSource, &document); err != nil {
-		t.Fatalf("decode the shipped definition: %v", err)
-	}
-	mutate(document)
-	mutated, err := json.Marshal(document)
-	if err != nil {
-		t.Fatalf("encode the mutated definition: %v", err)
-	}
-
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "definition.schema.json"), source, 0o644); err != nil {
-		t.Fatalf("write the schema: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, t0DefinitionID+".json"), mutated, 0o644); err != nil {
-		t.Fatalf("write the mutated definition: %v", err)
-	}
-	return dir
 }
 
 func t0Pins(t *testing.T) distribution.Manifest {
@@ -133,41 +388,4 @@ func t0Pins(t *testing.T) distribution.Manifest {
 		t.Fatalf("load the pinned distribution: %v", err)
 	}
 	return pinned
-}
-
-func pinnedDocument(t *testing.T, dir string) distribution.Manifest {
-	t.Helper()
-
-	source, err := os.ReadFile(filepath.Join(dir, t0DefinitionID+".json"))
-	if err != nil {
-		t.Fatalf("read the definition to pin: %v", err)
-	}
-	var document struct {
-		SchemaVersion int                `json:"schema_version"`
-		Adapter       definition.Adapter `json:"adapter"`
-	}
-	if err := json.Unmarshal(source, &document); err != nil {
-		t.Fatalf("decode the definition to pin: %v", err)
-	}
-	sum := sha256.Sum256(source)
-	return distribution.Manifest{Definitions: []definition.Pin{{
-		ID:       t0DefinitionID,
-		Major:    document.SchemaVersion,
-		Adapter:  document.Adapter,
-		Document: "sha256:" + hex.EncodeToString(sum[:]),
-	}}}
-}
-
-func loadRefusal(t *testing.T, dir string) *definition.Refusal {
-	t.Helper()
-
-	_, err := definition.LoadPinned(dir, filepath.Join(dir, "definition.schema.json"), pinnedDocument(t, dir))
-	if err == nil {
-		t.Fatalf("%s was accepted", dir)
-	}
-	var refusal *definition.Refusal
-	if !errors.As(err, &refusal) {
-		t.Fatalf("err = %v, want a typed definition refusal", err)
-	}
-	return refusal
 }
