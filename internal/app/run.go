@@ -86,6 +86,12 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	slog.Info("component definitions loaded", "count", definitions.Len())
 
+	manifest, declared, err := roleManifest(cfg, definitions)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+	derivation := privilege.NewDerivation(manifest)
+
 	identity, err := loadIdentity(ctx, cfg)
 	if err != nil {
 		return Refusal{Reason: err.Error()}
@@ -138,12 +144,6 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return Refusal{Reason: "auth: " + err.Error()}
 	}
-
-	manifest, declared, err := roleManifest(cfg)
-	if err != nil {
-		return Refusal{Reason: err.Error()}
-	}
-	derivation := privilege.NewDerivation(manifest)
 
 	var privilegePreflight *privilegepreflight.Service
 	var recorder attempt.PrivilegeRecorder
@@ -296,12 +296,30 @@ func definitionRegistry(cfg config.Config) (definition.Registry, error) {
 	return definition.Load(cfg.Definitions.Path, cfg.Definitions.SchemaPath)
 }
 
-func roleManifest(cfg config.Config) (rolemanifest.Manifest, bool, error) {
+func roleManifest(cfg config.Config, definitions definition.Registry) (rolemanifest.Manifest, bool, error) {
 	if cfg.RoleManifest.Path == "" {
 		return rolemanifest.Manifest{}, false, nil
 	}
-	manifest, err := rolemanifest.Load(cfg.RoleManifest.Path, cfg.RoleManifest.SchemaPath)
+	source, err := os.ReadFile(cfg.RoleManifest.Path)
 	if err != nil {
+		return rolemanifest.Manifest{}, false, fmt.Errorf("rolemanifest: unreadable: %s", cfg.RoleManifest.Path)
+	}
+	schemaSource, err := os.ReadFile(cfg.RoleManifest.SchemaPath)
+	if err != nil {
+		return rolemanifest.Manifest{}, false, fmt.Errorf("rolemanifest: unreadable: %s", cfg.RoleManifest.SchemaPath)
+	}
+	manifest, err := rolemanifest.Parse(source, schemaSource)
+	if err != nil {
+		return rolemanifest.Manifest{}, false, err
+	}
+	if definitions.Len() == 0 {
+		return manifest, true, nil
+	}
+	generated, err := rolemanifest.Generate(definitions.All(), rolemanifest.PlatformOf(manifest))
+	if err != nil {
+		return rolemanifest.Manifest{}, false, err
+	}
+	if err := rolemanifest.Verify(source, generated); err != nil {
 		return rolemanifest.Manifest{}, false, err
 	}
 	return manifest, true, nil

@@ -248,6 +248,24 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 			expected: "definition zookeeper: unimplemented_major: present=2: required=1",
 		},
 		{
+			name: "a role manifest its definitions do not generate",
+			config: func(t *testing.T, fixture hostFixture) string {
+				dir, schema := shippedDefinitions(t)
+				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")+definitionsBlock(dir, schema)+fmt.Sprintf(`role_manifest:
+  path: %q
+  schema_path: %q
+distribution_manifest:
+  path: %q
+  schema_path: %q
+`,
+					tamperedStarterSet(t),
+					contractPath(t, "roles", "role-manifest.schema.json"),
+					contractPath(t, "distribution", "distribution-manifest.json"),
+					contractPath(t, "distribution", "distribution-manifest.schema.json")))
+			},
+			expected: "definition airflow: families[0].account",
+		},
+		{
 			name: "unknown database dsn shape",
 			config: func(t *testing.T, fixture hostFixture) string {
 				return writeConfig(t, configBody(fixture, "sqlite3:///var/lib/odh/odh.db"))
@@ -274,6 +292,29 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 			}
 		})
 	}
+}
+
+func tamperedStarterSet(t *testing.T) string {
+	t.Helper()
+
+	source, err := os.ReadFile(contractPath(t, "roles", "starter-set.json"))
+	if err != nil {
+		t.Fatalf("read the starter set: %v", err)
+	}
+	var document map[string]any
+	if err := json.Unmarshal(source, &document); err != nil {
+		t.Fatalf("decode the starter set: %v", err)
+	}
+	document["families"].([]any)[0].(map[string]any)["account"] = "odh-elsewhere"
+	tampered, err := json.Marshal(document)
+	if err != nil {
+		t.Fatalf("encode the tampered starter set: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "starter-set.json")
+	if err := os.WriteFile(path, tampered, 0o644); err != nil {
+		t.Fatalf("write the tampered starter set: %v", err)
+	}
+	return path
 }
 
 func definitionsBlock(path, schema string) string {

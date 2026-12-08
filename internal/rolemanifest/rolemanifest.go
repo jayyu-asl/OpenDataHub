@@ -59,6 +59,8 @@ const (
 	RuleBootstrapPlacement = "bootstrap_placement_undeclared"
 	RuleBootstrapMode      = "bootstrap_mode_malformed"
 	RuleBootstrapPrincipal = "bootstrap_principal_unknown"
+	RuleDefinitionAccount  = "definition_account_split"
+	RuleDefinitionActuator = "actuator_user_is_not_the_role_account"
 )
 
 type Refusal struct {
@@ -107,13 +109,45 @@ type Artifact struct {
 
 type Instances struct {
 	Kind   string   `json:"kind"`
-	Values []string `json:"values"`
+	Values []string `json:"values,omitempty"`
+}
+
+type Limits struct {
+	TasksMax    *int   `json:"tasks_max,omitempty"`
+	LimitNofile *int   `json:"limit_nofile,omitempty"`
+	MemoryMax   string `json:"memory_max,omitempty"`
+}
+
+type Unit struct {
+	Name      string   `json:"name"`
+	User      string   `json:"user"`
+	Limits    Limits   `json:"limits"`
+	Requires  []string `json:"requires"`
+	After     []string `json:"after"`
+	ExecStart string   `json:"exec_start"`
+}
+
+type ConfigurationFile struct {
+	Path     string `json:"path"`
+	Mode     string `json:"mode"`
+	Owner    string `json:"owner"`
+	Group    string `json:"group"`
+	Template string `json:"template"`
+}
+
+type Privilege struct {
+	Principal string `json:"principal"`
+	Purpose   string `json:"purpose"`
+	Target    string `json:"target"`
 }
 
 type Role struct {
-	Role      string    `json:"role"`
-	Authority string    `json:"authority"`
-	Instances Instances `json:"instances"`
+	Role               string              `json:"role"`
+	Authority          string              `json:"authority"`
+	Instances          Instances           `json:"instances"`
+	Units              []Unit              `json:"units,omitempty"`
+	ConfigurationFiles []ConfigurationFile `json:"configuration_files,omitempty"`
+	Privileges         []Privilege         `json:"privileges,omitempty"`
 }
 
 type Family struct {
