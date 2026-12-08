@@ -202,7 +202,7 @@ func Kind(probe, desiredState string) (agentv1.EffectKind, bool) {
 func Satisfies(probe, desiredState, observedState string) bool {
 	switch probe {
 	case ProbeUnitActive:
-		return wantsRunning(desiredState) && observedState == StateActive
+		return (wantsRunning(desiredState) || wantsRestart(desiredState)) && observedState == StateActive
 	case ProbeUnitInactive:
 		return wantsStopped(desiredState) && observedState == StateInactive
 	case ProbeActuatorResult:

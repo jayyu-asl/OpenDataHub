@@ -50,6 +50,7 @@ type Options struct {
 	Inventory      *inventory.Service
 	Manifest       *rolemanifest.Manifest
 	Emitted        privilege.Emitted
+	OpenRoute      func(ctx context.Context, host inventory.Host) (steprun.Route, error)
 	Dial           steprun.Dialer
 	SSHKeyPath     string
 	Port           int
@@ -68,6 +69,7 @@ type Service struct {
 	inventory      *inventory.Service
 	manifest       *rolemanifest.Manifest
 	list           privilege.List
+	open           func(ctx context.Context, host inventory.Host) (steprun.Route, error)
 	dial           steprun.Dialer
 	sshKeyPath     string
 	port           int
@@ -100,6 +102,10 @@ func New(opts Options) (*Service, error) {
 	}
 	if opts.Manifest != nil {
 		service.principalA = opts.Manifest.Principals[privilege.PrincipalA].Account
+	}
+	service.open = opts.OpenRoute
+	if service.open == nil {
+		service.open = service.openRoute
 	}
 	if service.now == nil {
 		service.now = func() time.Time { return time.Now().UTC() }
