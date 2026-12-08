@@ -32,7 +32,7 @@ func TestEveryCrossFieldRuleRefusesADefinitionCopy(t *testing.T) {
 			dir := writeBrokenDefinition(t, tc)
 			schemaPath := filepath.Join(dir, brokenSchemaFile)
 
-			_, err := definition.Load(dir, schemaPath)
+			_, err := loadPinned(dir, schemaPath, pinnedManifest(pinOf(t, dir, definitionIdentity)))
 			assertCrossFieldRefusal(t, err, tc)
 
 			if tc.template != nil {
@@ -45,7 +45,7 @@ func TestEveryCrossFieldRuleRefusesADefinitionCopy(t *testing.T) {
 }
 
 func TestTheShippedDefinitionsSatisfyEveryCrossFieldRule(t *testing.T) {
-	registry, err := definition.Load(definitionsDir, definitionSchema)
+	registry, err := loadPinned(definitionsDir, definitionSchema, shippedPins(t))
 	if err != nil {
 		t.Fatalf("%s does not load: %v", definitionsDir, err)
 	}
@@ -75,7 +75,7 @@ func TestATemplateBindingASecretReferenceIsAccepted(t *testing.T) {
 	}
 
 	dir := writeBrokenDefinition(t, tc)
-	if _, err := definition.Load(dir, filepath.Join(dir, brokenSchemaFile)); err != nil {
+	if _, err := loadPinned(dir, filepath.Join(dir, brokenSchemaFile), pinnedManifest(pinOf(t, dir, definitionIdentity))); err != nil {
 		t.Fatalf("a template binding a secret reference was refused: %v", err)
 	}
 }
@@ -88,7 +88,7 @@ func TestAVariableCountFamilyCarryingTheMarkerIsAccepted(t *testing.T) {
 	}
 
 	dir := writeBrokenDefinition(t, tc)
-	if _, err := definition.Load(dir, filepath.Join(dir, brokenSchemaFile)); err != nil {
+	if _, err := loadPinned(dir, filepath.Join(dir, brokenSchemaFile), pinnedManifest(pinOf(t, dir, definitionIdentity))); err != nil {
 		t.Fatalf("a marked variable-count family was refused: %v", err)
 	}
 }
@@ -101,7 +101,7 @@ func TestTheSchemaRefusesAMarkerOtherThanW1(t *testing.T) {
 	}
 
 	dir := writeBrokenDefinition(t, tc)
-	_, err := definition.Load(dir, filepath.Join(dir, brokenSchemaFile))
+	_, err := loadPinned(dir, filepath.Join(dir, brokenSchemaFile), pinnedManifest(pinOf(t, dir, definitionIdentity)))
 	refusal := asRefusal(t, err)
 	if refusal.Code != definition.CodeSchema {
 		t.Fatalf("code = %q, want %q", refusal.Code, definition.CodeSchema)

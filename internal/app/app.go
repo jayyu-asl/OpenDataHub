@@ -42,6 +42,7 @@ type Dependencies struct {
 	Component     *component.Service
 	Handoff       *handoff.Service
 	Compat        *compat.Service
+	Definitions   *DefinitionPins
 }
 
 func Registry(deps Dependencies) *api.Registry {
@@ -76,6 +77,7 @@ func assemble(deps Dependencies, document bool) *api.Registry {
 	configuration.Register(registry, deps.Configuration)
 	handoff.Register(registry, deps.Handoff)
 	compat.Register(registry, deps.Compat)
+	registerDefinitionPins(registry, deps.Definitions)
 	if deps.UI != nil {
 		registry.SetFallback(deps.UI)
 	}

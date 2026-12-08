@@ -131,7 +131,7 @@ func newFixture(t *testing.T, db *store.DB) *fixture {
 		t.Fatalf("build the inventory service: %v", err)
 	}
 
-	registry := app.Registry(app.Dependencies{Store: db, Auth: service, Inventory: inventoryService})
+	registry := app.Registry(app.Dependencies{Store: db, Auth: service, Inventory: inventoryService, Definitions: pinnedDefinitionService(t, nil)})
 	registerClusterProbe(registry)
 
 	server := httptest.NewServer(registry.Handler(service))

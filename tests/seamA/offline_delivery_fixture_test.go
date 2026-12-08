@@ -22,6 +22,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
+	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
@@ -422,6 +423,7 @@ func signedTestDistribution(t *testing.T, mediaRoot string, bundles map[string]m
 		PayloadRoot:     "/opt/odh/bundles",
 		AdmittedCells:   []distribution.Cell{{OSID: "rhel", OSMajor: 9, Arch: "x86_64"}},
 		Artifacts:       artifacts,
+		Definitions:     []definition.Pin{{ID: "zookeeper", Major: 1, Adapter: definition.Adapter{ID: "zookeeper", Major: 1}, Document: "sha256:" + strings.Repeat("0", 64)}},
 		PlacedDocuments: documents,
 	}
 	source, err := json.Marshal(document)

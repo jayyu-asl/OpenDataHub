@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
@@ -291,6 +292,15 @@ func testArtifact(t *testing.T, id string, entries []distribution.Entry) distrib
 	}
 }
 
+func testDefinitionPin() definition.Pin {
+	return definition.Pin{
+		ID:       "zookeeper",
+		Major:    1,
+		Adapter:  definition.Adapter{ID: "zookeeper", Major: 1},
+		Document: documentDigest([]byte("{}\n")),
+	}
+}
+
 func testDistribution(t *testing.T) (distribution.Manifest, distribution.Media) {
 	t.Helper()
 
@@ -303,6 +313,9 @@ func testDistribution(t *testing.T) (distribution.Manifest, distribution.Media) 
 		PayloadRoot:   "/opt/odh/bundles",
 		AdmittedCells: []distribution.Cell{{OSID: "rhel", OSMajor: 9, Arch: "x86_64"}},
 		Artifacts:     []distribution.Artifact{testArtifact(t, "one", one), testArtifact(t, "two", two)},
+		Definitions: []definition.Pin{
+			testDefinitionPin(),
+		},
 		PlacedDocuments: []distribution.Document{
 			{ID: "role-manifest", Digest: documentDigest([]byte("{}\n"))},
 		},

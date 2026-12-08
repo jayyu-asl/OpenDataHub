@@ -34,7 +34,7 @@ func (stubEpoch) Value() int64 { return 1 }
 func newService(t *testing.T, db *store.DB) *configuration.Service {
 	t.Helper()
 
-	registry, err := definition.Load(definitionsDir, definitionSchema)
+	registry, err := definition.LoadAll(definitionsDir, definitionSchema)
 	if err != nil {
 		t.Fatalf("load the shipped definitions: %v", err)
 	}

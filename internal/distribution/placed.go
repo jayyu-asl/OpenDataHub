@@ -26,9 +26,12 @@ func (m Manifest) VerifyDocuments(documents []PlacedDocument) error {
 		return refuse(CodeMediaDamaged, "no placed document was offered for verification")
 	}
 
-	pinned := make(map[string]string, len(m.PlacedDocuments))
+	pinned := make(map[string]string, len(m.PlacedDocuments)+len(m.Definitions))
 	for _, document := range m.PlacedDocuments {
 		pinned[document.ID] = document.Digest
+	}
+	for _, pin := range m.Definitions {
+		pinned[pin.ID] = pin.Document
 	}
 
 	for _, document := range documents {

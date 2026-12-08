@@ -81,11 +81,23 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: err.Error()}
 	}
 
-	definitions, err := definitionRegistry(cfg)
+	trust := opts.Trust
+	if trust.IsZero() {
+		trust = distribution.PinnedTrust()
+	}
+	signed, distributed, err := distributionManifest(cfg, trust)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+	definitions, err := definitionRegistry(cfg, signed, distributed)
 	if err != nil {
 		return Refusal{Reason: err.Error()}
 	}
 	slog.Info("component definitions loaded", "count", definitions.Len())
+	adapters, err := adapter.NewRegistry()
+	if err != nil {
+		return Refusal{Reason: "adapter: " + err.Error()}
+	}
 
 	manifest, declared, err := roleManifest(cfg, definitions)
 	if err != nil {
@@ -164,11 +176,7 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "attempt: " + err.Error()}
 	}
 
-	trust := opts.Trust
-	if trust.IsZero() {
-		trust = distribution.PinnedTrust()
-	}
-	privilegeSource, err := loadPrivilegeSource(cfg, manifest, declared, trust)
+	privilegeSource, err := loadPrivilegeSource(cfg, manifest, declared, trust, signed, distributed)
 	if err != nil {
 		return Refusal{Reason: err.Error()}
 	}
@@ -277,7 +285,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Bootstrap: bootstrapService, RolePrep: rolePreparationService, Delivery: deliveryService, Component: componentService, Configuration: configurationService, Handoff: handoffService, Compat: compatibility}
+	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Bootstrap: bootstrapService, RolePrep: rolePreparationService, Delivery: deliveryService, Component: componentService, Configuration: configurationService, Handoff: handoffService, Compat: compatibility, Definitions: definitionPins(cfg, definitions, adapters, signed, distributed)}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
@@ -285,6 +293,17 @@ func Run(ctx context.Context, opts Options) error {
 	}
 
 	return serve(ctx, server, listener, channel.GRPCServer(channelTLS), agentListener)
+}
+
+func distributionManifest(cfg config.Config, trust distribution.Trust) (distribution.SignedManifest, bool, error) {
+	if cfg.DistributionManifest.Path == "" {
+		return distribution.SignedManifest{}, false, nil
+	}
+	signed, err := distribution.LoadVerified(cfg.DistributionManifest.Path, cfg.DistributionManifest.SchemaPath, trust)
+	if err != nil {
+		return distribution.SignedManifest{}, false, err
+	}
+	return signed, true, nil
 }
 
 func componentSource(definitions definition.Registry, inventoryService *inventory.Service, attempts *attempt.Manager, operations *operation.Service) (*component.Service, error) {
@@ -301,11 +320,21 @@ func componentSource(definitions definition.Registry, inventoryService *inventor
 	})
 }
 
-func definitionRegistry(cfg config.Config) (definition.Registry, error) {
+func definitionRegistry(cfg config.Config, signed distribution.SignedManifest, distributed bool) (definition.Registry, error) {
 	if cfg.Definitions.Path == "" {
 		return definition.Registry{}, nil
 	}
-	return definition.Load(cfg.Definitions.Path, cfg.Definitions.SchemaPath)
+	if !distributed {
+		return definition.Registry{}, Refusal{Reason: "definitions: a definition is loaded only through its pin in the distribution manifest, and distribution_manifest is not configured"}
+	}
+	return definition.LoadPinned(cfg.Definitions.Path, cfg.Definitions.SchemaPath, signed.Manifest)
+}
+
+func definitionPins(cfg config.Config, definitions definition.Registry, adapters *adapter.Registry, signed distribution.SignedManifest, distributed bool) *DefinitionPins {
+	if cfg.Definitions.Path == "" || !distributed {
+		return nil
+	}
+	return NewDefinitionPins(definitions, adapters, signed.Manifest)
 }
 
 func roleManifest(cfg config.Config, definitions definition.Registry) (rolemanifest.Manifest, bool, error) {
@@ -348,15 +377,14 @@ type privilegeSources struct {
 	schemaSource   []byte
 }
 
-func loadPrivilegeSource(cfg config.Config, manifest rolemanifest.Manifest, declared bool, trust distribution.Trust) (*privilegeSources, error) {
+func loadPrivilegeSource(cfg config.Config, manifest rolemanifest.Manifest, declared bool, trust distribution.Trust, signed distribution.SignedManifest, distributed bool) (*privilegeSources, error) {
 	if !declared {
 		return nil, nil
 	}
-
-	signed, err := distribution.LoadVerified(cfg.DistributionManifest.Path, cfg.DistributionManifest.SchemaPath, trust)
-	if err != nil {
-		return nil, err
+	if !distributed {
+		return nil, Refusal{Reason: "role_manifest: the distribution manifest is not configured"}
 	}
+
 	pinned := signed.Manifest
 	emitted, err := privilege.Emit(manifest, privilege.DistributionResolver(pinned))
 	if err != nil {
