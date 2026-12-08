@@ -82,7 +82,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 255,
-      "pattern": "^(\\{payload\\}(/[A-Za-z0-9._-]+)*|\\{instance\\}|(/[A-Za-z0-9._-]+)+|-{0,2}[A-Za-z0-9][A-Za-z0-9._:=@-]*)$"
+      "pattern": "^(\\{payload\\}(/[A-Za-z0-9._-]+)*|\\{instance\\}|/|(/[A-Za-z0-9._-]+)+|-{0,2}[A-Za-z0-9][A-Za-z0-9._:=@-]*)$"
     },
     "exec_start": {
       "description": "A literal command line. {payload} is the resolved payload directory of the definition's artifact, and {instance} is the role instance of a variable-count role.",

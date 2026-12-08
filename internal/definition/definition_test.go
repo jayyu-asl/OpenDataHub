@@ -130,16 +130,16 @@ func TestParseAcceptsTheShippedZooKeeperDefinition(t *testing.T) {
 			t.Fatalf("the surface declares no %s: %+v", key, role.Configuration.Surface)
 		}
 	}
-	if port := surface["clientPort"]; port.Type != "int" || port.Min == nil || *port.Min != 1 || port.Max == nil || *port.Max != 65535 || !port.Required {
-		t.Fatalf("clientPort = %+v, want a required int in 1..65535", port)
+	if port := surface["clientPort"]; port.Type != "int" || port.Min == nil || *port.Min != 2181 || port.Max == nil || *port.Max != 2181 || !port.Required {
+		t.Fatalf("clientPort = %+v, want a required int pinned to the literal 2181", port)
 	}
 
 	action := role.Actions[0]
-	if action.ID != "zookeeper-snapshot" || action.EffectClass != "non_retryable" {
+	if action.ID != "zookeeper-setquota" || action.EffectClass != "observe_first" {
 		t.Fatalf("action = %+v", action)
 	}
-	want := []string{"--config", "/etc/zookeeper/zookeeper-voter/conf", "snapshot"}
-	if action.Actuator.Executable != "bin/zkServer.sh" || action.Actuator.User != "odh-zookeeper" || len(action.Actuator.Arguments) != len(want) {
+	want := []string{"-server", "127.0.0.1:2181", "setquota", "-n", "1000", "/"}
+	if action.Actuator.Executable != "bin/zkCli.sh" || action.Actuator.User != "odh-zookeeper" || len(action.Actuator.Arguments) != len(want) {
 		t.Fatalf("actuator = %+v", action.Actuator)
 	}
 	for index, argument := range want {

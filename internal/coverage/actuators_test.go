@@ -87,7 +87,7 @@ func TestEveryEmittedActuatorIsDeclaredByADefinition(t *testing.T) {
 func TestADeclaredActuatorWithoutItsListEntriesIsReportedAgainstItsRole(t *testing.T) {
 	manifest, emitted := generatedDeployment(t, nil)
 
-	reduced := withoutEntry(emitted, privilege.PrincipalB, "/usr/bin/systemctl start odh-zookeeper-actuator-zookeeper-snapshot@zk1.service")
+	reduced := withoutEntry(emitted, privilege.PrincipalB, "/usr/bin/systemctl start odh-zookeeper-actuator-zookeeper-setquota@zk1.service")
 	gaps := coverage.Actuators(manifest, reduced)
 	if len(gaps) != 1 {
 		t.Fatalf("gaps = %+v, want the one missing actuator entry", gaps)
