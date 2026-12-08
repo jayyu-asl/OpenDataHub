@@ -13,6 +13,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
 const (
@@ -30,6 +31,7 @@ const (
 	ReasonTargetUnbound       = "target_unbound"
 	ReasonDefinitionUnusable  = "definition_unusable"
 	ReasonAdapterUnusable     = "adapter_unusable"
+	ReasonInstanceState       = "instance_state_absent"
 	objectComponentOperation  = "component_operation"
 	refSeparator              = "/"
 	maxRunSteps               = 64
@@ -46,6 +48,7 @@ type Options struct {
 	Definitions definition.Registry
 	Adapters    *adapter.Registry
 	Target      TargetBinder
+	DB          *store.DB
 }
 
 type Service struct {
@@ -55,6 +58,7 @@ type Service struct {
 	definitions definition.Registry
 	adapters    *adapter.Registry
 	target      TargetBinder
+	db          *store.DB
 }
 
 type Locator struct {
@@ -142,6 +146,7 @@ func New(opts Options) (*Service, error) {
 		definitions: opts.Definitions,
 		adapters:    opts.Adapters,
 		target:      opts.Target,
+		db:          opts.DB,
 	}, nil
 }
 
@@ -230,7 +235,7 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 			break
 		}
 
-		step, refused, err := s.advance(ctx, found, target, claimed, input.CorrelationID)
+		step, refused, err := s.advance(ctx, found, target, claimed, recorded.ID, input.CorrelationID)
 		if err != nil {
 			return RunReport{}, err
 		}
@@ -261,7 +266,7 @@ func (s *Service) Get(ctx context.Context, input GetInput) (Record, error) {
 	return s.record(found, recorded), nil
 }
 
-func (s *Service) advance(ctx context.Context, found deployment, target adapter.Target, claimed attempt.ManagedClaimed, correlationID string) (StepReport, string, error) {
+func (s *Service) advance(ctx context.Context, found deployment, target adapter.Target, claimed attempt.ManagedClaimed, operationID, correlationID string) (StepReport, string, error) {
 	wanted := adapter.Operation(claimed.Step)
 	request := adapter.Request{
 		Definition: found.declaration.Identity(),
@@ -308,6 +313,10 @@ func (s *Service) advance(ctx context.Context, found deployment, target adapter.
 	report.Decision = decision.Reason
 	if !decision.Accepted {
 		refused = decision.Reason
+	} else if refusal == nil {
+		if err := s.recordState(ctx, found, wanted, claimed.Instance, reading.ObservedState, reading.EvidenceDigest, operationID); err != nil {
+			return StepReport{}, "", err
+		}
 	}
 	return report, refused, nil
 }
