@@ -14,9 +14,10 @@ import (
 )
 
 const (
-	ReasonUndeclaredRole = "undeclared_role"
-	ReasonNoListEntry    = "no_list_entry"
-	ReasonRoleNotCovered = "role_not_covered"
+	ReasonUndeclaredRole      = "undeclared_role"
+	ReasonNoListEntry         = "no_list_entry"
+	ReasonRoleNotCovered      = "role_not_covered"
+	ReasonActuatorNotDeclared = "actuator_not_declared"
 
 	objectPrivilegeCoverage = "privilege_coverage"
 )
@@ -132,6 +133,49 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 		}
 	}
 	return report
+}
+
+func Actuators(manifest rolemanifest.Manifest, emitted privilege.Emitted) []Gap {
+	gaps := []Gap{}
+	admitted := listOf(emitted, privilege.PrincipalB)
+	declared := make(map[string]bool, len(manifest.NativeActions))
+
+	for _, action := range manifest.NativeActions {
+		for _, instance := range action.Instances {
+			unit := action.ActuatorUnitName(instance)
+			declared[unit] = true
+			for _, verb := range actuatorVerbs {
+				required := entry.Systemctl(verb, unit).Text()
+				if admits(admitted, required) {
+					continue
+				}
+				gaps = append(gaps, Gap{
+					Role:      action.Role,
+					Instance:  instance,
+					Unit:      unit,
+					Principal: privilege.PrincipalB,
+					Account:   manifest.Principals[privilege.PrincipalB].Account,
+					Hosts:     []string{},
+					Reason:    ReasonNoListEntry,
+					Entry:     required,
+				})
+			}
+		}
+	}
+
+	for _, unit := range emitted.Units {
+		if declared[unit.Unit] {
+			continue
+		}
+		gaps = append(gaps, Gap{
+			Unit:      unit.Unit,
+			Principal: privilege.PrincipalB,
+			Account:   unit.Account,
+			Hosts:     []string{},
+			Reason:    ReasonActuatorNotDeclared,
+		})
+	}
+	return gaps
 }
 
 func Deployment(manifest rolemanifest.Manifest, emitted privilege.Emitted) []Gap {
