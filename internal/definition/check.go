@@ -54,35 +54,6 @@ const (
 	ParamExpected = "expected"
 )
 
-const forbiddenCharacters = ";|&$`<>()\\'\" \t\n\r"
-
-var forbiddenTokens = map[string]bool{
-	"ALL":      true,
-	"all":      true,
-	"sh":       true,
-	"bash":     true,
-	"zsh":      true,
-	"ksh":      true,
-	"dash":     true,
-	"csh":      true,
-	"fish":     true,
-	"env":      true,
-	"python":   true,
-	"python3":  true,
-	"perl":     true,
-	"ruby":     true,
-	"node":     true,
-	"awk":      true,
-	"find":     true,
-	"-exec":    true,
-	"-c":       true,
-	"sudo":     true,
-	"su":       true,
-	"kinit":    true,
-	"visudo":   true,
-	"sudoedit": true,
-}
-
 type templateSources map[string]string
 
 type templateResolver func(Definition) (templateSources, error)
@@ -310,7 +281,7 @@ func checkExecStart(d Definition, field string, action Action) error {
 		}
 		for position, token := range line[1:] {
 			params[ParamToken] = token
-			if literalArgument(token) {
+			if effect.LiteralArgument(token) {
 				continue
 			}
 			return refuse(CodeExecStartNotLiteral, d.ID, fmt.Sprintf("%s.actuator.arguments[%d]", field, position), params)
@@ -339,42 +310,7 @@ func literalExecutable(token string) bool {
 			return false
 		}
 	}
-	return !forbiddenTokens[segments[len(segments)-1]]
-}
-
-func literalArgument(token string) bool {
-	if token == "" || forbiddenTokens[token] || strings.ContainsAny(token, forbiddenCharacters) {
-		return false
-	}
-	if strings.Contains(token, "..") {
-		return false
-	}
-	if strings.HasPrefix(token, "-") {
-		return effect.Literal(strings.TrimLeft(token, "-"))
-	}
-	if effect.Literal(token) {
-		return true
-	}
-	if literalAddress(token) {
-		return true
-	}
-	if !effect.LiteralAbsolutePath(token) {
-		return false
-	}
-	return !forbiddenTokens[token[strings.LastIndex(token, "/")+1:]]
-}
-
-func literalAddress(token string) bool {
-	host, port, found := strings.Cut(token, ":")
-	if !found || port == "" {
-		return false
-	}
-	for _, segment := range []string{host, port} {
-		if !effect.Literal(segment) {
-			return false
-		}
-	}
-	return true
+	return !effect.ForbiddenToken(segments[len(segments)-1])
 }
 
 func checkActionInstances(d Definition, field string, role Role, action Action) error {
