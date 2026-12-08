@@ -245,13 +245,7 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "component: " + err.Error()}
 	}
 
-	configurationService, err := configuration.New(configuration.Options{
-		DB:             database,
-		Definitions:    definitions,
-		DefinitionRoot: cfg.Definitions.Path,
-		Operations:     operations,
-		Epoch:          authority,
-	})
+	configurationService, err := configuration.New(configurationOptions(database, authority, cfg, definitions, manifest, declared, privilegeSource, inventoryService, attempts, operations))
 	if err != nil {
 		return Refusal{Reason: "configuration: " + err.Error()}
 	}
@@ -300,6 +294,27 @@ func Run(ctx context.Context, opts Options) error {
 	}
 
 	return serve(ctx, server, listener, channel.GRPCServer(channelTLS), agentListener)
+}
+
+func configurationOptions(database *store.DB, authority *epoch.Service, cfg config.Config, definitions definition.Registry, manifest rolemanifest.Manifest, declared bool, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service) configuration.Options {
+	options := configuration.Options{
+		DB:             database,
+		Definitions:    definitions,
+		DefinitionRoot: cfg.Definitions.Path,
+		Operations:     operations,
+		Attempts:       attempts,
+		Inventory:      hosts,
+		Epoch:          authority,
+	}
+	if !declared || source == nil || cfg.Bootstrap.SSHKeyPath == "" {
+		return options
+	}
+	placed := manifest
+	options.Manifest = &placed
+	options.Emitted = source.emitted
+	options.SSHKeyPath = cfg.Bootstrap.SSHKeyPath
+	options.Port = portOfBootstrap(cfg)
+	return options
 }
 
 func distributionManifest(cfg config.Config, trust distribution.Trust) (distribution.SignedManifest, bool, error) {
