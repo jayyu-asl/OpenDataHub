@@ -18,6 +18,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
 	"github.com/jayyu-asl/OpenDataHub/internal/compat"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
+	"github.com/jayyu-asl/OpenDataHub/internal/configuration"
 	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
@@ -222,6 +223,17 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "delivery: " + err.Error()}
 	}
 
+	configurationService, err := configuration.New(configuration.Options{
+		DB:             database,
+		Definitions:    definitions,
+		DefinitionRoot: cfg.Definitions.Path,
+		Operations:     operations,
+		Epoch:          authority,
+	})
+	if err != nil {
+		return Refusal{Reason: "configuration: " + err.Error()}
+	}
+
 	handoffService, err := handoffSource(database, privilegeSource, inventoryService, privilegePreflight, rolePreparationService, deliveryService)
 	if err != nil {
 		return Refusal{Reason: "handoff: " + err.Error()}
@@ -258,7 +270,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Bootstrap: bootstrapService, RolePrep: rolePreparationService, Delivery: deliveryService, Handoff: handoffService, Compat: compatibility}
+	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Bootstrap: bootstrapService, RolePrep: rolePreparationService, Delivery: deliveryService, Configuration: configurationService, Handoff: handoffService, Compat: compatibility}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
