@@ -16,15 +16,16 @@ const (
 	t0RecordDir = "../../docs/r1/t0"
 	t0RecordEnv = "ODH_T0_RECORD"
 
-	t0CaseRECM  = "REC-M"
-	t0CaseUPGA  = "UPG-A"
-	t0CaseTWOCL = "TWO-CL"
-	t0CaseAUDM  = "AUD-M"
-	t0CasePRIVP = "PRIV-P"
-	t0CasePRIVA = "PRIV-A"
-	t0CasePRIVB = "PRIV-B"
-	t0CaseACCT  = "ACCT"
-	t0CaseDELIV = "DELIV-OFF"
+	t0CaseRECM   = "REC-M"
+	t0CaseUPGA   = "UPG-A"
+	t0CaseTWOCL  = "TWO-CL"
+	t0CaseAUDM   = "AUD-M"
+	t0CasePRIVP  = "PRIV-P"
+	t0CasePRIVA  = "PRIV-A"
+	t0CasePRIVB  = "PRIV-B"
+	t0CaseACCT   = "ACCT"
+	t0CaseDELIV  = "DELIV-OFF"
+	t0CaseCORE9P = "CORE-9P"
 
 	faultNone    = "none"
 	faultInGuest = "in-guest"
@@ -73,6 +74,7 @@ func TestT0SelfChecks(t *testing.T) {
 		{caseID: t0CasePRIVB, run: runPRIVB},
 		{caseID: t0CaseACCT, run: runACCT},
 		{caseID: t0CaseDELIV, run: runDELIVOFF},
+		{caseID: t0CaseCORE9P, run: runCORE9P},
 	} {
 		t.Run(scenario.caseID, scenario.run)
 	}
@@ -95,7 +97,7 @@ func TestT0SelfChecks(t *testing.T) {
 		}
 	}
 
-	for _, caseID := range []string{t0CaseRECM, t0CaseUPGA, t0CaseTWOCL, t0CaseAUDM, t0CasePRIVP, t0CasePRIVA, t0CasePRIVB, t0CaseACCT, t0CaseDELIV} {
+	for _, caseID := range []string{t0CaseRECM, t0CaseUPGA, t0CaseTWOCL, t0CaseAUDM, t0CasePRIVP, t0CasePRIVA, t0CasePRIVB, t0CaseACCT, t0CaseDELIV, t0CaseCORE9P} {
 		notBefore, ran := t0ScenarioStart[caseID]
 		if !ran {
 			continue

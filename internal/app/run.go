@@ -19,6 +19,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/compat"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
 	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
+	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
@@ -76,6 +77,12 @@ func Run(ctx context.Context, opts Options) error {
 	}); err != nil {
 		return Refusal{Reason: err.Error()}
 	}
+
+	definitions, err := definitionRegistry(cfg)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+	slog.Info("component definitions loaded", "count", definitions.Len())
 
 	identity, err := loadIdentity(ctx, cfg)
 	if err != nil {
@@ -259,6 +266,13 @@ func Run(ctx context.Context, opts Options) error {
 	}
 
 	return serve(ctx, server, listener, channel.GRPCServer(channelTLS), agentListener)
+}
+
+func definitionRegistry(cfg config.Config) (definition.Registry, error) {
+	if cfg.Definitions.Path == "" {
+		return definition.Registry{}, nil
+	}
+	return definition.Load(cfg.Definitions.Path, cfg.Definitions.SchemaPath)
 }
 
 func roleManifest(cfg config.Config) (rolemanifest.Manifest, bool, error) {

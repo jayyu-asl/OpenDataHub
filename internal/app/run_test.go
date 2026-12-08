@@ -34,8 +34,9 @@ const (
 	mysqlDSNEnv    = "ODH_TEST_MYSQL_DSN"
 	requireDBEnv   = "ODH_TEST_REQUIRE_DB"
 
-	fixtureDNSName    = "manager.example.test"
-	fixturePassphrase = "a passphrase only the tests hold"
+	fixtureDNSName        = "manager.example.test"
+	shippedDefinitionsDir = "../../contracts/definitions"
+	fixturePassphrase     = "a passphrase only the tests hold"
 )
 
 type hostFixture struct {
@@ -226,6 +227,27 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 			expected: "preflight: state dir not writable",
 		},
 		{
+			name: "a definition with a malformed field",
+			config: func(t *testing.T, fixture hostFixture) string {
+				dir, schema := brokenDefinitions(t, func(document map[string]any) {
+					role := document["roles"].([]any)[0].(map[string]any)
+					delete(role["account"].(map[string]any), "creation")
+				})
+				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")+definitionsBlock(dir, schema))
+			},
+			expected: "definition zookeeper: schema: roles[0].account.creation",
+		},
+		{
+			name: "a definition at an unimplemented major",
+			config: func(t *testing.T, fixture hostFixture) string {
+				dir, schema := brokenDefinitions(t, func(document map[string]any) {
+					document["schema_version"] = 2
+				})
+				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")+definitionsBlock(dir, schema))
+			},
+			expected: "definition zookeeper: unimplemented_major: present=2: required=1",
+		},
+		{
 			name: "unknown database dsn shape",
 			config: func(t *testing.T, fixture hostFixture) string {
 				return writeConfig(t, configBody(fixture, "sqlite3:///var/lib/odh/odh.db"))
@@ -252,6 +274,74 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 			}
 		})
 	}
+}
+
+func definitionsBlock(path, schema string) string {
+	return fmt.Sprintf("definitions:\n  path: %q\n  schema_path: %q\n", path, schema)
+}
+
+func brokenDefinitions(t *testing.T, mutate func(document map[string]any)) (string, string) {
+	t.Helper()
+
+	dir := t.TempDir()
+	schemaPath := filepath.Join(dir, "definition.schema.json")
+	copyFile(t, filepath.Join(shippedDefinitionsDir, "definition.schema.json"), schemaPath)
+
+	source, err := os.ReadFile(filepath.Join(shippedDefinitionsDir, "zookeeper.json"))
+	if err != nil {
+		t.Fatalf("read the shipped definition: %v", err)
+	}
+	var document map[string]any
+	if err := json.Unmarshal(source, &document); err != nil {
+		t.Fatalf("decode the shipped definition: %v", err)
+	}
+	mutate(document)
+
+	body, err := json.Marshal(document)
+	if err != nil {
+		t.Fatalf("encode the broken definition: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "zookeeper.json"), body, 0o644); err != nil {
+		t.Fatalf("write the broken definition: %v", err)
+	}
+	return dir, schemaPath
+}
+
+func copyFile(t *testing.T, from, to string) {
+	t.Helper()
+
+	source, err := os.ReadFile(from)
+	if err != nil {
+		t.Fatalf("read %s: %v", from, err)
+	}
+	if err := os.WriteFile(to, source, 0o644); err != nil {
+		t.Fatalf("write %s: %v", to, err)
+	}
+}
+
+func shippedDefinitions(t *testing.T) (string, string) {
+	t.Helper()
+
+	dir, err := filepath.Abs(shippedDefinitionsDir)
+	if err != nil {
+		t.Fatalf("resolve %s: %v", shippedDefinitionsDir, err)
+	}
+	return dir, filepath.Join(dir, "definition.schema.json")
+}
+
+func TestRunLoadsTheShippedDefinitions(t *testing.T) {
+	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
+		fixture := newHostFixture(t)
+		dir, schema := shippedDefinitions(t)
+		configPath := writeConfig(t, configBody(fixture, database.DSN)+definitionsBlock(dir, schema))
+
+		running := startManager(t, configPath)
+		waitForHealth(t, running)
+
+		if err := running.stop(t); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+	})
 }
 
 func TestRegistryIsAssembledWithoutADatabase(t *testing.T) {

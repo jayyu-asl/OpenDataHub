@@ -44,6 +44,11 @@ type RoleManifest struct {
 	SchemaPath string `yaml:"schema_path"`
 }
 
+type Definitions struct {
+	Path       string `yaml:"path"`
+	SchemaPath string `yaml:"schema_path"`
+}
+
 type DistributionManifest struct {
 	Path       string `yaml:"path"`
 	SchemaPath string `yaml:"schema_path"`
@@ -106,6 +111,7 @@ type Config struct {
 	Database             Database             `yaml:"database"`
 	HostContract         HostContract         `yaml:"host_contract"`
 	RoleManifest         RoleManifest         `yaml:"role_manifest"`
+	Definitions          Definitions          `yaml:"definitions"`
 	DistributionManifest DistributionManifest `yaml:"distribution_manifest"`
 	Keystore             Keystore             `yaml:"keystore"`
 	Controller           Controller           `yaml:"controller"`
@@ -125,6 +131,7 @@ var knownKeys = keys{
 	"database":              keys{"dsn": {}},
 	"host_contract":         keys{"path": {}},
 	"role_manifest":         keys{"path": {}, "schema_path": {}},
+	"definitions":           keys{"path": {}, "schema_path": {}},
 	"distribution_manifest": keys{"path": {}, "schema_path": {}, "media_root": {}},
 	"keystore":              keys{"path": {}},
 	"bootstrap":             keys{"ssh_key_path": {}, "port": {}},
@@ -253,6 +260,9 @@ func (c Config) validate() error {
 	}
 
 	if err := checkManifestBlock("role_manifest", c.RoleManifest.Path, c.RoleManifest.SchemaPath); err != nil {
+		return err
+	}
+	if err := checkManifestBlock("definitions", c.Definitions.Path, c.Definitions.SchemaPath); err != nil {
 		return err
 	}
 	if err := checkManifestBlock("distribution_manifest", c.DistributionManifest.Path, c.DistributionManifest.SchemaPath); err != nil {
