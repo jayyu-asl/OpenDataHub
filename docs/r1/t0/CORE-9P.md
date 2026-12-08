@@ -5,11 +5,11 @@ tier: T0
 substrate: containers on a developer workstation or CI with one management database process per engine and the Manager's own in-process fixture over the shipped definition directory; container behaviour is not the admitted operating system's behaviour
 fault_class: none
 engines: postgres, mysql
-what_it_proves: In the Manager's T0 fixture on both management engines the shipped definition directory loads at major 1 with its Service Role, typed surface, effective probe, HA prerequisites and native action declared, a document with a malformed field is refused whole while naming the definition and the field, and a document at an unimplemented major is refused before any field is parsed while naming the required and the present major.
-what_it_does_not_prove: Any admitted operating system behaviour or component behaviour: no package is installed, no directory is created, no unit exists, no ZooKeeper process runs, no quorum is formed, no probe is executed and no actuator runs as the role account. The cross-field product rules, the rendered configuration, the drift comparison and the native action are proved only by a run that carries them, and container output never enters the evidence ledger.
+what_it_proves: The definition contract slice only. In the Manager's T0 fixture on both management engines the shipped definition directory loads at major 1 with its Service Role, typed surface, effective probe, HA prerequisites and native action declared, a document with a malformed field is refused whole while naming the definition and the field, and a document at an unimplemented major is refused before any field is parsed while naming the required and the present major.
+what_it_does_not_prove: Container behaviour is not the admitted operating system's behaviour, and no component behaviour is exercised: no package is installed, no directory is created, no unit exists, no ZooKeeper process runs, no quorum is formed, no probe is executed and no actuator runs as the role account. The cross-field product rules, the rendered configuration, the drift comparison and the native action are proved only by a run that carries them, and container output never enters the evidence ledger.
 not_a_ledger_row: true
-recorded_at: 2026-12-08T10:44:02Z
-commit: 7d4ddffb491524708d7abadb11965a7163abcf3e
+recorded_at: 2026-12-08T10:46:43Z
+commit: 71924bb387dee1a30d8e8ad71f900b41cb387fa6
 run: go test -count=1 -run TestT0SelfChecks/CORE-9P ./tests/t0
 
 ## Observed
