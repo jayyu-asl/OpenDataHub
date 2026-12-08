@@ -11,6 +11,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
 	"github.com/jayyu-asl/OpenDataHub/internal/compat"
 	"github.com/jayyu-asl/OpenDataHub/internal/component"
+	"github.com/jayyu-asl/OpenDataHub/internal/configuration"
 	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
@@ -25,21 +26,22 @@ import (
 )
 
 type Dependencies struct {
-	Store     *store.DB
-	Auth      *auth.Service
-	Identity  *keystore.Identity
-	UI        http.Handler
-	Epoch     *epoch.Service
-	Inventory *inventory.Service
-	Operation *operation.Service
-	Coverage  *coverage.Service
-	Preflight *privilegepreflight.Service
-	Bootstrap *bootstrap.Service
-	RolePrep  *roleprep.Service
-	Delivery  *delivery.Service
-	Component *component.Service
-	Handoff   *handoff.Service
-	Compat    *compat.Service
+	Store         *store.DB
+	Auth          *auth.Service
+	Identity      *keystore.Identity
+	UI            http.Handler
+	Epoch         *epoch.Service
+	Inventory     *inventory.Service
+	Operation     *operation.Service
+	Coverage      *coverage.Service
+	Preflight     *privilegepreflight.Service
+	Bootstrap     *bootstrap.Service
+	RolePrep      *roleprep.Service
+	Delivery      *delivery.Service
+	Configuration *configuration.Service
+	Component     *component.Service
+	Handoff       *handoff.Service
+	Compat        *compat.Service
 }
 
 func Registry(deps Dependencies) *api.Registry {
@@ -71,6 +73,7 @@ func assemble(deps Dependencies, document bool) *api.Registry {
 	if deps.Component != nil || document {
 		component.Register(registry, deps.Component)
 	}
+	configuration.Register(registry, deps.Configuration)
 	handoff.Register(registry, deps.Handoff)
 	compat.Register(registry, deps.Compat)
 	if deps.UI != nil {
