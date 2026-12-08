@@ -138,7 +138,7 @@ func TestParseAcceptsTheShippedZooKeeperDefinition(t *testing.T) {
 	if action.ID != "zookeeper-setquota" || action.EffectClass != "observe_first" {
 		t.Fatalf("action = %+v", action)
 	}
-	want := []string{"-server", "127.0.0.1:2181", "setquota", "-n", "1000", "/"}
+	want := []string{"-server", "127.0.0.1:2181", "setquota", "-n", "1000", "/zookeeper"}
 	if action.Actuator.Executable != "bin/zkCli.sh" || action.Actuator.User != "odh-zookeeper" || len(action.Actuator.Arguments) != len(want) {
 		t.Fatalf("actuator = %+v", action.Actuator)
 	}

@@ -10,7 +10,6 @@ import (
 
 const (
 	forbiddenCharacters = ";|&$`<>()\\'\" \t\n\r"
-	rootPath            = "/"
 )
 
 var admittedCommands = map[string]bool{
@@ -294,9 +293,6 @@ func (b *builder) auditUnit(unit Unit) error {
 }
 
 func literalPathArgument(argument string) bool {
-	if argument == rootPath {
-		return true
-	}
 	if !effect.LiteralAbsolutePath(argument) {
 		return false
 	}
