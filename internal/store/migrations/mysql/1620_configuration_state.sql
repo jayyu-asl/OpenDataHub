@@ -1,9 +1,9 @@
 CREATE TABLE IF NOT EXISTS configuration_instance_state (
-    cluster_name         varchar(255) NOT NULL,
-    definition_id        varchar(255) NOT NULL,
+    cluster_name         varchar(191) NOT NULL,
+    definition_id        varchar(191) NOT NULL,
     definition_major     int          NOT NULL,
-    role                 varchar(255) NOT NULL,
-    instance             varchar(255) NOT NULL,
+    role                 varchar(191) NOT NULL,
+    instance             varchar(191) NOT NULL,
     host                 varchar(255) NOT NULL,
     version              int          NOT NULL,
     desired              text         NOT NULL,

@@ -48,7 +48,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON DUPLICATE KEY UPDATE host = VALUES(host), version = VALUES(version), desired = VALUES(desired), change_id = VALUES(change_id), distribute_operation = VALUES(distribute_operation), updated_at = VALUES(updated_at)`
 
 	refSeparator    = "/"
-	intentSucceeded = "succeeded"
+	intentSucceeded = attempt.IntentCompleted
 	ddPath          = "/usr/bin/dd"
 	catPath         = "/usr/bin/cat"
 	maxDistribute   = 64
@@ -465,7 +465,7 @@ func (s *Service) sessions(ctx context.Context, hosts map[string]inventory.Host)
 		}
 	}
 	for name, host := range hosts {
-		route, err := s.openRoute(ctx, host)
+		route, err := s.open(ctx, host)
 		if err != nil {
 			closeAll()
 			return nil, nil, err

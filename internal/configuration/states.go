@@ -188,7 +188,7 @@ func (s *Service) restartObserved(ctx context.Context, role string, state *Insta
 	if state.RestartOperation == "" {
 		return RestartNotSubmitted, nil
 	}
-	query := store.Bind(s.engine, `SELECT state FROM target_intent WHERE operation_id = ? AND target_ref = ?`)
+	query := store.Bind(s.engine, `SELECT t.state FROM target_intent t JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? AND t.target_ref = ?`)
 	var intent string
 	err := s.db.SQL().QueryRowContext(ctx, query, state.RestartOperation, role+refSeparator+state.Host+refSeparator+state.Instance).Scan(&intent)
 	if errors.Is(err, sql.ErrNoRows) {
