@@ -13,6 +13,9 @@ const (
 	CodeAdapterNotFound    = "adapter_not_found"
 	CodeDuplicateAdapter   = "duplicate_adapter"
 	CodeEffectClassMissing = "effect_class_missing"
+
+	ParamRequired = "required"
+	ParamPresent  = "present"
 )
 
 type Operation string
@@ -56,11 +59,12 @@ type Request struct {
 type Observation = observation.Observation
 
 type Refusal struct {
-	Code       string `json:"code"`
-	Definition string `json:"definition,omitempty"`
-	Operation  string `json:"operation,omitempty"`
-	Field      string `json:"field,omitempty"`
-	Detail     string `json:"detail,omitempty"`
+	Code       string            `json:"code"`
+	Definition string            `json:"definition,omitempty"`
+	Operation  string            `json:"operation,omitempty"`
+	Field      string            `json:"field,omitempty"`
+	Detail     string            `json:"detail,omitempty"`
+	Params     map[string]string `json:"params,omitempty"`
 }
 
 func (r *Refusal) Error() string {

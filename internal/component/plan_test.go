@@ -23,7 +23,7 @@ const (
 func declaration(t *testing.T) definition.Definition {
 	t.Helper()
 
-	registry, err := definition.Load(syntheticDirectory, definitionSchema)
+	registry, err := definition.LoadAll(syntheticDirectory, definitionSchema)
 	if err != nil {
 		t.Fatalf("load the synthetic definition: %v", err)
 	}

@@ -61,7 +61,7 @@ func newConfigurationFixture(t *testing.T, db *store.DB) *fixture {
 	if err != nil {
 		t.Fatalf("build the inventory service: %v", err)
 	}
-	definitions, err := definition.Load(configurationDefinitionsPath, configurationDefinitionSchema)
+	definitions, err := definition.LoadAll(configurationDefinitionsPath, configurationDefinitionSchema)
 	if err != nil {
 		t.Fatalf("load the shipped definitions: %v", err)
 	}

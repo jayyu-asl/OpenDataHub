@@ -1,6 +1,8 @@
 package t0_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -9,14 +11,17 @@ import (
 	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
+	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
 
 const (
-	t0Definitions      = "../../contracts/definitions"
-	t0DefinitionSchema = "../../contracts/definitions/definition.schema.json"
-	t0DefinitionID     = "zookeeper"
+	t0Definitions        = "../../contracts/definitions"
+	t0DefinitionSchema   = "../../contracts/definitions/definition.schema.json"
+	t0DefinitionID       = "zookeeper"
+	t0Distribution       = "../../contracts/distribution/distribution-manifest.json"
+	t0DistributionSchema = "../../contracts/distribution/distribution-manifest.schema.json"
 )
 
 func runCORE9P(t *testing.T) {
@@ -28,7 +33,7 @@ func runCORE9P(t *testing.T) {
 		f := newFixture(t, db, "")
 		f.take(t)
 
-		registry, err := definition.Load(t0Definitions, t0DefinitionSchema)
+		registry, err := definition.LoadPinned(t0Definitions, t0DefinitionSchema, t0Pins(t))
 		if err != nil {
 			t.Fatalf("load the shipped definitions: %v", err)
 		}
@@ -52,7 +57,7 @@ func runCORE9P(t *testing.T) {
 		if malformedRefusal.Code != definition.CodeSchema || malformedRefusal.Field != "roles[0].account.creation" || malformedRefusal.Definition != t0DefinitionID {
 			t.Fatalf("the malformed definition was refused with %+v", malformedRefusal)
 		}
-		if partial, err := definition.Load(malformed, filepath.Join(malformed, "definition.schema.json")); err == nil || partial.Len() != 0 {
+		if partial, err := definition.LoadPinned(malformed, filepath.Join(malformed, "definition.schema.json"), pinnedDocument(t, malformed)); err == nil || partial.Len() != 0 {
 			t.Fatalf("a refused directory loaded %d definitions (%v)", partial.Len(), err)
 		}
 
@@ -120,10 +125,43 @@ func copyDefinition(t *testing.T, mutate func(document map[string]any)) string {
 	return dir
 }
 
+func t0Pins(t *testing.T) distribution.Manifest {
+	t.Helper()
+
+	pinned, err := distribution.Load(t0Distribution, t0DistributionSchema)
+	if err != nil {
+		t.Fatalf("load the pinned distribution: %v", err)
+	}
+	return pinned
+}
+
+func pinnedDocument(t *testing.T, dir string) distribution.Manifest {
+	t.Helper()
+
+	source, err := os.ReadFile(filepath.Join(dir, t0DefinitionID+".json"))
+	if err != nil {
+		t.Fatalf("read the definition to pin: %v", err)
+	}
+	var document struct {
+		SchemaVersion int                `json:"schema_version"`
+		Adapter       definition.Adapter `json:"adapter"`
+	}
+	if err := json.Unmarshal(source, &document); err != nil {
+		t.Fatalf("decode the definition to pin: %v", err)
+	}
+	sum := sha256.Sum256(source)
+	return distribution.Manifest{Definitions: []definition.Pin{{
+		ID:       t0DefinitionID,
+		Major:    document.SchemaVersion,
+		Adapter:  document.Adapter,
+		Document: "sha256:" + hex.EncodeToString(sum[:]),
+	}}}
+}
+
 func loadRefusal(t *testing.T, dir string) *definition.Refusal {
 	t.Helper()
 
-	_, err := definition.Load(dir, filepath.Join(dir, "definition.schema.json"))
+	_, err := definition.LoadPinned(dir, filepath.Join(dir, "definition.schema.json"), pinnedDocument(t, dir))
 	if err == nil {
 		t.Fatalf("%s was accepted", dir)
 	}

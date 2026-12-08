@@ -28,7 +28,7 @@ truststore={synthetic.truststore}
 func zookeeper(t *testing.T) (definition.Definition, definition.Role, configuration.Templates) {
 	t.Helper()
 
-	registry, err := definition.Load(definitionsDir, definitionSchema)
+	registry, err := definition.LoadAll(definitionsDir, definitionSchema)
 	if err != nil {
 		t.Fatalf("load the shipped definitions: %v", err)
 	}

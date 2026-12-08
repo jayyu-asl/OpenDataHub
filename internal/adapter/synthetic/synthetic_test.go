@@ -91,7 +91,7 @@ func (h *host) serve(t *testing.T) {
 func loadedDefinition(t *testing.T) definition.Definition {
 	t.Helper()
 
-	registry, err := definition.Load(definitionDirectory, definitionSchema)
+	registry, err := definition.LoadAll(definitionDirectory, definitionSchema)
 	if err != nil {
 		t.Fatalf("load the synthetic definition: %v", err)
 	}
@@ -148,7 +148,7 @@ func TestTheSyntheticDefinitionIsValidAtMajorOne(t *testing.T) {
 }
 
 func TestTheSyntheticComponentIsNeverShipped(t *testing.T) {
-	shipped, err := definition.Load("../../../contracts/definitions", definitionSchema)
+	shipped, err := definition.LoadAll("../../../contracts/definitions", definitionSchema)
 	if err != nil {
 		t.Fatalf("load the shipped definitions: %v", err)
 	}

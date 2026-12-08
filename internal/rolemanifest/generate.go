@@ -233,7 +233,7 @@ func Source(root string) ([]byte, error) {
 }
 
 func GenerateFrom(root string) (Manifest, error) {
-	registry, err := definition.Load(filepath.Join(root, DefinitionsDirectory), filepath.Join(root, DefinitionSchemaPath))
+	registry, err := definition.LoadAll(filepath.Join(root, DefinitionsDirectory), filepath.Join(root, DefinitionSchemaPath))
 	if err != nil {
 		return Manifest{}, err
 	}

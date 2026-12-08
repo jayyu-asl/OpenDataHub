@@ -12,6 +12,7 @@
     "payload_root",
     "admitted_cells",
     "artifacts",
+    "definitions",
     "placed_documents"
   ],
   "properties": {
@@ -53,6 +54,13 @@
       "minItems": 1,
       "items": {
         "$ref": "#/$defs/artifact"
+      }
+    },
+    "definitions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/definition_pin"
       }
     },
     "placed_documents": {
@@ -188,6 +196,48 @@
           "$ref": "#/$defs/token"
         },
         "digest": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "adapter_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "major"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "major": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "definition_pin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "major",
+        "adapter",
+        "document"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "major": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "adapter": {
+          "$ref": "#/$defs/adapter_identity"
+        },
+        "document": {
           "$ref": "#/$defs/digest"
         }
       }

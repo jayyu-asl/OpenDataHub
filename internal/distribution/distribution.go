@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 )
 
 const (
@@ -96,13 +98,14 @@ type Artifact struct {
 }
 
 type Manifest struct {
-	SchemaVersion   int        `json:"schema_version"`
-	Distribution    Release    `json:"distribution"`
-	MediaRevision   string     `json:"media_revision"`
-	PayloadRoot     string     `json:"payload_root"`
-	AdmittedCells   []Cell     `json:"admitted_cells"`
-	Artifacts       []Artifact `json:"artifacts"`
-	PlacedDocuments []Document `json:"placed_documents"`
+	SchemaVersion   int              `json:"schema_version"`
+	Distribution    Release          `json:"distribution"`
+	MediaRevision   string           `json:"media_revision"`
+	PayloadRoot     string           `json:"payload_root"`
+	AdmittedCells   []Cell           `json:"admitted_cells"`
+	Artifacts       []Artifact       `json:"artifacts"`
+	Definitions     []definition.Pin `json:"definitions"`
+	PlacedDocuments []Document       `json:"placed_documents"`
 }
 
 type Reference struct {
@@ -352,6 +355,26 @@ func (m Manifest) check() error {
 		documents[document.ID] = true
 		if !wellFormedDigest(document.Digest) {
 			return refuse(CodeSchema, "document %s does not pin a sha256 digest: %q", document.ID, document.Digest)
+		}
+	}
+
+	definitions := make(map[string]bool, len(m.Definitions))
+	for _, pin := range m.Definitions {
+		if definitions[pin.ID] {
+			return refuse(CodeIdentityImmutable, "definition %s is already pinned and cannot be pinned twice", pin.ID)
+		}
+		definitions[pin.ID] = true
+		if documents[pin.ID] {
+			return refuse(CodeIdentityImmutable, "definition %s pins the document the distribution already places under that id", pin.ID)
+		}
+		if pin.Major < 1 {
+			return refuse(CodeSchema, "definition %s pins no major: %d", pin.ID, pin.Major)
+		}
+		if pin.Adapter.ID == "" || pin.Adapter.Major < 1 {
+			return refuse(CodeSchema, "definition %s pins no adapter major: %s@%d", pin.ID, pin.Adapter.ID, pin.Adapter.Major)
+		}
+		if !wellFormedDigest(pin.Document) {
+			return refuse(CodeSchema, "definition %s does not pin a sha256 digest: %q", pin.ID, pin.Document)
 		}
 	}
 	return nil

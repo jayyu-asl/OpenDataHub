@@ -75,7 +75,7 @@ func newComponentFixture(t *testing.T, db *store.DB) *componentFixture {
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}
-	definitions, err := definition.Load(syntheticDirectory, definitionSchema)
+	definitions, err := definition.LoadAll(syntheticDirectory, definitionSchema)
 	if err != nil {
 		t.Fatalf("load the synthetic definition: %v", err)
 	}

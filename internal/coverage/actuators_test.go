@@ -45,7 +45,7 @@ func generatedDeployment(t *testing.T, mutate func(definitions []definition.Defi
 func shippedDefinitions(t *testing.T) []definition.Definition {
 	t.Helper()
 
-	registry, err := definition.Load(definitionsDirectory, definitionSchemaPath)
+	registry, err := definition.LoadAll(definitionsDirectory, definitionSchemaPath)
 	if err != nil {
 		t.Fatalf("load the shipped definitions: %v", err)
 	}
