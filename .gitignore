@@ -10,3 +10,9 @@
 
 # Local test-environment facts (developer-provided, never committed)
 docs/agents/test-environment.md
+
+# Local reference-cluster facts (developer-provided, never committed)
+docs/agents/reference-clusters.md
+
+# The patterns the local-facts gate looks for (developer-provided, never committed)
+.local-facts

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+die() {
+	printf '\ncommit-msg ✗ %s\n' "$1" >&2
+	exit 1
+}
+
+ok_email() {
+	case "$1" in
+	*@users.noreply.github.com | noreply@github.com | *@localhost | *@*.invalid)
+		return 0
+		;;
+	esac
+	return 1
+}
+
+author="$(git var GIT_AUTHOR_IDENT | sed -n 's/.*<\(.*\)>.*/\1/p')"
+ok_email "$author" ||
+	die "author email <$author> is not a noreply address and would be published with every clone: set git config user.email '<id>+<login>@users.noreply.github.com'; an external author you mean to preserve takes git commit --no-verify"
+
+trailers="$(grep -ioE '^[[:space:]]*(co-authored-by|signed-off-by|reviewed-by|acked-by|tested-by|reported-by):.*<[^>]+>' "$1" |
+	sed -E 's/.*<([^>]+)>.*/\1/' || true)"
+for email in $trailers; do
+	ok_email "$email" ||
+		die "trailer email <$email> is not a noreply address and would be published with every clone: use the GitHub noreply address or drop the trailer; an external author you mean to preserve takes git commit --no-verify"
+done
+
+personal="$(grep -nE '@(qq|163|126|gmail|outlook|hotmail|foxmail|sina|yeah|aliyun|icloud)\.' "$1" || true)"
+[ -z "$personal" ] ||
+	die "the message carries a personal email address:
+$personal
+Quote the GitHub handle instead, or use the noreply address."

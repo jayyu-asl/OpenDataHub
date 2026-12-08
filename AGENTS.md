@@ -1,10 +1,16 @@
 ## Git hooks
 
-Enable once per clone: `git config core.hooksPath .githooks`. `pre-commit` delegates to `scripts/check.sh` — comment ratchet and ADR gates for what is staged, worktree placement always — so you can run the same gates yourself with a clean index. Before saying a change is done, run `scripts/check.sh`. CI runs the same gates on every push to `main` and every pull request: `.github/workflows/check.yml`.
+Enable once per clone: `git config core.hooksPath .githooks`. `pre-commit` delegates to `scripts/check.sh` — comment ratchet and ADR gates for what is staged, worktree placement and local facts always — so you can run the same gates yourself with a clean index. `commit-msg` refuses an address that is not a noreply one, in the author or in a trailer. Before saying a change is done, run `scripts/check.sh`. CI runs the same gates on every push to `main` and every pull request: `.github/workflows/check.yml`.
+
+The repository is public. `scripts/check-local-facts.sh` keeps hostnames, private addresses, credentials and personal details out of tracked files, and fails when an ignored developer-only file has been tracked anyway; `.local-facts` extends it with the patterns for this checkout. Add a pattern there instead of writing the fact into a document.
 
 ## Code comments
 
 Code carries no comments (`.go`, `.rs`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.css`). `node scripts/check-comments.mjs` enforces the ratchet against `.comment-baseline.json`; the baseline only shrinks, via `--prune`. Decisions move to `docs/adr/`, shortcuts get an issue.
+
+## Language
+
+Repository artefacts — documentation, ADRs, issues, pull requests and commit messages — are written in English. The conversation around them stays in the user's language.
 
 ## Worktrees
 
@@ -22,6 +28,8 @@ Release specs and decision tickets live as GitHub issues in `jayyu-asl/OpenDataH
 
 Before creating a version map or resolving its decisions, read `PRD.md` and follow its **Version maps and change control** section. Pin the accepted PRD revision and trace scope/acceptance to its requirement identifiers; use linked decision tickets for rationale and evidence.
 
+Test every capability against `ODH-PROD-003` before designing it: the platform maintains components. A step that acts on a customer's business-owned object — a table's contents, a job or its schedule, a report, a business approval — is out of scope, however complete the feature looks. Record the boundary in the decision ticket; do not design the feature around it.
+
 ### Triage labels
 
 Five canonical triage roles map 1:1 to same-named labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
@@ -35,6 +43,8 @@ Single-context: one `GLOSSARY.md` at the repo root plus `docs/adr/`. See `docs/a
 ### Test environment
 
 Database-backed tests need `ODH_TEST_POSTGRES_DSN` and `ODH_TEST_MYSQL_DSN` pointing at PostgreSQL and MySQL instances you provide, plus `ODH_TEST_REQUIRE_DB=1` to turn skips into failures. Container-backed tests need a container engine on `PATH`; a gate that needs a container fails loudly when the container cannot be built or run and never skips.
+
+A developer machine carries its own facts outside the repository: `docs/agents/test-environment.md` for database containers, ports, probe hazards and tool locations, `docs/agents/reference-clusters.md` for the read-only reference clusters and their CA. Read the one that exists before starting a container or calling a reference cluster; both are gitignored, so CI and a fresh clone have neither.
 
 Where a check runs is a three-way split. Package build, RPM and dependency closure, and offline repository assembly run in a container per EL floor, one for EL8 and one for EL9. Go unit, contract, seam and database-backed tests run on the host or the CI runner, with the two databases as service containers. systemd units, `sudoers`/`visudo`, RPM install semantics, FreeIPA and Kerberos, filesystem and `fsync` behaviour, native HA election and SELinux run on T1 guests only, because a container is not the admitted operating system. Container output never enters the evidence ledger ([ADR-0016](docs/adr/0016-t0-rows-prove-the-admission-decision-on-both-engines.md)).
 
