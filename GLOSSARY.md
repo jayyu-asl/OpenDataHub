@@ -40,6 +40,10 @@ _Avoid_: YARN Queue (as a synonym for a Managed Cluster)
 A deployed platform component whose lifecycle is within the Data Hub's management responsibility, whether newly deployed or explicitly adopted from an existing environment.
 _Avoid_: Connected Service (when implying lifecycle-management responsibility)
 
+**Business-Owned Object**:
+An object whose meaning and maintenance stay with the customer's business — a table's contents, a pipeline or its schedule, a report, a business approval — and therefore outside the Data Hub's management responsibility. The platform maintains the components and may run an admitted native operation when an operator asks for it, but it does not decide when the object is maintained, does not schedule or pause the customer's jobs, and does not gate the customer's own maintenance of it. Its refusal to act is a refusal of its own operation, never of the business workload.
+_Avoid_: Managed data (when implying platform ownership of the object), business reference task (a platform-provided workload, which the platform does not offer)
+
 **Service Role**:
 A named type of operational responsibility within a Managed Service, such as a NameNode or DataNode, distinct from an authorization role.
 _Avoid_: Permission Role (when referring to a service's operational responsibility)
