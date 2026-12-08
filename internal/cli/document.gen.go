@@ -1706,6 +1706,681 @@ var documentJSON = []byte(`{
         }
       }
     },
+    "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/drift": {
+      "get": {
+        "operationId": "listConfigurationDrift",
+        "summary": "Read every detected difference between the approved distributed digest and the digest the host file carries, per Service Role Instance and file",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "drifts": {
+                      "items": {
+                        "properties": {
+                          "drift_id": {
+                            "type": "string"
+                          },
+                          "cluster": {
+                            "type": "string"
+                          },
+                          "definition": {
+                            "type": "string"
+                          },
+                          "definition_major": {
+                            "type": "integer"
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "instance": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "expected_digest": {
+                            "type": "string"
+                          },
+                          "observed_digest": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "change_id": {
+                            "type": "string"
+                          },
+                          "detected_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "approved_by": {
+                            "type": "string"
+                          },
+                          "approved_at": {
+                            "oneOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "restore_operation_id": {
+                            "type": "string"
+                          },
+                          "restored_at": {
+                            "oneOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "drift_id",
+                          "cluster",
+                          "definition",
+                          "definition_major",
+                          "role",
+                          "instance",
+                          "host",
+                          "path",
+                          "version",
+                          "expected_digest",
+                          "observed_digest",
+                          "state",
+                          "change_id",
+                          "detected_at",
+                          "approved_by",
+                          "approved_at",
+                          "restore_operation_id",
+                          "restored_at"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "drifts"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/drift/verify": {
+      "post": {
+        "operationId": "verifyConfigurationDrift",
+        "summary": "Re-observe every Service Role Instance of one Role Configuration Group now, record the drift it finds against the approved digests and report the observed digests",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "cluster": {
+                      "type": "string"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "definition_major": {
+                      "type": "integer"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "detected_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "drifted_files": {
+                      "type": "integer"
+                    },
+                    "instances": {
+                      "items": {
+                        "properties": {
+                          "instance": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "drifted": {
+                            "type": "boolean"
+                          },
+                          "files": {
+                            "items": {
+                              "properties": {
+                                "path": {
+                                  "type": "string"
+                                },
+                                "expected_digest": {
+                                  "type": "string"
+                                },
+                                "observed_digest": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "path",
+                                "expected_digest",
+                                "observed_digest",
+                                "state"
+                              ]
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "instance",
+                          "host",
+                          "drifted",
+                          "files"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "cluster",
+                    "definition",
+                    "definition_major",
+                    "role",
+                    "version",
+                    "detected_at",
+                    "drifted_files",
+                    "instances"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/drift/{drift}/restore": {
+      "post": {
+        "operationId": "restoreConfigurationDrift",
+        "summary": "Restore the approved baseline digest of one drifted file as an explicit approved action with its own operation and audit record, refusing without approval and re-observing afterwards",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "drift",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "approved_observed_digest": {
+                    "type": "string"
+                  },
+                  "idempotency_key": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "approved_observed_digest",
+                  "idempotency_key"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "drift": {
+                      "properties": {
+                        "drift_id": {
+                          "type": "string"
+                        },
+                        "cluster": {
+                          "type": "string"
+                        },
+                        "definition": {
+                          "type": "string"
+                        },
+                        "definition_major": {
+                          "type": "integer"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "instance": {
+                          "type": "string"
+                        },
+                        "host": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "expected_digest": {
+                          "type": "string"
+                        },
+                        "observed_digest": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "change_id": {
+                          "type": "string"
+                        },
+                        "detected_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "approved_by": {
+                          "type": "string"
+                        },
+                        "approved_at": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "restore_operation_id": {
+                          "type": "string"
+                        },
+                        "restored_at": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "drift_id",
+                        "cluster",
+                        "definition",
+                        "definition_major",
+                        "role",
+                        "instance",
+                        "host",
+                        "path",
+                        "version",
+                        "expected_digest",
+                        "observed_digest",
+                        "state",
+                        "change_id",
+                        "detected_at",
+                        "approved_by",
+                        "approved_at",
+                        "restore_operation_id",
+                        "restored_at"
+                      ]
+                    },
+                    "report": {
+                      "properties": {
+                        "cluster": {
+                          "type": "string"
+                        },
+                        "definition": {
+                          "type": "string"
+                        },
+                        "definition_major": {
+                          "type": "integer"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "detected_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "drifted_files": {
+                          "type": "integer"
+                        },
+                        "instances": {
+                          "items": {
+                            "properties": {
+                              "instance": {
+                                "type": "string"
+                              },
+                              "host": {
+                                "type": "string"
+                              },
+                              "drifted": {
+                                "type": "boolean"
+                              },
+                              "files": {
+                                "items": {
+                                  "properties": {
+                                    "path": {
+                                      "type": "string"
+                                    },
+                                    "expected_digest": {
+                                      "type": "string"
+                                    },
+                                    "observed_digest": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "path",
+                                    "expected_digest",
+                                    "observed_digest",
+                                    "state"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "instance",
+                              "host",
+                              "drifted",
+                              "files"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "cluster",
+                        "definition",
+                        "definition_major",
+                        "role",
+                        "version",
+                        "detected_at",
+                        "drifted_files",
+                        "instances"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation_id",
+                    "drift",
+                    "report"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/native": {
       "get": {
         "operationId": "listNativeSnippets",

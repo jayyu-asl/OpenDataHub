@@ -22,6 +22,9 @@ const (
 	statesPath     = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/states"
 	distributePath = changePath + "/distribute"
 	restartPath    = changePath + "/restart"
+	driftPath      = "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/drift"
+	driftVerify    = driftPath + "/verify"
+	driftRestore   = driftPath + "/{drift}/restore"
 
 	maxBodyBytes = 1 << 20
 )
@@ -39,6 +42,11 @@ type NativeRequest struct {
 
 type RestartRequest struct {
 	IdempotencyKey string `json:"idempotency_key"`
+}
+
+type RestoreDriftRequest struct {
+	ApprovedObservedDigest string `json:"approved_observed_digest"`
+	IdempotencyKey         string `json:"idempotency_key"`
 }
 
 type SubmitRequest struct {
@@ -312,6 +320,110 @@ func Register(registry *api.Registry, service *Service) {
 	})
 
 	registry.Add(api.Operation{
+		ID:         "listConfigurationDrift",
+		Method:     http.MethodGet,
+		Path:       driftPath,
+		Summary:    "Read every detected difference between the approved distributed digest and the digest the host file carries, per Service Role Instance and file",
+		Tags:       []string{"configuration"},
+		Grant:      api.Grant{Verb: "read", Object: objectConfiguration},
+		ScopeParam: "cluster",
+		ScopeIn:    api.ScopeInPath,
+		Response:   DriftList{},
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			if service == nil {
+				unavailable(w, r)
+				return
+			}
+			drifts, err := service.Drifts(r.Context(), r.PathValue("cluster"), r.PathValue("definition"), r.PathValue("role"))
+			if err != nil {
+				refuse(w, r, err)
+				return
+			}
+			api.WriteJSON(w, r, http.StatusOK, drifts)
+		},
+	})
+
+	registry.Add(api.Operation{
+		ID:         "verifyConfigurationDrift",
+		Method:     http.MethodPost,
+		Path:       driftVerify,
+		Summary:    "Re-observe every Service Role Instance of one Role Configuration Group now, record the drift it finds against the approved digests and report the observed digests",
+		Tags:       []string{"configuration"},
+		Grant:      api.Grant{Verb: "write", Object: objectConfiguration},
+		ScopeParam: "cluster",
+		ScopeIn:    api.ScopeInPath,
+		Mutating:   true,
+		Response:   DriftReport{},
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			if service == nil {
+				unavailable(w, r)
+				return
+			}
+			principal, ok := principalOf(w, r)
+			if !ok {
+				return
+			}
+			report, err := service.Verify(r.Context(), VerifyInput{
+				Cluster:       r.PathValue("cluster"),
+				Definition:    r.PathValue("definition"),
+				Role:          r.PathValue("role"),
+				Actor:         principal.Identity,
+				Effective:     principal.Effective,
+				CorrelationID: r.Header.Get(api.RequestIDHeader),
+			})
+			if err != nil {
+				refuse(w, r, err)
+				return
+			}
+			api.WriteJSON(w, r, http.StatusOK, report)
+		},
+	})
+
+	registry.Add(api.Operation{
+		ID:         "restoreConfigurationDrift",
+		Method:     http.MethodPost,
+		Path:       driftRestore,
+		Summary:    "Restore the approved baseline digest of one drifted file as an explicit approved action with its own operation and audit record, refusing without approval and re-observing afterwards",
+		Tags:       []string{"configuration"},
+		Grant:      api.Grant{Verb: "write", Object: objectConfiguration},
+		ScopeParam: "cluster",
+		ScopeIn:    api.ScopeInPath,
+		Mutating:   true,
+		Request:    RestoreDriftRequest{},
+		Response:   Restore{},
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			if service == nil {
+				unavailable(w, r)
+				return
+			}
+			principal, ok := principalOf(w, r)
+			if !ok {
+				return
+			}
+			var request RestoreDriftRequest
+			if !decode(w, r, &request) {
+				return
+			}
+			restored, err := service.Restore(r.Context(), RestoreInput{
+				Cluster:                r.PathValue("cluster"),
+				Definition:             r.PathValue("definition"),
+				Role:                   r.PathValue("role"),
+				DriftID:                r.PathValue("drift"),
+				ApprovedObservedDigest: request.ApprovedObservedDigest,
+				IdempotencyKey:         request.IdempotencyKey,
+				Actor:                  principal.Identity,
+				Effective:              principal.Effective,
+				CorrelationID:          r.Header.Get(api.RequestIDHeader),
+			})
+			if err != nil {
+				refuse(w, r, err)
+				return
+			}
+			api.WriteJSON(w, r, http.StatusOK, restored)
+		},
+	})
+
+	registry.Add(api.Operation{
 		ID:         "distributeConfigurationChange",
 		Method:     http.MethodPost,
 		Path:       distributePath,
@@ -487,10 +599,12 @@ func refuse(w http.ResponseWriter, r *http.Request, err error) {
 func denialOf(refused *Refusal) (string, map[string]string) {
 	code := api.CodeInvalidRequest
 	switch refused.Reason {
-	case ReasonUnknownRole, ReasonUnknownDefinition, ReasonChangeNotFound, ReasonSnippetNotFound:
+	case ReasonUnknownRole, ReasonUnknownDefinition, ReasonChangeNotFound, ReasonSnippetNotFound, ReasonDriftNotFound:
 		code = api.CodeNotFound
 	case ReasonVersionConflict:
 		code = api.CodeConflict
+	case ReasonApprovalRequired, ReasonApprovalStale, ReasonDriftPending, ReasonDriftNotOpen:
+		code = api.CodePreconditionFailed
 	case ReasonOperationUnavailable:
 		code = api.CodeUnavailable
 	}
