@@ -125,8 +125,8 @@ func TestEveryPinnedDefinitionIsGatedByAnAdapterThatPassesTheSuite(t *testing.T)
 		t.Run(identity.String(), func(t *testing.T) {
 			Run(t, fixed.selected, fixed.declaration, fixed.target)
 			substrate := substrateOf(t, fixed.target)
-			if identity == zookeeperIdentity && substrate != SubstrateNative {
-				t.Fatalf("the ZooKeeper fixed point ran on the %s substrate, want the native one", substrate)
+			if identity == zookeeperIdentity && substrate != SubstrateContainer {
+				t.Fatalf("the ZooKeeper fixed point ran on the %s substrate, want the container one", substrate)
 			}
 			if identity == synthetic.Identity() && substrate != SubstrateScripted {
 				t.Fatalf("the synthetic fixed point ran on the %s substrate, want the scripted one", substrate)
