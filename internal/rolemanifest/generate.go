@@ -17,6 +17,8 @@ const (
 	DefinitionSchemaPath = "contracts/definitions/definition.schema.json"
 	PlatformPath         = "contracts/roles/platform.json"
 	ManifestPath         = "contracts/roles/starter-set.json"
+
+	absent = "absent"
 )
 
 type Platform struct {
@@ -340,8 +342,6 @@ func at(values []any, index int) string {
 	}
 	return renderValue(values[index])
 }
-
-const absent = "absent"
 
 func renderValue(value any) string {
 	if value == nil {
