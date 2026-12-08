@@ -2,6 +2,8 @@ package component
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -19,22 +21,23 @@ import (
 const (
 	Kind = operation.KindComponentOperation
 
-	ReasonHostNotFound        = "host_not_found"
-	ReasonPlacementUndeclared = "placement_undeclared"
-	ReasonRoleUndeclared      = "role_undeclared"
-	ReasonInstanceUndeclared  = "instance_undeclared"
-	ReasonOperationUnknown    = "operation_unknown"
-	ReasonActionUndeclared    = "action_undeclared"
-	ReasonOperationNotFound   = "operation_not_found"
-	ReasonOperationKind       = "operation_kind"
-	ReasonOperationTarget     = "operation_target"
-	ReasonTargetUnbound       = "target_unbound"
-	ReasonDefinitionUnusable  = "definition_unusable"
-	ReasonAdapterUnusable     = "adapter_unusable"
-	ReasonInstanceState       = "instance_state_absent"
-	objectComponentOperation  = "component_operation"
-	refSeparator              = "/"
-	maxRunSteps               = 64
+	ReasonHostNotFound          = "host_not_found"
+	ReasonPlacementUndeclared   = "placement_undeclared"
+	ReasonRoleUndeclared        = "role_undeclared"
+	ReasonInstanceUndeclared    = "instance_undeclared"
+	ReasonOperationUnknown      = "operation_unknown"
+	ReasonActionUndeclared      = "action_undeclared"
+	ReasonActionWithoutActuator = "action_without_actuator"
+	ReasonOperationNotFound     = "operation_not_found"
+	ReasonOperationKind         = "operation_kind"
+	ReasonOperationTarget       = "operation_target"
+	ReasonTargetUnbound         = "target_unbound"
+	ReasonDefinitionUnusable    = "definition_unusable"
+	ReasonAdapterUnusable       = "adapter_unusable"
+	ReasonInstanceState         = "instance_state_absent"
+	objectComponentOperation    = "component_operation"
+	refSeparator                = "/"
+	maxRunSteps                 = 64
 )
 
 var ErrNotWired = errors.New("component: the inventory, attempt, operation or adapter service is not wired")
@@ -73,6 +76,7 @@ type SubmitInput struct {
 	Locator
 	IdempotencyKey string
 	Operation      adapter.Operation
+	Action         string
 	Actor          string
 	Effective      string
 	CorrelationID  string
@@ -101,6 +105,7 @@ type Record struct {
 	Role                  string              `json:"role"`
 	Instance              string              `json:"instance"`
 	RecoveryPrerequisites []Prerequisite      `json:"recovery_prerequisites"`
+	Action                *ActionRecord       `json:"action,omitempty"`
 }
 
 type StepReport struct {
@@ -114,6 +119,22 @@ type StepReport struct {
 	Satisfies      bool   `json:"satisfies"`
 	EvidenceDigest string `json:"evidence_digest"`
 	Decision       string `json:"decision"`
+	ActuatorUnit   string `json:"actuator_unit"`
+	ActuatorState  string `json:"actuator_state"`
+	CommandDigest  string `json:"command_digest"`
+}
+
+type ActionRecord struct {
+	Action        string `json:"action"`
+	Unit          string `json:"unit"`
+	CommandDigest string `json:"command_digest"`
+}
+
+type Command struct {
+	Action        string `json:"action"`
+	Unit          string `json:"unit"`
+	ExecStart     string `json:"exec_start"`
+	CommandDigest string `json:"command_digest"`
 }
 
 type RunReport struct {
@@ -151,7 +172,7 @@ func New(opts Options) (*Service, error) {
 }
 
 func (s *Service) Submit(ctx context.Context, input SubmitInput) (Record, error) {
-	if !operationKnown(input.Operation) {
+	if input.Action == "" && !operationKnown(input.Operation) {
 		return Record{}, api.Deny(api.CodeInvalidRequest, map[string]string{
 			"field":  "operation",
 			"reason": ReasonOperationUnknown,
@@ -162,7 +183,12 @@ func (s *Service) Submit(ctx context.Context, input SubmitInput) (Record, error)
 	if err != nil {
 		return Record{}, err
 	}
-	plan, err := Plan(found.declaration, found.selected, found.host.DNSName, input.Role, input.Instance, input.Operation)
+	var plan operation.Plan
+	if input.Action != "" {
+		plan, err = ActionPlan(found.declaration, found.host.DNSName, input.Role, input.Instance, input.Action)
+	} else {
+		plan, err = Plan(found.declaration, found.selected, found.host.DNSName, input.Role, input.Instance, input.Operation)
+	}
 	if err != nil {
 		return Record{}, err
 	}
@@ -192,7 +218,12 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 		return RunReport{}, err
 	}
 
-	declared, err := Plan(found.declaration, found.selected, found.host.DNSName, input.Role, input.Instance, operationOf(recorded.Plan))
+	var declared operation.Plan
+	if action := actionOfPlan(recorded.Plan); action != "" {
+		declared, err = ActionPlan(found.declaration, found.host.DNSName, input.Role, input.Instance, action)
+	} else {
+		declared, err = Plan(found.declaration, found.selected, found.host.DNSName, input.Role, input.Instance, operationOf(recorded.Plan))
+	}
 	if err != nil {
 		return RunReport{}, err
 	}
@@ -277,7 +308,16 @@ func (s *Service) advance(ctx context.Context, found deployment, target adapter.
 	}
 
 	report := StepReport{Step: claimed.Step, TargetRef: claimed.TargetRef, Probe: claimed.Probe}
-	reading, refusal := invoke(ctx, found.selected, request, target)
+	var reading adapter.Observation
+	var refusal *refusal
+	if claimed.Probe == effect.ProbeActuatorResult {
+		report.ActuatorUnit = effect.ActuatorActionUnitName(found.declaration.ID, claimed.Step, claimed.Instance)
+		reading, refusal = actuate(ctx, found.selected, adapter.ActionRequest{Request: request, Action: claimed.Step}, target)
+		report.ActuatorState = reading.ActuatorState
+		report.CommandDigest = reading.CommandDigest
+	} else {
+		reading, refusal = invoke(ctx, found.selected, request, target)
+	}
 
 	input := attempt.ResultInput{
 		AgentID:       attempt.HolderManager,
@@ -533,6 +573,7 @@ func (s *Service) record(found deployment, recorded operation.Operation) Record 
 	}
 
 	return Record{
+		Action:                actionRecordOf(found.declaration, found.locator.Role, found.locator.Instance, recorded.Plan),
 		Operation:             recorded,
 		Service:               found.declaration.ID,
 		Host:                  found.host.DNSName,
@@ -566,4 +607,145 @@ func unusable(err error, reason, code string, identity definition.Identity) erro
 		params["cause"] = selection.Code
 	}
 	return api.Deny(code, params)
+}
+
+func ActionPlan(declaration definition.Definition, host, role, instance, actionID string) (operation.Plan, error) {
+	declared, found := declaration.Role(role)
+	if !found {
+		return operation.Plan{}, api.Deny(api.CodeInvalidRequest, map[string]string{
+			"reason":  ReasonRoleUndeclared,
+			"service": declaration.ID,
+			"role":    role,
+		})
+	}
+	if !declaresInstance(declared, instance) {
+		return operation.Plan{}, api.Deny(api.CodeInvalidRequest, map[string]string{
+			"reason":   ReasonInstanceUndeclared,
+			"service":  declaration.ID,
+			"role":     role,
+			"instance": instance,
+		})
+	}
+	action, found := declaredAction(declared, actionID)
+	if !found {
+		return operation.Plan{}, api.Deny(api.CodePreconditionFailed, map[string]string{
+			"reason":  ReasonActionUndeclared,
+			"service": declaration.ID,
+			"action":  actionID,
+		})
+	}
+	plan := operation.Plan{Steps: []operation.Step{{
+		Name: action.ID,
+		Targets: []operation.Target{{
+			Ref:          TargetRef(action.ID, host, instance),
+			DesiredState: effect.StateActive,
+			Probe:        effect.ProbeActuatorResult,
+			EffectClass:  action.EffectClass,
+		}},
+	}}}
+	if err := plan.Validate(); err != nil {
+		return operation.Plan{}, err
+	}
+	return plan, nil
+}
+
+func declaredAction(role definition.Role, actionID string) (definition.Action, bool) {
+	for _, declared := range role.Actions {
+		if declared.ID == actionID {
+			return declared, true
+		}
+	}
+	return definition.Action{}, false
+}
+
+func actionOfPlan(plan operation.Plan) string {
+	if len(plan.Steps) != 1 || len(plan.Steps[0].Targets) != 1 {
+		return ""
+	}
+	if plan.Steps[0].Targets[0].Probe != effect.ProbeActuatorResult {
+		return ""
+	}
+	return plan.Steps[0].Name
+}
+
+func actuate(ctx context.Context, selected adapter.Adapter, request adapter.ActionRequest, target adapter.Target) (adapter.Observation, *refusal) {
+	actioner, ok := selected.(adapter.Actioner)
+	if !ok {
+		return adapter.Observation{}, &refusal{code: ReasonActionWithoutActuator, detail: request.Action}
+	}
+	reading, err := actioner.Action(ctx, request, target)
+	if err == nil {
+		return reading, nil
+	}
+	var typed *adapter.Refusal
+	if errors.As(err, &typed) {
+		return reading, &refusal{code: typed.Code, detail: typed.Detail}
+	}
+	return reading, &refusal{code: ReasonAdapterUnusable, detail: err.Error()}
+}
+
+func actionRecordOf(declaration definition.Definition, role, instance string, plan operation.Plan) *ActionRecord {
+	actionID := actionOfPlan(plan)
+	if actionID == "" {
+		return nil
+	}
+	declared, found := declaration.Role(role)
+	if !found {
+		return nil
+	}
+	action, found := declaredAction(declared, actionID)
+	if !found {
+		return nil
+	}
+	return &ActionRecord{
+		Action:        action.ID,
+		Unit:          effect.ActuatorActionUnitName(declaration.ID, action.ID, instance),
+		CommandDigest: commandDigest(literalExecStart(action, instance)),
+	}
+}
+
+func commandDigest(line []string) string {
+	sum := sha256.Sum256([]byte(strings.Join(line, " ")))
+	return hex.EncodeToString(sum[:])
+}
+
+func literalExecStart(action definition.Action, instance string) []string {
+	line := []string{definition.PayloadPlaceholder + "/" + action.Actuator.Executable}
+	for _, argument := range action.Actuator.Arguments {
+		line = append(line, strings.ReplaceAll(argument, definition.InstancePlaceholder, instance))
+	}
+	return line
+}
+
+func (s *Service) Command(ctx context.Context, input GetInput) (Command, error) {
+	located, err := s.deploy(ctx, input.Locator)
+	if err != nil {
+		return Command{}, err
+	}
+	recorded, err := s.recorded(ctx, input.Locator, input.OperationID)
+	if err != nil {
+		return Command{}, err
+	}
+	actionID := actionOfPlan(recorded.Plan)
+	declared, found := located.declaration.Role(located.locator.Role)
+	if actionID == "" || !found {
+		return Command{}, api.Deny(api.CodePreconditionFailed, map[string]string{
+			"reason":    ReasonActionUndeclared,
+			"operation": recorded.ID,
+		})
+	}
+	action, found := declaredAction(declared, actionID)
+	if !found {
+		return Command{}, api.Deny(api.CodePreconditionFailed, map[string]string{
+			"reason": ReasonActionUndeclared,
+			"action": actionID,
+		})
+	}
+	line := literalExecStart(action, input.Instance)
+	return Command{
+		Action:        action.ID,
+		Unit:          effect.ActuatorActionUnitName(located.declaration.ID, action.ID, input.Instance),
+		ExecStart:     strings.Join(line, " "),
+		CommandDigest: commandDigest(line),
+	}, nil
 }

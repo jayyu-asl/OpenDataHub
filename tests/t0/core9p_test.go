@@ -271,6 +271,63 @@ func zkT0State(t *testing.T, f *fixture, token, hostID string) component.RoleIns
 	return state
 }
 
+func zkT0Action(t *testing.T, f *fixture, token, hostID, action, key string) (component.RunReport, component.Record) {
+	t.Helper()
+
+	status, body := f.do(t, f.client, http.MethodPost, zkT0ComponentPath(hostID, "/operations"), map[string]any{
+		"idempotency_key": key,
+		"action":          action,
+	}, bearerHeader(token))
+	if status != http.StatusAccepted {
+		t.Fatalf("submit the %s action = %d (%s)", action, status, body)
+	}
+	var submitted struct {
+		OperationID string `json:"operation_id"`
+	}
+	if err := json.Unmarshal([]byte(submittedRecord(t, body)), &submitted); err != nil || submitted.OperationID == "" {
+		t.Fatalf("decode the submitted %s operation: %v", action, err)
+	}
+	var record component.Record
+	if err := json.Unmarshal([]byte(body), &record); err != nil {
+		t.Fatalf("decode the submitted action record: %v", err)
+	}
+	status, body = f.do(t, f.client, http.MethodPost,
+		zkT0ComponentPath(hostID, "/operations/"+submitted.OperationID+"/execution"), nil, bearerHeader(token))
+	if status != http.StatusOK {
+		t.Fatalf("run %s = %d (%s)", action, status, body)
+	}
+	var report component.RunReport
+	if err := json.Unmarshal([]byte(body), &report); err != nil {
+		t.Fatalf("decode the %s report %q: %v", action, body, err)
+	}
+	return report, record
+}
+
+func zkT0Command(t *testing.T, f *fixture, token, hostID, operationID, digest string) component.Command {
+	t.Helper()
+
+	status, body := f.do(t, f.client, http.MethodGet,
+		zkT0ComponentPath(hostID, "/operations/"+operationID+"/command"), nil, bearerHeader(token))
+	if status != http.StatusOK {
+		t.Fatalf("read the literal command = %d (%s)", status, body)
+	}
+	var command component.Command
+	if err := json.Unmarshal([]byte(body), &command); err != nil {
+		t.Fatalf("decode the literal command %q: %v", body, err)
+	}
+	if command.CommandDigest != digest {
+		t.Fatalf("the revealed command digest %q is not the recorded %q", command.CommandDigest, digest)
+	}
+	return command
+}
+
+func (c *zkT0Container) listQuota(t *testing.T, address string) string {
+	t.Helper()
+
+	result := c.exec(t, nil, "/usr/sbin/runuser", "-u", "odh-zookeeper", "--", zkT0Payload+"/bin/zkCli.sh", "-server", address+":2181", "listquota", "/zookeeper")
+	return result.Stdout + result.Stderr
+}
+
 func runCORE9P(t *testing.T) {
 	clearRecord(t, t0CaseCORE9P)
 
@@ -336,6 +393,35 @@ func runCORE9P(t *testing.T) {
 			t.Fatalf("the observe run = %+v", serving)
 		}
 
+		action, recorded := zkT0Action(t, f, token, hostID, "zookeeper-setquota", "core9p-action-1")
+		if action.State != operation.StateCompleted || len(action.Steps) != 1 {
+			t.Fatalf("the action run = %+v", action)
+		}
+		step := action.Steps[0]
+		if step.ActuatorUnit != "odh-zookeeper-actuator-zookeeper-setquota@zk1.service" || step.ActuatorState != effect.StateActive {
+			t.Fatalf("the actuator step = %+v, want the literal unit and its own result", step)
+		}
+		if step.ObservedState != effect.StateActive || !step.Satisfies || len(step.CommandDigest) != 64 {
+			t.Fatalf("the ensemble's answer = %+v, want the quota observed behind a digest", step)
+		}
+		if recorded.Action == nil || len(recorded.Action.CommandDigest) != 64 || recorded.Action.Unit != step.ActuatorUnit {
+			t.Fatalf("the operation record carries %+v, want the action behind its digest", recorded.Action)
+		}
+		if recorded.Action.CommandDigest == step.CommandDigest {
+			t.Fatalf("the definition's digest and the digest of the command the actuator ran are the same value")
+		}
+		command := zkT0Command(t, f, token, hostID, recorded.Operation.ID, recorded.Action.CommandDigest)
+		if command.ExecStart != "{payload}/bin/zkCli.sh -server 127.0.0.1:2181 setquota -n 1000 /zookeeper" {
+			t.Fatalf("the revealed literal command = %q", command.ExecStart)
+		}
+		quota := container.listQuota(t, "127.0.0.1")
+		if !strings.Contains(quota, "count=1000") {
+			t.Fatalf("the ensemble does not report the quota the actuator set: %s", quota)
+		}
+		if !strings.Contains(quota, "Output stat for /zookeeper") {
+			t.Fatalf("listquota returned no ensemble answer: %s", quota)
+		}
+
 		drained := zkT0Drive(t, f, token, hostID, "drain", "core9p-drain-1")
 		if drained.State != operation.StateCompleted || drained.Steps[0].ObservedState != effect.StateDrained || !drained.Steps[0].Satisfies {
 			t.Fatalf("the drain run = %+v", drained)
@@ -357,6 +443,8 @@ func runCORE9P(t *testing.T) {
 
 		observed = append(observed,
 			engine+": the inventory API placed "+zkT0Role+"/"+zkT0Instance+" on the container host and the component API installed it, reporting "+effect.StateInstalled+" and then "+effect.StateUnchanged+" on a second run",
+			engine+": the action route submitted zookeeper-setquota, which the record shows behind digest "+recorded.Action.CommandDigest+" on the literal unit "+step.ActuatorUnit+", and the authorized command route revealed "+command.ExecStart,
+			engine+": the actuator ran the literal command as odh-zookeeper and listquota /zookeeper then answered count=1000, so the recorded "+step.ObservedState+" is the ensemble's own answer and not the actuator's exit code",
 			engine+": the observe route reported "+effect.StateServing+" with evidence digest "+serving.Steps[0].EvidenceDigest+" only while the voter answered srvr on the client protocol",
 			engine+": the drain route stopped the voter, reported "+effect.StateDrained+" and the state route then read "+state.State+" with that observation's digest",
 			engine+": after the drain zk1 no longer answered srvr while zk2 and zk3 still did, so the two remaining voters kept the quorum",
@@ -371,8 +459,8 @@ func runCORE9P(t *testing.T) {
 		Substrate:          "a rockylinux:9 container running Apache ZooKeeper 3.9.2 as a three-server loopback ensemble, driven by the Manager's in-process T0 fixture over its authenticated API on one management database process per engine, with a docker-exec target bound in place of the verified SSH route; container behaviour is not the admitted operating system's behaviour",
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
-		WhatItProves:       "Through the authenticated Manager API on both management engines the shipped zookeeper definition and adapter placed the zookeeper-voter/zk1 role instance on a container host, installed the component (installed, then unchanged on a second run), observed it as serving only while it answered the client protocol, drained it after requiring the remaining voters to keep a quorum, reported drained only once the stopped instance no longer answered, and recorded the role-instance state as maintenance rather than failed while the two remaining voters kept the quorum.",
-		WhatItDoesNotProve: "Container behaviour is not the admitted operating system's behaviour: the container has no systemd, so the drain stopped the payload's zkServer.sh rather than the unit through the principal-B control path; the docker-exec target stands in for the verified SSH route and the production component service keeps its target binder unbound, which returns a typed target_unbound refusal. No verified SSH route, offline-repository package installation, account creation, systemd unit, principal-B admission, T1 guest or evidence-ledger row is exercised.",
+		WhatItProves:       "Through the authenticated Manager API on both management engines the shipped zookeeper definition and adapter placed the zookeeper-voter/zk1 role instance on a container host, installed the component (installed, then unchanged on a second run), observed it as serving only while it answered the client protocol, ran the zookeeper-setquota native action as odh-zookeeper through the literal actuator unit's ExecStart and recorded the ensemble's own listquota answer as the outcome, with the literal command behind a digest the operation record carries and an authorized route reveals, drained the instance after requiring the remaining voters to keep a quorum, reported drained only once the stopped instance no longer answered, and recorded the role-instance state as maintenance rather than failed while the two remaining voters kept the quorum.",
+		WhatItDoesNotProve: "Container behaviour is not the admitted operating system's behaviour: the container has no systemd, so the action ran the actuator unit's literal ExecStart as the odh-zookeeper account through runuser rather than starting the unit under systemd, and the Agent that would start it through principal B was admitted by the privilege derivation and the emitted list only, never by a live systemctl; the drain likewise stopped the payload's zkServer.sh rather than the unit; the docker-exec target stands in for the verified SSH route and the production component service keeps its target binder unbound, which returns a typed target_unbound refusal. No verified SSH route, offline-repository package installation, account creation, systemd unit, live principal-B systemctl call, T1 guest or evidence-ledger row is exercised.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),
 		Run:                "go test -count=1 -run TestT0SelfChecks/CORE-9P ./tests/t0",

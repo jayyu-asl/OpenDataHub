@@ -6,10 +6,13 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter/synthetic"
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter/zookeeper"
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/component"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
 
 const (
@@ -98,5 +101,62 @@ func TestAnUndeclaredInstanceIsRefused(t *testing.T) {
 
 func TestAnOperationTheAdapterDoesNotDeclareIsRefused(t *testing.T) {
 	_, err := component.Plan(declaration(t), selected(t), operationHost, role, instance, adapter.Operation("rebalance"))
+	requireDenial(t, err, api.CodePreconditionFailed, component.ReasonActionUndeclared)
+}
+
+func zookeeperDefinition(t *testing.T) (definition.Definition, rolemanifest.Manifest) {
+	t.Helper()
+
+	registry, err := definition.LoadAll("../../contracts/definitions", definitionSchema)
+	if err != nil {
+		t.Fatalf("load the shipped definitions: %v", err)
+	}
+	found, declared := registry.Lookup(definition.Identity{ID: "zookeeper", Major: definition.SupportedMajor})
+	if !declared {
+		t.Fatalf("the shipped definitions carry no zookeeper")
+	}
+	manifest, err := rolemanifest.Load("../../contracts/roles/starter-set.json", "../../contracts/roles/role-manifest.schema.json")
+	if err != nil {
+		t.Fatalf("load the role manifest: %v", err)
+	}
+	return found, manifest
+}
+
+func TestANativeActionDrivesThePrincipalBActuatorUnit(t *testing.T) {
+	found, manifest := zookeeperDefinition(t)
+
+	plan, err := component.ActionPlan(found, operationHost, zookeeper.Role, "zk1", "zookeeper-setquota")
+	if err != nil {
+		t.Fatalf("the declared action was refused: %v", err)
+	}
+	if len(plan.Steps) != 1 || plan.Steps[0].Name != "zookeeper-setquota" || len(plan.Steps[0].Targets) != 1 {
+		t.Fatalf("the action plan = %+v", plan)
+	}
+	target := plan.Steps[0].Targets[0]
+	if target.Ref != "zookeeper-setquota/"+operationHost+"/zk1" || target.Probe != effect.ProbeActuatorResult ||
+		target.DesiredState != effect.StateActive || target.EffectClass != effect.EffectObserveFirst {
+		t.Fatalf("the action target = %+v", target)
+	}
+
+	derived, admitted := privilege.NewDerivation(manifest).Effect(target.Probe, target.DesiredState, "zookeeper-setquota", "zk1", false)
+	if !admitted {
+		t.Fatal("the privilege derivation refused the action plan")
+	}
+	if derived.Unit != "odh-zookeeper-actuator-zookeeper-setquota@zk1.service" {
+		t.Fatalf("derived unit = %q, want the literal actuator unit", derived.Unit)
+	}
+	control, ok := privilege.Admit(manifest).ActuatorControl("start", derived.Unit)
+	if !ok || control.Principal != privilege.PrincipalB {
+		t.Fatalf("the actuator unit admission = %+v, want principal B and nothing else", control)
+	}
+	if control.Account != "odh-agent" {
+		t.Fatalf("the actuator unit is controlled by %q, want the agent account", control.Account)
+	}
+}
+
+func TestAnActionTheDefinitionDoesNotDeclareIsRefused(t *testing.T) {
+	found, _ := zookeeperDefinition(t)
+
+	_, err := component.ActionPlan(found, operationHost, zookeeper.Role, "zk1", "zookeeper-snapshot")
 	requireDenial(t, err, api.CodePreconditionFailed, component.ReasonActionUndeclared)
 }
