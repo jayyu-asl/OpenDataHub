@@ -200,8 +200,8 @@ func TestANativeActionIsGeneratedFromItsDeclaredActuator(t *testing.T) {
 		Account:    "odh-zookeeper",
 		Artifact:   "zookeeper",
 		Executable: "bin/zkCli.sh",
-		Arguments:  []string{"-server", "127.0.0.1:2181", "setquota", "-n", "1000", "/"},
-		EffectNote: "Sets a namespace quota on the addressed voter through its actuator unit; the ensemble's answer is read back with listquota.",
+		Arguments:  []string{"-server", "127.0.0.1:2181", "setquota", "-n", "1000", "/zookeeper"},
+		EffectNote: "Sets the quota on the /zookeeper node of the addressed voter through its actuator unit, which addresses the literal 127.0.0.1:2181; admitted only while the rendered clientPort is 2181.",
 	}
 	if snapshot.ID != want.ID || snapshot.Family != want.Family || snapshot.Role != want.Role || snapshot.Account != want.Account ||
 		snapshot.Artifact != want.Artifact || snapshot.Executable != want.Executable || snapshot.EffectNote != want.EffectNote ||

@@ -21,21 +21,30 @@ const (
 	Role     = "zookeeper-voter"
 	Artifact = "zookeeper"
 
-	CodeTargetRefused     = "target_refused"
-	CodeNotInstalled      = "not_installed"
-	CodeQuorumAtRisk      = "quorum_at_risk"
-	CodeQuorumLost        = "quorum_lost"
-	CodeStillAdmitting    = "still_admitting"
-	CodeInstanceUnknown   = "instance_unknown"
-	CodeConfigurationGone = "configuration_absent"
+	CodeTargetRefused        = "target_refused"
+	CodeNotInstalled         = "not_installed"
+	CodeQuorumAtRisk         = "quorum_at_risk"
+	CodeQuorumLost           = "quorum_lost"
+	CodeStillAdmitting       = "still_admitting"
+	CodeInstanceUnknown      = "instance_unknown"
+	CodeConfigurationGone    = "configuration_absent"
+	CodeActionUnknown        = "action_unknown"
+	CodeActionPortNotLiteral = "action_port_not_literal"
 
 	payloadPlaceholder = "{payload}"
 	configArgument     = "--config"
 	myidFile           = "myid"
 
+	runUserPath    = "/usr/sbin/runuser"
+	quotaVerb      = "setquota"
+	quotaFlag      = "-n"
+	listQuotaVerb  = "listquota"
+	quotaCountMark = "count="
+
 	defaultPayloadRoot = "/opt/odh/bundles/zookeeper"
 	probeAddress       = "127.0.0.1"
 	probeTimeout       = "3"
+	literalPort        = "2181"
 	clientPortKey      = "clientPort"
 	addressKey         = "clientPortAddress"
 	dataDirectoryKey   = "dataDir"
@@ -221,6 +230,125 @@ func (a *Adapter) Offboard(ctx context.Context, request adapter.Request, target 
 	reading := observation(adapter.OperationOffboard, action, effect.StateAbsent)
 	reading.EvidenceDigest = digest(instance, configuration.source)
 	return reading, nil
+}
+
+func (a *Adapter) Action(ctx context.Context, request adapter.ActionRequest, target adapter.Target) (adapter.Observation, error) {
+	declared, found := a.nativeAction(request.Action)
+	if !found {
+		return adapter.Observation{}, a.refuseAction(request, CodeActionUnknown, request.Action)
+	}
+	instance, err := a.instance(request.Request)
+	if err != nil {
+		return adapter.Observation{}, err
+	}
+	configuration, err := a.configuration(ctx, instance, target)
+	if err != nil {
+		return adapter.Observation{}, a.refuseAction(request, CodeNotInstalled, err.Error())
+	}
+	if configuration.port() != literalPort {
+		return adapter.Observation{}, a.refuseAction(request, CodeActionPortNotLiteral, configuration.port())
+	}
+
+	actuated, err := a.asAccount(ctx, a.literalAction(declared, instance), target)
+	if err != nil {
+		return adapter.Observation{}, a.refuseAction(request, CodeTargetRefused, err.Error())
+	}
+	actuatorState := effect.StateActive
+	if actuated.ExitCode != 0 {
+		actuatorState = effect.StateStopped
+	}
+
+	answer, err := a.asAccount(ctx, a.listQuota(declared), target)
+	if err != nil {
+		return adapter.Observation{}, a.refuseAction(request, CodeTargetRefused, err.Error())
+	}
+	observed := effect.StateInactive
+	if quotaHolds(answer.Stdout+answer.Stderr, quotaOf(declared)) {
+		observed = effect.StateActive
+	}
+
+	reading := adapter.Observation{
+		Operation:      declared.ID,
+		Probe:          effect.ProbeActuatorResult,
+		ObservedState:  observed,
+		Satisfies:      observed == effect.StateActive,
+		ActuatorState:  actuatorState,
+		CommandDigest:  digest(strings.Join(a.literalAction(declared, instance), " ")),
+		EvidenceDigest: digest(instance, configuration.source, fmt.Sprint(actuated.ExitCode), answer.Stdout, answer.Stderr),
+	}
+	return reading, nil
+}
+
+func (a *Adapter) nativeAction(id string) (definition.Action, bool) {
+	for _, action := range a.role.Actions {
+		if action.ID == id {
+			return action, true
+		}
+	}
+	return definition.Action{}, false
+}
+
+func (a *Adapter) literalAction(action definition.Action, instance string) []string {
+	line := []string{a.payloadRoot + "/" + action.Actuator.Executable}
+	for _, argument := range action.Actuator.Arguments {
+		line = append(line, strings.ReplaceAll(argument, definition.InstancePlaceholder, instance))
+	}
+	return line
+}
+
+func (a *Adapter) listQuota(action definition.Action) []string {
+	line := []string{a.payloadRoot + "/" + action.Actuator.Executable}
+	arguments := action.Actuator.Arguments
+	for index, argument := range arguments {
+		switch {
+		case argument == quotaVerb:
+			line = append(line, listQuotaVerb)
+		case argument == quotaFlag:
+			continue
+		case index > 0 && arguments[index-1] == quotaFlag:
+			continue
+		default:
+			line = append(line, argument)
+		}
+	}
+	return line
+}
+
+func (a *Adapter) asAccount(ctx context.Context, line []string, target adapter.Target) (adapter.Result, error) {
+	return target.Run(ctx, append([]string{runUserPath, "-u", a.role.Account.Name, "--"}, line...), nil)
+}
+
+func quotaOf(action definition.Action) string {
+	arguments := action.Actuator.Arguments
+	for index, argument := range arguments {
+		if argument == quotaFlag && index+1 < len(arguments) {
+			return arguments[index+1]
+		}
+	}
+	return ""
+}
+
+func quotaHolds(answer, count string) bool {
+	for _, line := range strings.Split(answer, "\n") {
+		position := strings.Index(line, quotaCountMark)
+		if position < 0 {
+			continue
+		}
+		held, _, _ := strings.Cut(line[position+len(quotaCountMark):], ",")
+		if strings.TrimSpace(held) == count {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *Adapter) refuseAction(request adapter.ActionRequest, code, detail string) *adapter.Refusal {
+	return &adapter.Refusal{
+		Code:       code,
+		Definition: request.Service,
+		Operation:  request.Action,
+		Detail:     detail,
+	}
 }
 
 func (a *Adapter) RecoveryPrerequisites(request adapter.Request) []adapter.Prerequisite {

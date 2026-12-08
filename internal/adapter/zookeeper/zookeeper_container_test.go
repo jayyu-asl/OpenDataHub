@@ -295,3 +295,57 @@ func stoppedBeforeDrained(t *testing.T, commands []string) bool {
 	}
 	return stop >= 0 && probe > stop
 }
+
+func TestTheNativeActionRunsAsTheZooKeeperAccountAndTheEnsembleReportsTheQuota(t *testing.T) {
+	c := startContainer(t)
+	prepareEnsemble(t, c)
+	c.start(t, "1")
+	c.start(t, "2")
+	c.start(t, "3")
+	a := newAdapter(t)
+	target := &containerTarget{container: c.name}
+
+	action := adapter.ActionRequest{
+		Request: request(adapter.OperationObserve, "zk1", nil),
+		Action:  "zookeeper-setquota",
+	}
+	before := c.exec(t, nil, "/usr/sbin/runuser", "-u", "odh-zookeeper", "--", payloadRoot+"/bin/zkCli.sh", "-server", "127.0.0.1:2181", "listquota", "/zookeeper")
+	if !strings.Contains(before.Stdout+before.Stderr, "does not exist") && !strings.Contains(before.Stdout+before.Stderr, "count=-1") {
+		t.Fatalf("a quota was already set before the action: %s%s", before.Stdout, before.Stderr)
+	}
+
+	reading, err := a.Action(context.Background(), action, target)
+	if err != nil {
+		t.Fatalf("the native action refused: %v", err)
+	}
+	if reading.ObservedState != effect.StateActive || !reading.Satisfies {
+		t.Fatalf("the ensemble's answer = %+v, want the quota observed", reading)
+	}
+	if reading.ActuatorState != effect.StateActive {
+		t.Fatalf("the actuator state = %q, want the unit's own result recorded", reading.ActuatorState)
+	}
+	if len(reading.CommandDigest) != 64 {
+		t.Fatalf("the command digest = %q, want a sha256 hex digest", reading.CommandDigest)
+	}
+
+	answer := c.exec(t, nil, "/usr/sbin/runuser", "-u", "odh-zookeeper", "--", payloadRoot+"/bin/zkCli.sh", "-server", "127.0.0.1:2181", "listquota", "/zookeeper")
+	if !strings.Contains(answer.Stdout+answer.Stderr, "count=1000") {
+		t.Fatalf("listquota does not show the quota the actuator set: %s%s", answer.Stdout, answer.Stderr)
+	}
+	if !strings.Contains(strings.Join(target.commands, "\n"), "runuser -u odh-zookeeper -- "+payloadRoot+"/bin/zkCli.sh -server 127.0.0.1:2181 setquota -n 1000 /") {
+		t.Fatalf("the literal command did not run as odh-zookeeper: %v", target.commands)
+	}
+
+	c.write(t, instanceRoot+"/zk1"+configurationRelative+"/zoo.cfg", strings.Replace(zooConfiguration("1"), "clientPort=2181", "clientPort=2182", 1))
+	ran := len(target.commands)
+	_, refused := a.Action(context.Background(), action, target)
+	var typed *adapter.Refusal
+	if !errors.As(refused, &typed) || typed.Code != zookeeper.CodeActionPortNotLiteral {
+		t.Fatalf("a rendered clientPort other than 2181 = %v, want %s", refused, zookeeper.CodeActionPortNotLiteral)
+	}
+	for _, command := range target.commands[ran:] {
+		if strings.Contains(command, "zkCli.sh") {
+			t.Fatalf("the refused action still ran %q, want nothing before the actuator starts", command)
+		}
+	}
+}

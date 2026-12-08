@@ -38,8 +38,6 @@ const (
 	PayloadPlaceholder  = "{payload}"
 	InstancePlaceholder = "{instance}"
 
-	rootPath = "/"
-
 	ParamAction   = "action"
 	ParamRole     = "role"
 	ParamAccount  = "account"
@@ -347,9 +345,6 @@ func literalExecutable(token string) bool {
 func literalArgument(token string) bool {
 	if token == "" || forbiddenTokens[token] || strings.ContainsAny(token, forbiddenCharacters) {
 		return false
-	}
-	if token == rootPath {
-		return true
 	}
 	if strings.Contains(token, "..") {
 		return false
