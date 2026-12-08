@@ -156,6 +156,10 @@ _Avoid_: Superuser (when implying one specific account), administrator
 The versioned declaration of role families, the fixed instance vocabulary, variable-count roles, paths, package references and native actions, from which the privilege lists, the unit files, the coverage check, privilege preflight and the handoff packet are all derived. It names artifacts by reference and never pins an artifact identity.
 _Avoid_: Host Contract Manifest (the separate prepared-host evidence document), Role Configuration Group
 
+**Component Definition**:
+The versioned declarative document that describes one Managed Service at one definition major: its Service Roles, fixed instance vocabulary or variable-count families, packages and their source repository, directories with owner, group and mode, units with their account and dependencies, configuration templates and the typed surface they expose, probes, native actions paired with their actuators, effect classes, declared HA prerequisites and the privilege entries its roles need. It is validated against one published schema at build time and again when a Manager loads it, and a major the Manager does not implement is refused rather than read. It names artifacts by id and pins no identity; the Role Manifest is generated from it and the Distribution Manifest pins which definition at which major pairs with which adapter.
+_Avoid_: Role Manifest (which is generated from definitions), Distribution Manifest (which pins identities), component configuration file
+
 **Instance Vocabulary**:
 The fixed product set of role instance identifiers, so that units and actuator units stay literal in one shared privilege list even though placement is free. A role whose instance count varies with the deployment shape is outside it and is admitted only through a declared family wildcard.
 _Avoid_: host-derived instance name, per-host unit name
