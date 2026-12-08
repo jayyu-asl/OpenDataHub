@@ -1,12 +1,19 @@
 package configuration
 
 import (
+	"fmt"
+
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 )
 
 func Render(role definition.Role, templates Templates, instances []RenderedInstance) ([]RenderedFile, *Refusal) {
 	files := make([]RenderedFile, 0, len(instances)*len(role.Configuration.Files))
+	rendered := renderedKeys(role, templates)
 	for _, instance := range instances {
+		additions, refusal := unmodelledNativeKeys(role, rendered, instance)
+		if refusal != nil {
+			return nil, refusal
+		}
 		for _, declared := range role.Configuration.Files {
 			source, readable := templates[declared.Template]
 			if !readable {
@@ -17,7 +24,7 @@ func Render(role definition.Role, templates Templates, instances []RenderedInsta
 					Params:   map[string]string{ParamTemplate: declared.Template},
 				}
 			}
-			content := renderTemplate(source, instance.Values)
+			content := renderTemplate(source, instance.Values, additions)
 			files = append(files, RenderedFile{
 				Instance: instance.Instance,
 				Host:     instance.Host,
@@ -111,4 +118,28 @@ func Compute(role definition.Role, templates Templates, instances []Instance, pr
 		return Computed{}, &Refusal{Reason: ReasonNoChange, Role: role.Role}
 	}
 	return Computed{Instances: resolved, Files: files, Diff: diff}, nil
+}
+
+func unmodelledNativeKeys(role definition.Role, rendered map[string]string, instance RenderedInstance) ([]string, *Refusal) {
+	additions := make([]string, 0)
+	for _, key := range sortedKeys(instance.Values) {
+		if instance.Layers[key] != LayerNative || rendered[key] != "" {
+			continue
+		}
+		additions = append(additions, key)
+	}
+	if len(additions) == 0 {
+		return nil, nil
+	}
+	if len(role.Configuration.Files) != 1 {
+		return nil, &Refusal{
+			Reason:   ReasonNativeKeyAmbiguousFile,
+			Role:     role.Role,
+			Instance: instance.Instance,
+			Key:      additions[0],
+			Layer:    LayerNative,
+			Params:   map[string]string{ParamTemplate: fmt.Sprint(len(role.Configuration.Files))},
+		}
+	}
+	return additions, nil
 }
