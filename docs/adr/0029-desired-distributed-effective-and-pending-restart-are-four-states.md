@@ -28,4 +28,4 @@ Decided on [Spec ③ — distribution, restart and four separate configuration s
 - `internal/configuration` carries `distribute.go` and `states.go`; migration `1620` adds `configuration_instance_state` on both engines.
 - The effective state carries `report: satisfied`, `report: unsatisfied` or `report: none`, and `none` is never turned into a healthy reading by a later query.
 - `effect.Satisfies` treats a restart intent's `unit_active` probe as satisfied when the unit answers `active`, so an observed restart completes its intent instead of staying unresolved forever.
-- Drift detection and restore are the separate approved action owned by #143 and are not part of this state model.
+- Drift is the comparison of the effective digest with the distributed one, per Service Role Instance and file. Detecting it and restoring it are the separate approved action owned by #143: a restore re-observes before it writes, names the observed digest it approves, carries its own operation and audit record, and a distribution refuses with `drift_pending` while a drift is open instead of overwriting a deliberate intervention.
