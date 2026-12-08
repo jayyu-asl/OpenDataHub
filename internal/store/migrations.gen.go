@@ -365,6 +365,52 @@ ALTER TABLE attempt ADD COLUMN IF NOT EXISTS refusal_missing_list varchar(255) N
     CONSTRAINT host_role_data_path_host FOREIGN KEY (host_id) REFERENCES host (host_id)
 );
 `},
+		{Version: "1610", Name: "configuration_group", SQL: `CREATE TABLE IF NOT EXISTS configuration_group (
+    cluster_name     varchar(255) NOT NULL,
+    definition_id    varchar(255) NOT NULL,
+    definition_major integer      NOT NULL,
+    role             varchar(255) NOT NULL,
+    version          integer      NOT NULL,
+    baseline         text         NOT NULL,
+    override_entries text         NOT NULL,
+    actor            varchar(255) NOT NULL,
+    updated_at       timestamptz  NOT NULL DEFAULT now(),
+    PRIMARY KEY (cluster_name, definition_id, definition_major, role),
+    CONSTRAINT configuration_group_version CHECK (version > 0)
+);
+
+CREATE TABLE IF NOT EXISTS configuration_change (
+    change_id        varchar(64)  NOT NULL,
+    cluster_name     varchar(255) NOT NULL,
+    definition_id    varchar(255) NOT NULL,
+    definition_major integer      NOT NULL,
+    role             varchar(255) NOT NULL,
+    version          integer      NOT NULL,
+    rendered         text         NOT NULL,
+    diff             text         NOT NULL,
+    actor            varchar(255) NOT NULL,
+    effective        varchar(255) NOT NULL,
+    operation_id     varchar(64),
+    created_at       timestamptz  NOT NULL DEFAULT now(),
+    PRIMARY KEY (change_id),
+    CONSTRAINT configuration_change_version_once UNIQUE (cluster_name, definition_id, definition_major, role, version),
+    CONSTRAINT configuration_change_operation FOREIGN KEY (operation_id) REFERENCES operation (operation_id)
+);
+
+CREATE TABLE IF NOT EXISTS configuration_change_file (
+    change_id  varchar(64)  NOT NULL,
+    instance   varchar(255) NOT NULL,
+    host       varchar(255) NOT NULL,
+    path       varchar(255) NOT NULL,
+    file_mode  varchar(16)  NOT NULL,
+    file_owner varchar(255) NOT NULL,
+    file_group varchar(255) NOT NULL,
+    digest     varchar(64)  NOT NULL,
+    content    text         NOT NULL,
+    PRIMARY KEY (change_id, instance, path),
+    CONSTRAINT configuration_change_file_change FOREIGN KEY (change_id) REFERENCES configuration_change (change_id)
+);
+`},
 	},
 	EngineMySQL: {
 		{Version: "0001", Name: "core_records", SQL: `CREATE TABLE IF NOT EXISTS operation (
@@ -770,6 +816,52 @@ DEALLOCATE PREPARE odh_attempt_refusal_missing_list_stmt;
     PRIMARY KEY (host_id, role, instance),
     CONSTRAINT host_role_data_path_present CHECK (path <> '' AND mount_point <> ''),
     CONSTRAINT host_role_data_path_host_reference FOREIGN KEY (host_id) REFERENCES host (host_id)
+) ENGINE = InnoDB;
+`},
+		{Version: "1610", Name: "configuration_group", SQL: `CREATE TABLE IF NOT EXISTS configuration_group (
+    cluster_name     varchar(255) NOT NULL,
+    definition_id    varchar(255) NOT NULL,
+    definition_major int          NOT NULL,
+    role             varchar(255) NOT NULL,
+    version          int          NOT NULL,
+    baseline         text         NOT NULL,
+    override_entries text         NOT NULL,
+    actor            varchar(255) NOT NULL,
+    updated_at       datetime(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (cluster_name, definition_id, definition_major, role),
+    CONSTRAINT configuration_group_version CHECK (version > 0)
+) ENGINE = InnoDB;
+
+CREATE TABLE IF NOT EXISTS configuration_change (
+    change_id        varchar(64)  NOT NULL,
+    cluster_name     varchar(255) NOT NULL,
+    definition_id    varchar(255) NOT NULL,
+    definition_major int          NOT NULL,
+    role             varchar(255) NOT NULL,
+    version          int          NOT NULL,
+    rendered         text         NOT NULL,
+    diff             text         NOT NULL,
+    actor            varchar(255) NOT NULL,
+    effective        varchar(255) NOT NULL,
+    operation_id     varchar(64),
+    created_at       datetime(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (change_id),
+    UNIQUE KEY configuration_change_version_once (cluster_name, definition_id, definition_major, role, version),
+    CONSTRAINT configuration_change_operation_reference FOREIGN KEY (operation_id) REFERENCES operation (operation_id)
+) ENGINE = InnoDB;
+
+CREATE TABLE IF NOT EXISTS configuration_change_file (
+    change_id  varchar(64)  NOT NULL,
+    instance   varchar(255) NOT NULL,
+    host       varchar(255) NOT NULL,
+    path       varchar(255) NOT NULL,
+    file_mode  varchar(16)  NOT NULL,
+    file_owner varchar(255) NOT NULL,
+    file_group varchar(255) NOT NULL,
+    digest     varchar(64)  NOT NULL,
+    content    text         NOT NULL,
+    PRIMARY KEY (change_id, instance, path),
+    CONSTRAINT configuration_change_file_change_reference FOREIGN KEY (change_id) REFERENCES configuration_change (change_id)
 ) ENGINE = InnoDB;
 `},
 	},
