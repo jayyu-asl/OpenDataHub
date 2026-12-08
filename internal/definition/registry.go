@@ -39,7 +39,9 @@ func Load(dir, schemaPath string) (Registry, error) {
 		if err != nil {
 			return Registry{}, refuse(CodeUnreadable, strings.TrimSuffix(name, documentSuffix), name, nil)
 		}
-		parsed, err := parse(schema, source)
+		parsed, err := parse(schema, source, func(parsed Definition) (templateSources, error) {
+			return templatesOf(dir, parsed)
+		})
 		if err != nil {
 			return Registry{}, named(err, strings.TrimSuffix(name, documentSuffix))
 		}
