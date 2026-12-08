@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
+	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 )
 
 const (
@@ -257,8 +258,8 @@ func TestParseRefusesADocumentThatIsNotAnObject(t *testing.T) {
 	}
 }
 
-func TestLoadReturnsARegistryKeyedByIdentity(t *testing.T) {
-	registry, err := definition.Load(definitionsDir, definitionSchema)
+func TestLoadPinnedReturnsARegistryKeyedByIdentity(t *testing.T) {
+	registry, err := loadPinned(definitionsDir, definitionSchema, shippedPins(t))
 	if err != nil {
 		t.Fatalf("load the shipped definitions: %v", err)
 	}
@@ -299,50 +300,34 @@ func selectError(t *testing.T, registry definition.Registry, identity definition
 	return err
 }
 
-func TestLoadRefusesAWholeDirectoryWithOneBadDefinition(t *testing.T) {
+func TestLoadPinnedRefusesAPinnedDefinitionAtAnUnimplementedMajor(t *testing.T) {
 	broken := t.TempDir()
-	copyDocument(t, zookeeperDocument, filepath.Join(broken, "zookeeper.json"))
+	copyDocument(t, zookeeperDocument, filepath.Join(broken, definitionIdentity+".json"))
 	copyDocument(t, definitionSchema, filepath.Join(broken, "definition.schema.json"))
+	copyTemplates(t, broken)
 
 	document := decodeDocument(t, documentSource(t, zookeeperDocument))
 	document["schema_version"] = 3
 	writeDocument(t, filepath.Join(broken, "hdfs.json"), encodeDocument(t, document))
 
-	registry, err := definition.Load(broken, filepath.Join(broken, "definition.schema.json"))
+	registry, err := loadPinned(broken, filepath.Join(broken, "definition.schema.json"), pinnedManifest(pinOfFile(t, broken, "hdfs.json", "hdfs")))
 	refusal := asRefusal(t, err)
 	if refusal.Code != definition.CodeUnimplementedMajor {
 		t.Fatalf("code = %q, want %q", refusal.Code, definition.CodeUnimplementedMajor)
 	}
 	if refusal.Definition != "hdfs" {
-		t.Fatalf("definition = %q, want the file the refusal came from", refusal.Definition)
+		t.Fatalf("definition = %q, want the pinned definition the refusal came from", refusal.Definition)
 	}
 	if registry.Len() != 0 {
 		t.Fatalf("the registry carries %d definitions after a refusal", registry.Len())
 	}
 }
 
-func TestLoadRefusesTheSameIdentityTwice(t *testing.T) {
-	twinned := t.TempDir()
-	copyDocument(t, definitionSchema, filepath.Join(twinned, "definition.schema.json"))
-	copyDocument(t, zookeeperDocument, filepath.Join(twinned, "a.json"))
-	copyDocument(t, zookeeperDocument, filepath.Join(twinned, "b.json"))
-	copyTemplates(t, twinned)
-
-	registry, err := definition.Load(twinned, filepath.Join(twinned, "definition.schema.json"))
-	refusal := asRefusal(t, err)
-	if refusal.Code != definition.CodeDuplicate || refusal.Definition != definitionIdentity {
-		t.Fatalf("refusal = %+v, want a duplicate definition", refusal)
-	}
-	if registry.Len() != 0 {
-		t.Fatal("a refused directory left definitions loaded")
-	}
-}
-
-func TestLoadRefusesADirectoryWithNoDefinition(t *testing.T) {
+func TestLoadPinnedRefusesAManifestThatPinsNoDefinition(t *testing.T) {
 	empty := t.TempDir()
 	copyDocument(t, definitionSchema, filepath.Join(empty, "definition.schema.json"))
 
-	_, err := definition.Load(empty, filepath.Join(empty, "definition.schema.json"))
+	_, err := loadPinned(empty, filepath.Join(empty, "definition.schema.json"), distribution.Manifest{})
 	refusal := asRefusal(t, err)
 	if refusal.Code != definition.CodeNoDefinitions {
 		t.Fatalf("code = %q, want %q", refusal.Code, definition.CodeNoDefinitions)
