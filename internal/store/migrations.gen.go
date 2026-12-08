@@ -452,6 +452,32 @@ CREATE TABLE IF NOT EXISTS configuration_change_file (
     CONSTRAINT configuration_instance_state_change FOREIGN KEY (change_id) REFERENCES configuration_change (change_id)
 );
 `},
+		{Version: "1630", Name: "configuration_drift", SQL: `CREATE TABLE IF NOT EXISTS configuration_drift (
+    drift_id          varchar(64)  NOT NULL,
+    cluster_name      varchar(255) NOT NULL,
+    definition_id     varchar(255) NOT NULL,
+    definition_major  integer      NOT NULL,
+    role              varchar(64)  NOT NULL,
+    instance          varchar(64)  NOT NULL,
+    host              varchar(255) NOT NULL,
+    path              varchar(255) NOT NULL,
+    version           integer      NOT NULL,
+    expected_digest   varchar(64)  NOT NULL,
+    observed_digest   varchar(64)  NOT NULL,
+    state             varchar(16)  NOT NULL,
+    change_id         varchar(64)  NOT NULL,
+    detected_at       timestamptz  NOT NULL DEFAULT now(),
+    approved_by       varchar(255),
+    approved_at       timestamptz,
+    restore_operation varchar(64),
+    restored_at       timestamptz,
+    PRIMARY KEY (drift_id),
+    CONSTRAINT configuration_drift_once UNIQUE (cluster_name, definition_id, definition_major, role, instance, path),
+    CONSTRAINT configuration_drift_version CHECK (version > 0),
+    CONSTRAINT configuration_drift_state CHECK (state IN ('open', 'restored', 'cleared')),
+    CONSTRAINT configuration_drift_change FOREIGN KEY (change_id) REFERENCES configuration_change (change_id)
+);
+`},
 		{Version: "1640", Name: "native_snippets", SQL: `CREATE TABLE IF NOT EXISTS configuration_native_snippet (
     snippet_id       varchar(64)  NOT NULL,
     cluster_name     varchar(191) NOT NULL,
@@ -962,6 +988,32 @@ CREATE TABLE IF NOT EXISTS configuration_change_file (
     CONSTRAINT configuration_instance_state_version CHECK (version > 0),
     CONSTRAINT configuration_instance_state_report CHECK (report IN ('none', 'satisfied', 'unsatisfied')),
     CONSTRAINT configuration_instance_state_change_reference FOREIGN KEY (change_id) REFERENCES configuration_change (change_id)
+) ENGINE = InnoDB;
+`},
+		{Version: "1630", Name: "configuration_drift", SQL: `CREATE TABLE IF NOT EXISTS configuration_drift (
+    drift_id          varchar(64)  NOT NULL,
+    cluster_name      varchar(191) NOT NULL,
+    definition_id     varchar(191) NOT NULL,
+    definition_major  int          NOT NULL,
+    role              varchar(64)  NOT NULL,
+    instance          varchar(64)  NOT NULL,
+    host              varchar(255) NOT NULL,
+    path              varchar(255) NOT NULL,
+    version           int          NOT NULL,
+    expected_digest   varchar(64)  NOT NULL,
+    observed_digest   varchar(64)  NOT NULL,
+    state             varchar(16)  NOT NULL,
+    change_id         varchar(64)  NOT NULL,
+    detected_at       datetime(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    approved_by       varchar(255),
+    approved_at       datetime(6),
+    restore_operation varchar(64),
+    restored_at       datetime(6),
+    PRIMARY KEY (drift_id),
+    UNIQUE KEY configuration_drift_once (cluster_name, definition_id, definition_major, role, instance, path),
+    CONSTRAINT configuration_drift_version CHECK (version > 0),
+    CONSTRAINT configuration_drift_state CHECK (state IN ('open', 'restored', 'cleared')),
+    CONSTRAINT configuration_drift_change_reference FOREIGN KEY (change_id) REFERENCES configuration_change (change_id)
 ) ENGINE = InnoDB;
 `},
 		{Version: "1640", Name: "native_snippets", SQL: `CREATE TABLE IF NOT EXISTS configuration_native_snippet (

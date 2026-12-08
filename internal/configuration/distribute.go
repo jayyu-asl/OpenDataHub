@@ -121,6 +121,17 @@ func (s *Service) Distribute(ctx context.Context, input DistributeInput) (Distri
 	if err != nil {
 		return Distribution{}, err
 	}
+	if drift, open, err := s.openDrift(ctx, input.Cluster, change.Definition, change.Role); err != nil {
+		return Distribution{}, err
+	} else if open {
+		return Distribution{}, &Refusal{
+			Reason:   ReasonDriftPending,
+			Role:     change.Role,
+			Instance: drift.Instance,
+			Key:      drift.Path,
+			Params:   map[string]string{"drift": drift.DriftID},
+		}
+	}
 	recorded, err := s.operations.Get(ctx, input.Cluster, change.OperationID)
 	if err != nil {
 		return Distribution{}, api.Deny(api.CodeNotFound, map[string]string{"reason": ReasonOperationUnavailable})
@@ -337,43 +348,12 @@ func (r *session) distribute(ctx context.Context, change Change, instance string
 	distributed := map[string]string{}
 	effective := map[string]string{}
 	for _, file := range files {
-		staged := r.service.manifest.ConfigurationStagingPath(change.Definition, change.Role, file.Path)
-		if result, err := r.Run(ctx, []string{ddPath, "of=" + staged, "status=none"}, []byte(file.Content)); err != nil || result.ExitCode != 0 {
-			return distributedState{}, &steprun.Result{
-				Outcome:     effect.OutcomeFailed,
-				RefusalKind: effect.RefusalCommandFailed,
-				Reason:      ReasonDistributionRefused,
-				Missing:     []string{},
-				Command:     ddPath + " of=" + staged,
-			}
+		observed, refusal := r.place(ctx, change.Definition, change.Role, file)
+		if refusal != nil {
+			return distributedState{}, refusal
 		}
 		distributed[file.Path] = file.Digest
-
-		command := entry.Entry{
-			Command: entry.InstallPath,
-			Arguments: []string{
-				"-m", file.Mode, "-o", file.Owner, "-g", file.Group, staged, file.Path,
-			},
-		}
-		if !r.List.Admits(command.Text()) {
-			return distributedState{}, ptr(r.NotEmitted(command.Text()))
-		}
-		if _, refused := r.Privileged(ctx, command); refused != nil {
-			return distributedState{}, refused
-		}
-
-		read, err := r.Run(ctx, []string{catPath, file.Path}, nil)
-		if err != nil || read.ExitCode != 0 {
-			return distributedState{}, &steprun.Result{
-				Outcome:     effect.OutcomeFailed,
-				RefusalKind: effect.RefusalWrongTargetState,
-				Reason:      ReasonEffectiveUnreadable,
-				Probe:       effect.ProbePathPresent,
-				Observed:    effect.StateAbsent,
-				Missing:     []string{},
-			}
-		}
-		effective[file.Path] = digestOf(read.Stdout)
+		effective[file.Path] = observed
 	}
 
 	report := ReportNone
@@ -392,6 +372,48 @@ func (r *session) distribute(ctx context.Context, change Change, instance string
 		report:      report,
 		evidence:    digestOf(digestDigests(distributed) + digestDigests(effective)),
 	}, nil
+}
+
+func (r *session) place(ctx context.Context, definitionID string, role string, file RenderedFile) (string, *steprun.Result) {
+	staged := r.service.manifest.ConfigurationStagingPath(definitionID, role, file.Path)
+	if result, err := r.Run(ctx, []string{ddPath, "of=" + staged, "status=none"}, []byte(file.Content)); err != nil || result.ExitCode != 0 {
+		return "", &steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalCommandFailed,
+			Reason:      ReasonDistributionRefused,
+			Missing:     []string{},
+			Command:     ddPath + " of=" + staged,
+		}
+	}
+
+	command := entry.Entry{
+		Command: entry.InstallPath,
+		Arguments: []string{
+			"-m", file.Mode, "-o", file.Owner, "-g", file.Group, staged, file.Path,
+		},
+	}
+	if !r.List.Admits(command.Text()) {
+		return "", ptr(r.NotEmitted(command.Text()))
+	}
+	if _, refused := r.Privileged(ctx, command); refused != nil {
+		return "", refused
+	}
+	return r.observe(ctx, file.Path)
+}
+
+func (r *session) observe(ctx context.Context, path string) (string, *steprun.Result) {
+	read, err := r.Run(ctx, []string{catPath, path}, nil)
+	if err != nil || read.ExitCode != 0 {
+		return "", &steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalWrongTargetState,
+			Reason:      ReasonEffectiveUnreadable,
+			Probe:       effect.ProbePathPresent,
+			Observed:    effect.StateAbsent,
+			Missing:     []string{},
+		}
+	}
+	return digestOf(read.Stdout), nil
 }
 
 func (s *Service) probe(definitionID, role string) (string, bool) {
@@ -416,7 +438,21 @@ func (s *Service) recordDistributed(ctx context.Context, change Change, state di
 		return err
 	}
 	return s.db.WithTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		return s.recordDistributedState(ctx, tx, change, state, distributed, effective)
+		if err := s.recordDistributedState(ctx, tx, change, state, distributed, effective); err != nil {
+			return err
+		}
+		return s.recordDrift(ctx, tx, observedInstance{
+			cluster:         change.Cluster,
+			definition:      change.Definition,
+			definitionMajor: change.DefinitionMajor,
+			role:            change.Role,
+			instance:        state.instance,
+			host:            state.host,
+			version:         change.Version,
+			changeID:        change.ChangeID,
+			expected:        state.distributed,
+			observed:        state.effective,
+		})
 	})
 }
 
