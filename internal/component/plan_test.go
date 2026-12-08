@@ -160,3 +160,41 @@ func TestAnActionTheDefinitionDoesNotDeclareIsRefused(t *testing.T) {
 	_, err := component.ActionPlan(found, operationHost, zookeeper.Role, "zk1", "zookeeper-snapshot")
 	requireDenial(t, err, api.CodePreconditionFailed, component.ReasonActionUndeclared)
 }
+
+func TestAnActionIsRefusedAtAdmissionWhenTheRenderedPortIsNotTheActuatorsLiteral(t *testing.T) {
+	selected := zookeeperAdapter(t)
+	locator := component.Locator{Cluster: "c1", HostID: "h1", Service: "zookeeper", Role: zookeeper.Role, Instance: "zk1"}
+
+	err := component.RefuseActionPort(locator, selected, map[string]map[string]string{"zk1": {zookeeper.ClientPortKey: "2182"}})
+	requireDenial(t, err, api.CodePreconditionFailed, component.ReasonActionPortNotLiteral)
+	var denial *api.Denial
+	if !errors.As(err, &denial) || denial.Params["port"] != zookeeper.LiteralActionPort || denial.Params["rendered"] != "2182" {
+		t.Fatalf("denial = %+v, want the literal port and the rendered value named", denial)
+	}
+
+	if err := component.RefuseActionPort(locator, selected, map[string]map[string]string{"zk1": {zookeeper.ClientPortKey: zookeeper.LiteralActionPort}}); err != nil {
+		t.Fatalf("the literal port was refused at admission: %v", err)
+	}
+	if err := component.RefuseActionPort(locator, selected, map[string]map[string]string{}); err != nil {
+		t.Fatalf("an instance with no recorded configuration was refused at admission: %v", err)
+	}
+}
+
+func zookeeperAdapter(t *testing.T) adapter.Adapter {
+	t.Helper()
+
+	declaration, _ := zookeeperDefinition(t)
+	built, err := zookeeper.New(declaration, zookeeper.Options{PayloadRoot: "/opt/odh"})
+	if err != nil {
+		t.Fatalf("build the zookeeper adapter: %v", err)
+	}
+	registry, err := adapter.NewRegistry(built)
+	if err != nil {
+		t.Fatalf("register the zookeeper adapter: %v", err)
+	}
+	selected, err := registry.Select(zookeeper.Identity())
+	if err != nil {
+		t.Fatalf("select the zookeeper adapter: %v", err)
+	}
+	return selected
+}

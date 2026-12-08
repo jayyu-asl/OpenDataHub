@@ -217,6 +217,16 @@ func TestParseRefusesAMalformedFieldNamingIt(t *testing.T) {
 			field: "roles[0].configuration.surface[2].min",
 		},
 		{
+			name: "an argument naming a keytab",
+			mutate: func(document map[string]any) {
+				action := firstRole(t, document)["actions"].([]any)[0].(map[string]any)
+				actuator := action["actuator"].(map[string]any)
+				arguments := actuator["arguments"].([]any)
+				actuator["arguments"] = append(arguments, "/etc/security/keytabs/nn.keytab")
+			},
+			field: "roles[0].actions[0].actuator.arguments[6]",
+		},
+		{
 			name: "an unknown top-level key",
 			mutate: func(document map[string]any) {
 				document["version"] = "3.9.3"

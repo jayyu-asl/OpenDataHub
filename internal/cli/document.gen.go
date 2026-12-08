@@ -7299,6 +7299,12 @@ var documentJSON = []byte(`{
                           },
                           "command_digest": {
                             "type": "string"
+                          },
+                          "command": {
+                            "type": "string"
+                          },
+                          "missing_list": {
+                            "type": "string"
                           }
                         },
                         "additionalProperties": false,
@@ -7316,7 +7322,9 @@ var documentJSON = []byte(`{
                           "decision",
                           "actuator_unit",
                           "actuator_state",
-                          "command_digest"
+                          "command_digest",
+                          "command",
+                          "missing_list"
                         ]
                       },
                       "type": "array"

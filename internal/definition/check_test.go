@@ -93,6 +93,19 @@ func TestAVariableCountFamilyCarryingTheMarkerIsAccepted(t *testing.T) {
 	}
 }
 
+func TestAnActuatorArgumentNamingAConfigPathIsAccepted(t *testing.T) {
+	tc := crossFieldCase{
+		mutate: func(t *testing.T, document map[string]any) {
+			roleActuator(t, document)["arguments"] = []any{"--config", "/etc/zookeeper/zookeeper-voter/conf/zoo.cfg"}
+		},
+	}
+
+	dir := writeBrokenDefinition(t, tc)
+	if _, err := loadPinned(dir, filepath.Join(dir, brokenSchemaFile), pinnedManifest(pinOf(t, dir, definitionIdentity))); err != nil {
+		t.Fatalf("an actuator naming a config path was refused: %v", err)
+	}
+}
+
 func TestTheSchemaRefusesAMarkerOtherThanW1(t *testing.T) {
 	tc := crossFieldCase{
 		mutate: func(t *testing.T, document map[string]any) {
@@ -231,6 +244,18 @@ func crossFieldCases() []crossFieldCase {
 			},
 			relax: func(t *testing.T, subschemas map[string]any) {
 				delete(subschema(t, subschemas, "argument"), "pattern")
+			},
+		},
+		{
+			name:   "a native action whose actuator names a keytab",
+			code:   "action_exec_start_not_literal",
+			field:  "roles[0].actions[0].actuator.arguments[0]",
+			params: map[string]string{"action": "zookeeper-setquota", "token": "/etc/security/keytabs/nn.keytab"},
+			mutate: func(t *testing.T, document map[string]any) {
+				roleActuator(t, document)["arguments"] = []any{"/etc/security/keytabs/nn.keytab"}
+			},
+			relax: func(t *testing.T, subschemas map[string]any) {
+				delete(subschema(t, subschemas, "argument"), "not")
 			},
 		},
 		{

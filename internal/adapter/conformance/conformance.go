@@ -15,7 +15,7 @@ import (
 
 const (
 	SubstrateScripted = "scripted"
-	SubstrateNative   = "native"
+	SubstrateContainer = "container"
 )
 
 const (
