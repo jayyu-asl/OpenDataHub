@@ -8,6 +8,8 @@ type Observation struct {
 	ObservedState  string
 	Satisfies      bool
 	EvidenceDigest string
+	ActuatorState  string
+	CommandDigest  string
 }
 
 func DigestValid(value string) bool {

@@ -8,7 +8,9 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
 
-const forbiddenCharacters = ";|&$`<>()\\'\" \t\n\r"
+const (
+	forbiddenCharacters = ";|&$`<>()\\'\" \t\n\r"
+)
 
 var admittedCommands = map[string]bool{
 	entry.SystemctlPath: true,
