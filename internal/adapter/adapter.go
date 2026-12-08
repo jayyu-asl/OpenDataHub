@@ -37,6 +37,12 @@ var lifecycleOperations = []Operation{
 	OperationOffboard,
 }
 
+func Operations() []Operation {
+	operations := make([]Operation, len(lifecycleOperations))
+	copy(operations, lifecycleOperations)
+	return operations
+}
+
 type Request struct {
 	Definition definition.Identity
 	Service    string
