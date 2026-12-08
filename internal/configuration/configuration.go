@@ -9,6 +9,7 @@ import (
 const (
 	LayerBaseline = "baseline"
 	LayerOverride = "override"
+	LayerNative   = "native"
 
 	ConstraintDistinctOnSharedHost = "distinct_on_shared_host"
 
@@ -42,6 +43,10 @@ const (
 	ReasonClusterRequired           = "cluster_required"
 	ReasonIdempotencyKeyRequired    = "idempotency_key_required"
 	ReasonOperationUnavailable      = "operation_unavailable"
+	ReasonWholeFileNotAdmitted      = "whole_file_not_admitted"
+	ReasonSnippetKeyRequired        = "snippet_key_required"
+	ReasonNativeInstanceNotPlaced   = "native_instance_not_placed"
+	ReasonSnippetNotFound           = "snippet_not_found"
 
 	ParamConstraint   = "constraint"
 	ParamHost         = "host"
@@ -105,6 +110,7 @@ type Instance struct {
 type Values struct {
 	Baseline  map[string]string
 	Overrides map[string]map[string]string
+	Native    map[string]map[string]string
 }
 
 type RenderedInstance struct {
@@ -132,6 +138,9 @@ type DiffEntry struct {
 	Layer    string `json:"layer"`
 	Before   string `json:"before"`
 	After    string `json:"after"`
+	Baseline string `json:"baseline,omitempty"`
+	Override string `json:"override,omitempty"`
+	Native   string `json:"native,omitempty"`
 }
 
 type Computed struct {

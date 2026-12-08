@@ -317,13 +317,17 @@ func (s *Service) prepare(ctx context.Context, input PreviewInput) (prepared, er
 	if err != nil {
 		return prepared{}, err
 	}
-	next := Values{Baseline: input.Baseline, Overrides: input.Overrides}
-	if refusal := validateLayers(role, templates, next); refusal != nil {
-		return prepared{}, refusal
-	}
 	previous, version, err := s.storedValues(ctx, input.Cluster, loaded.ID, loaded.SchemaVersion, input.Role)
 	if err != nil {
 		return prepared{}, err
+	}
+	native, err := s.nativeValues(ctx, input.Cluster, loaded.ID, loaded.SchemaVersion, input.Role)
+	if err != nil {
+		return prepared{}, err
+	}
+	next := Values{Baseline: input.Baseline, Overrides: input.Overrides, Native: native}
+	if refusal := validateLayers(role, templates, next); refusal != nil {
+		return prepared{}, refusal
 	}
 	return prepared{
 		loaded:    loaded,
@@ -360,33 +364,50 @@ WHERE h.cluster_name = ? AND i.role = ? ORDER BY h.dns_name, i.instance`)
 }
 
 func (s *Service) storedValues(ctx context.Context, cluster string, definitionID string, major int, role string) (Values, int, error) {
-	values := Values{Baseline: map[string]string{}, Overrides: map[string]map[string]string{}}
+	values := Values{Baseline: map[string]string{}, Overrides: map[string]map[string]string{}, Native: map[string]map[string]string{}}
 
-	query := store.Bind(s.engine, `SELECT version, baseline FROM configuration_group WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role = ?`)
+	query := store.Bind(s.engine, `SELECT version FROM configuration_group WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role = ?`)
 	var version int
-	var baseline string
-	switch err := s.db.SQL().QueryRowContext(ctx, query, cluster, definitionID, major, role).Scan(&version, &baseline); {
+	switch err := s.db.SQL().QueryRowContext(ctx, query, cluster, definitionID, major, role).Scan(&version); {
 	case errors.Is(err, sql.ErrNoRows):
+		return values, 0, nil
 	case err != nil:
 		return Values{}, 0, fmt.Errorf("configuration: cannot read the baseline: %w", err)
-	default:
-		if err := json.Unmarshal([]byte(baseline), &values.Baseline); err != nil {
-			return Values{}, 0, fmt.Errorf("configuration: cannot decode the baseline: %w", err)
-		}
 	}
 
-	overrides := store.Bind(s.engine, `SELECT override_entries FROM configuration_group WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role = ?`)
-	var entries string
-	switch err := s.db.SQL().QueryRowContext(ctx, overrides, cluster, definitionID, major, role).Scan(&entries); {
-	case errors.Is(err, sql.ErrNoRows):
-	case err != nil:
-		return Values{}, 0, fmt.Errorf("configuration: cannot read the overrides: %w", err)
-	default:
-		if err := json.Unmarshal([]byte(entries), &values.Overrides); err != nil {
-			return Values{}, 0, fmt.Errorf("configuration: cannot decode the overrides: %w", err)
+	recorded := store.Bind(s.engine, `SELECT rendered FROM configuration_change WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role = ? AND version = ?`)
+	var rendered string
+	if err := s.db.SQL().QueryRowContext(ctx, recorded, cluster, definitionID, major, role, version).Scan(&rendered); err != nil {
+		return Values{}, 0, fmt.Errorf("configuration: cannot read the recorded change: %w", err)
+	}
+	var instances []RenderedInstance
+	if err := json.Unmarshal([]byte(rendered), &instances); err != nil {
+		return Values{}, 0, fmt.Errorf("configuration: cannot decode the recorded change: %w", err)
+	}
+	return valuesOf(instances), version, nil
+}
+
+func valuesOf(instances []RenderedInstance) Values {
+	values := Values{Baseline: map[string]string{}, Overrides: map[string]map[string]string{}, Native: map[string]map[string]string{}}
+	for _, instance := range instances {
+		for key, value := range instance.Values {
+			switch instance.Layers[key] {
+			case LayerOverride:
+				if values.Overrides[instance.Instance] == nil {
+					values.Overrides[instance.Instance] = map[string]string{}
+				}
+				values.Overrides[instance.Instance][key] = value
+			case LayerNative:
+				if values.Native[instance.Instance] == nil {
+					values.Native[instance.Instance] = map[string]string{}
+				}
+				values.Native[instance.Instance][key] = value
+			default:
+				values.Baseline[key] = value
+			}
 		}
 	}
-	return values, version, nil
+	return values
 }
 
 func (s *Service) record(ctx context.Context, change Change, computed Computed, input ChangeInput) error {
@@ -474,9 +495,22 @@ func (s *Service) changeEvent(change Change, rendered []byte, computed Computed)
 			"operation_id":     change.OperationID,
 			"file_count":       len(computed.Files),
 			"diff_entries":     len(computed.Diff),
+			"native_entries":   nativeEntries(computed),
 			"rendered_digest":  digestOf(string(rendered)),
 		},
 	}
+}
+
+func nativeEntries(computed Computed) int {
+	entries := 0
+	for _, instance := range computed.Instances {
+		for _, layer := range instance.Layers {
+			if layer == LayerNative {
+				entries++
+			}
+		}
+	}
+	return entries
 }
 
 func newID() string {
