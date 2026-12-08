@@ -34,6 +34,8 @@ const (
 	RootUnits   = "units"
 	RootHome    = "home"
 
+	ConfigurationStagingRoot = "configuration"
+
 	PlaceholderArtifact = "{artifact}"
 	PlaceholderRole     = "{role}"
 	PlaceholderAccount  = "{account}"
@@ -894,6 +896,10 @@ func (m Manifest) InstanceID(cluster string, instance RoleInstance) string {
 		}
 	}
 	return strings.Join(segments, "-")
+}
+
+func (m Manifest) ConfigurationStagingPath(family, role, path string) string {
+	return m.Bootstrap.Staging.Path + "/" + ConfigurationStagingRoot + "/" + family + "/" + role + "/" + strings.TrimPrefix(path, "/")
 }
 
 func (m Manifest) ConfigurationPath(artifact, role string) string {
