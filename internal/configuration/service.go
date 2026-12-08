@@ -11,11 +11,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
+	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -34,11 +39,21 @@ type EpochAuthority interface {
 	Value() int64
 }
 
+type ObservationBinder func(ctx context.Context, identity definition.Identity, service, role, instance, host string) (adapter.Observation, error)
+
 type Options struct {
 	DB             *store.DB
 	Definitions    definition.Registry
 	DefinitionRoot string
 	Operations     *operation.Service
+	Attempts       *attempt.Manager
+	Inventory      *inventory.Service
+	Manifest       *rolemanifest.Manifest
+	Emitted        privilege.Emitted
+	Dial           steprun.Dialer
+	SSHKeyPath     string
+	Port           int
+	Observation    ObservationBinder
 	Epoch          EpochAuthority
 	Now            func() time.Time
 }
@@ -49,6 +64,15 @@ type Service struct {
 	definitions    definition.Registry
 	definitionRoot string
 	operations     *operation.Service
+	attempts       *attempt.Manager
+	inventory      *inventory.Service
+	manifest       *rolemanifest.Manifest
+	list           privilege.List
+	dial           steprun.Dialer
+	sshKeyPath     string
+	port           int
+	principalA     string
+	observation    ObservationBinder
 	epoch          EpochAuthority
 	now            func() time.Time
 }
@@ -63,8 +87,19 @@ func New(opts Options) (*Service, error) {
 		definitions:    opts.Definitions,
 		definitionRoot: opts.DefinitionRoot,
 		operations:     opts.Operations,
+		attempts:       opts.Attempts,
+		inventory:      opts.Inventory,
+		manifest:       opts.Manifest,
+		list:           listOf(opts.Emitted),
+		dial:           opts.Dial,
+		sshKeyPath:     opts.SSHKeyPath,
+		port:           opts.Port,
+		observation:    opts.Observation,
 		epoch:          opts.Epoch,
 		now:            opts.Now,
+	}
+	if opts.Manifest != nil {
+		service.principalA = opts.Manifest.Principals[privilege.PrincipalA].Account
 	}
 	if service.now == nil {
 		service.now = func() time.Time { return time.Now().UTC() }
@@ -451,6 +486,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 				return fmt.Errorf("configuration: cannot record a rendered file: %w", err)
 			}
 		}
+		if err := s.recordDesired(ctx, tx, change, computed); err != nil {
+			return err
+		}
 		return audit.Append(ctx, tx, s.engine, s.changeEvent(change, rendered, computed))
 	})
 	if err != nil {
@@ -527,4 +565,13 @@ func refusalOf(err error) error {
 		return &Refusal{Reason: refused.Code, Key: refused.Field, Params: refused.Params}
 	}
 	return err
+}
+
+func listOf(emitted privilege.Emitted) privilege.List {
+	for _, list := range emitted.Lists {
+		if list.Principal == privilege.PrincipalA {
+			return list
+		}
+	}
+	return privilege.List{}
 }
