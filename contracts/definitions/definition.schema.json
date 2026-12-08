@@ -182,6 +182,10 @@
           "items": {
             "$ref": "#/$defs/token"
           }
+        },
+        "wildcard": {
+          "description": "The wildcard position the privilege generator substitutes when the Service Role's instance count is not fixed. W1 is the only position a definition may declare.",
+          "const": "W1"
         }
       },
       "allOf": [

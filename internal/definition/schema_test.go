@@ -15,6 +15,7 @@ func TestLoadCompilesTheSchemaOnceForEveryDocument(t *testing.T) {
 	writeFixture(t, filepath.Join(dir, "definition.schema.json"), schemaSource)
 	writeFixture(t, filepath.Join(dir, "zookeeper.json"), documentSource)
 	writeFixture(t, filepath.Join(dir, "zookeeper-copy.json"), []byte(strings.Replace(string(documentSource), `"id": "zookeeper"`, `"id": "zookeeper-copy"`, 1)))
+	writeFixture(t, filepath.Join(dir, "templates/zookeeper/zoo.cfg"), readFixture(t, "../../contracts/definitions/templates/zookeeper/zoo.cfg"))
 
 	before := compiledSchemas()
 	registry, err := Load(dir, filepath.Join(dir, "definition.schema.json"))
@@ -49,6 +50,9 @@ func readFixture(t *testing.T, path string) []byte {
 func writeFixture(t *testing.T, path string, source []byte) {
 	t.Helper()
 
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("create %s: %v", filepath.Dir(path), err)
+	}
 	if err := os.WriteFile(path, source, 0o644); err != nil {
 		t.Fatalf("write %s: %v", path, err)
 	}
