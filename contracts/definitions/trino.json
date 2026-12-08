@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "id": "trino",
+  "service": "Trino",
+  "artifact": "trino",
+  "adapter": {
+    "id": "trino",
+    "major": 1
+  },
+  "packages": {
+    "source": "odh-offline",
+    "names": [
+      "trino"
+    ]
+  },
+  "roles": [
+    {
+      "role": "trino-worker",
+      "authority": "data_plane",
+      "account": {
+        "name": "odh-trino",
+        "group": "odh-trino",
+        "creation": "odh_created",
+        "home_required": false
+      },
+      "instances": {
+        "kind": "variable",
+        "wildcard": "W1"
+      },
+      "directories": [
+        {
+          "path": "/etc/trino/trino-worker/conf",
+          "owner": "root",
+          "group": "root",
+          "mode": "0755",
+          "mount": "local"
+        },
+        {
+          "path": "/var/log/odh-trino",
+          "owner": "odh-trino",
+          "group": "odh-trino",
+          "mode": "0750",
+          "mount": "local"
+        }
+      ],
+      "units": [],
+      "configuration": {
+        "files": [],
+        "surface": [],
+        "constraints": []
+      },
+      "probes": [],
+      "actions": [],
+      "privileges": [],
+      "ha": []
+    }
+  ]
+}
