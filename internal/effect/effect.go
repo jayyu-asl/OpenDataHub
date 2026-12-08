@@ -71,6 +71,7 @@ const (
 	StateStopped      = "stopped"
 	StateDrained      = "drained"
 	StateAdmitting    = "admitting"
+	StateUnchanged    = "unchanged"
 )
 
 var Families = []string{
@@ -226,6 +227,9 @@ func Satisfies(probe, desiredState, observedState string) bool {
 		if wantsAbsent(desiredState) {
 			return observedState == StateAbsent
 		}
+		if observedState == StateUnchanged {
+			return desiredState == StateInstalled
+		}
 		return (desiredState == StateInstalled || wantsPresent(desiredState)) && observedState == StateInstalled
 	case ProbeComponentConfigured:
 		return desiredState == StateConfigured && observedState == StateConfigured
@@ -259,7 +263,7 @@ func ProbeSatisfied(probe, observedState string) bool {
 	case ProbeAgentEnrolled:
 		return observedState == StateEnrolled || observedState == StatePending
 	case ProbeComponentInstalled:
-		return observedState == StateInstalled || observedState == StateAbsent
+		return observedState == StateInstalled || observedState == StateUnchanged || observedState == StateAbsent
 	case ProbeComponentConfigured:
 		return observedState == StateConfigured || observedState == StateUnconfigured
 	case ProbeComponentServing:
@@ -289,7 +293,7 @@ func measuredState(observedState string) bool {
 	switch observedState {
 	case StateActive, StateInactive, StateLeader, StateReplica, StatePresent, StateAbsent, StateEnrolled, StatePending,
 		StateListed, StateNoEffectivePrivileges, StateListingUnreadable,
-		StateInstalled, StateConfigured, StateUnconfigured, StateServing, StateStopped, StateDrained, StateAdmitting:
+		StateInstalled, StateUnchanged, StateConfigured, StateUnconfigured, StateServing, StateStopped, StateDrained, StateAdmitting:
 		return true
 	}
 	return false
