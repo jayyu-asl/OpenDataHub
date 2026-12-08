@@ -343,18 +343,18 @@
             },
             {
               "principal": "b",
-              "purpose": "Start and stop the actuator unit that runs zookeeper-snapshot on zk1.",
-              "target": "odh-zookeeper-actuator-zookeeper-snapshot@zk1.service"
+              "purpose": "Start and stop the actuator unit that runs zookeeper-setquota on zk1.",
+              "target": "odh-zookeeper-actuator-zookeeper-setquota@zk1.service"
             },
             {
               "principal": "b",
-              "purpose": "Start and stop the actuator unit that runs zookeeper-snapshot on zk2.",
-              "target": "odh-zookeeper-actuator-zookeeper-snapshot@zk2.service"
+              "purpose": "Start and stop the actuator unit that runs zookeeper-setquota on zk2.",
+              "target": "odh-zookeeper-actuator-zookeeper-setquota@zk2.service"
             },
             {
               "principal": "b",
-              "purpose": "Start and stop the actuator unit that runs zookeeper-snapshot on zk3.",
-              "target": "odh-zookeeper-actuator-zookeeper-snapshot@zk3.service"
+              "purpose": "Start and stop the actuator unit that runs zookeeper-setquota on zk3.",
+              "target": "odh-zookeeper-actuator-zookeeper-setquota@zk3.service"
             }
           ]
         }
@@ -524,7 +524,7 @@
       "effect_note": "Reloads YARN queue definitions after principal A writes the configuration."
     },
     {
-      "id": "zookeeper-snapshot",
+      "id": "zookeeper-setquota",
       "family": "zookeeper",
       "role": "zookeeper-voter",
       "instances": [
@@ -534,13 +534,16 @@
       ],
       "account": "odh-zookeeper",
       "artifact": "zookeeper",
-      "executable": "bin/zkServer.sh",
+      "executable": "bin/zkCli.sh",
       "arguments": [
-        "--config",
-        "/etc/zookeeper/zookeeper-voter/conf",
-        "snapshot"
+        "-server",
+        "127.0.0.1:2181",
+        "setquota",
+        "-n",
+        "1000",
+        "/zookeeper"
       ],
-      "effect_note": "Takes a ZooKeeper snapshot on the addressed voter through its actuator unit."
+      "effect_note": "Sets the quota on the /zookeeper node of the addressed voter through its actuator unit, which addresses the literal 127.0.0.1:2181; admitted only while the rendered clientPort is 2181."
     }
   ],
   "wildcards": [

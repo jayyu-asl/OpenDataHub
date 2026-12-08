@@ -135,11 +135,11 @@ func TestParseAcceptsTheShippedZooKeeperDefinition(t *testing.T) {
 	}
 
 	action := role.Actions[0]
-	if action.ID != "zookeeper-snapshot" || action.EffectClass != "non_retryable" {
+	if action.ID != "zookeeper-setquota" || action.EffectClass != "observe_first" {
 		t.Fatalf("action = %+v", action)
 	}
-	want := []string{"--config", "/etc/zookeeper/zookeeper-voter/conf", "snapshot"}
-	if action.Actuator.Executable != "bin/zkServer.sh" || action.Actuator.User != "odh-zookeeper" || len(action.Actuator.Arguments) != len(want) {
+	want := []string{"-server", "127.0.0.1:2181", "setquota", "-n", "1000", "/zookeeper"}
+	if action.Actuator.Executable != "bin/zkCli.sh" || action.Actuator.User != "odh-zookeeper" || len(action.Actuator.Arguments) != len(want) {
 		t.Fatalf("actuator = %+v", action.Actuator)
 	}
 	for index, argument := range want {

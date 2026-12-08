@@ -5929,13 +5929,17 @@ var documentJSON = []byte(`{
                   },
                   "operation": {
                     "type": "string"
+                  },
+                  "action": {
+                    "type": "string"
                   }
                 },
                 "additionalProperties": false,
                 "type": "object",
                 "required": [
                   "idempotency_key",
-                  "operation"
+                  "operation",
+                  "action"
                 ]
               }
             }
@@ -6386,6 +6390,26 @@ var documentJSON = []byte(`{
                         ]
                       },
                       "type": "array"
+                    },
+                    "action": {
+                      "properties": {
+                        "action": {
+                          "type": "string"
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "command_digest": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "action",
+                        "unit",
+                        "command_digest"
+                      ]
                     }
                   },
                   "additionalProperties": false,
@@ -6945,6 +6969,26 @@ var documentJSON = []byte(`{
                         ]
                       },
                       "type": "array"
+                    },
+                    "action": {
+                      "properties": {
+                        "action": {
+                          "type": "string"
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "command_digest": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "action",
+                        "unit",
+                        "command_digest"
+                      ]
                     }
                   },
                   "additionalProperties": false,
@@ -6956,6 +7000,136 @@ var documentJSON = []byte(`{
                     "role",
                     "instance",
                     "recovery_prerequisites"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/components/{service}/roles/{role}/instances/{instance}/operations/{operation_id}/command": {
+      "get": {
+        "operationId": "getComponentOperationCommand",
+        "summary": "Read the literal command of one native action operation, revealed behind its recorded digest",
+        "tags": [
+          "component"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "instance",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "action": {
+                      "type": "string"
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "exec_start": {
+                      "type": "string"
+                    },
+                    "command_digest": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "action",
+                    "unit",
+                    "exec_start",
+                    "command_digest"
                   ]
                 }
               }
@@ -7116,6 +7290,15 @@ var documentJSON = []byte(`{
                           },
                           "decision": {
                             "type": "string"
+                          },
+                          "actuator_unit": {
+                            "type": "string"
+                          },
+                          "actuator_state": {
+                            "type": "string"
+                          },
+                          "command_digest": {
+                            "type": "string"
                           }
                         },
                         "additionalProperties": false,
@@ -7130,7 +7313,10 @@ var documentJSON = []byte(`{
                           "observed_state",
                           "satisfies",
                           "evidence_digest",
-                          "decision"
+                          "decision",
+                          "actuator_unit",
+                          "actuator_state",
+                          "command_digest"
                         ]
                       },
                       "type": "array"

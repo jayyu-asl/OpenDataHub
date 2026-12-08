@@ -1,7 +1,0 @@
-[Unit]
-Description=OpenDataHub actuator zookeeper-snapshot on zk3
-
-[Service]
-Type=oneshot
-User=odh-zookeeper
-ExecStart=/opt/odh/bundles/zookeeper-3.9.2/bin/zkServer.sh --config /etc/zookeeper/zookeeper-voter/conf snapshot

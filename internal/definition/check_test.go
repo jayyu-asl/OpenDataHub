@@ -168,7 +168,7 @@ func crossFieldCases() []crossFieldCase {
 			name:   "a native action with no actuator",
 			code:   "action_without_actuator",
 			field:  "roles[0].actions[0].actuator",
-			params: map[string]string{"action": "zookeeper-snapshot"},
+			params: map[string]string{"action": "zookeeper-setquota"},
 			mutate: func(t *testing.T, document map[string]any) {
 				roleAction(t, document)["actuator"] = map[string]any{}
 			},
@@ -180,7 +180,7 @@ func crossFieldCases() []crossFieldCase {
 			name:   "a native action whose actuator asks an interpreter for a command",
 			code:   "action_exec_start_not_literal",
 			field:  "roles[0].actions[0].actuator.arguments[0]",
-			params: map[string]string{"action": "zookeeper-snapshot", "token": "-c"},
+			params: map[string]string{"action": "zookeeper-setquota", "token": "-c"},
 			mutate: func(t *testing.T, document map[string]any) {
 				roleActuator(t, document)["arguments"] = []any{"-c", "snapshot"}
 			},
@@ -189,7 +189,7 @@ func crossFieldCases() []crossFieldCase {
 			name:   "a native action whose actuator runs a shell",
 			code:   "action_exec_start_not_literal",
 			field:  "roles[0].actions[0].actuator.executable",
-			params: map[string]string{"action": "zookeeper-snapshot", "token": "{payload}/bin/bash"},
+			params: map[string]string{"action": "zookeeper-setquota", "token": "{payload}/bin/bash"},
 			mutate: func(t *testing.T, document map[string]any) {
 				roleActuator(t, document)["executable"] = "bin/bash"
 			},
@@ -198,7 +198,7 @@ func crossFieldCases() []crossFieldCase {
 			name:   "a native action whose actuator runs env",
 			code:   "action_exec_start_not_literal",
 			field:  "roles[0].actions[0].actuator.arguments[0]",
-			params: map[string]string{"action": "zookeeper-snapshot", "token": "env"},
+			params: map[string]string{"action": "zookeeper-setquota", "token": "env"},
 			mutate: func(t *testing.T, document map[string]any) {
 				roleActuator(t, document)["arguments"] = []any{"env", "snapshot"}
 			},
@@ -207,7 +207,7 @@ func crossFieldCases() []crossFieldCase {
 			name:   "a native action whose actuator names an interpreter by its path",
 			code:   "action_exec_start_not_literal",
 			field:  "roles[0].actions[0].actuator.arguments[1]",
-			params: map[string]string{"action": "zookeeper-snapshot", "token": "/usr/bin/python3"},
+			params: map[string]string{"action": "zookeeper-setquota", "token": "/usr/bin/python3"},
 			mutate: func(t *testing.T, document map[string]any) {
 				roleActuator(t, document)["arguments"] = []any{"--config", "/usr/bin/python3"}
 			},
@@ -216,7 +216,7 @@ func crossFieldCases() []crossFieldCase {
 			name:   "a native action whose actuator runs find -exec",
 			code:   "action_exec_start_not_literal",
 			field:  "roles[0].actions[0].actuator.arguments[0]",
-			params: map[string]string{"action": "zookeeper-snapshot", "token": "find"},
+			params: map[string]string{"action": "zookeeper-setquota", "token": "find"},
 			mutate: func(t *testing.T, document map[string]any) {
 				roleActuator(t, document)["arguments"] = []any{"find", "-exec", "snapshot"}
 			},
@@ -225,7 +225,7 @@ func crossFieldCases() []crossFieldCase {
 			name:   "a native action whose actuator carries a redirection",
 			code:   "action_exec_start_not_literal",
 			field:  "roles[0].actions[0].actuator.arguments[0]",
-			params: map[string]string{"action": "zookeeper-snapshot", "token": "snapshot>out"},
+			params: map[string]string{"action": "zookeeper-setquota", "token": "snapshot>out"},
 			mutate: func(t *testing.T, document map[string]any) {
 				roleActuator(t, document)["arguments"] = []any{"snapshot>out"}
 			},
@@ -392,7 +392,7 @@ func crossFieldCases() []crossFieldCase {
 			name:   "an actuator that runs as an account other than the role's",
 			code:   "actuator_user_not_role_account",
 			field:  "roles[0].actions[0].actuator.user",
-			params: map[string]string{"action": "zookeeper-snapshot", "account": "odh-zookeeper", "user": "root"},
+			params: map[string]string{"action": "zookeeper-setquota", "account": "odh-zookeeper", "user": "root"},
 			mutate: func(t *testing.T, document map[string]any) {
 				roleActuator(t, document)["user"] = "root"
 			},
@@ -401,7 +401,7 @@ func crossFieldCases() []crossFieldCase {
 			name:   "a native action addressing an instance the role does not declare",
 			code:   "fixed_instance_outside_definition",
 			field:  "roles[0].actions[0].instances[0]",
-			params: map[string]string{"action": "zookeeper-snapshot", "role": "zookeeper-voter", "instance": "zk4"},
+			params: map[string]string{"action": "zookeeper-setquota", "role": "zookeeper-voter", "instance": "zk4"},
 			mutate: func(t *testing.T, document map[string]any) {
 				roleAction(t, document)["instances"] = []any{"zk4"}
 			},

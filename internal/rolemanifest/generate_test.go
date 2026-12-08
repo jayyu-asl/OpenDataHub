@@ -188,26 +188,26 @@ func TestANativeActionIsGeneratedFromItsDeclaredActuator(t *testing.T) {
 		t.Fatalf("native actions = %d, want the seven hdfs and yarn actions and the ZooKeeper one", len(manifest.NativeActions))
 	}
 
-	snapshot, declared := manifest.NativeAction("zookeeper-snapshot")
+	snapshot, declared := manifest.NativeAction("zookeeper-setquota")
 	if !declared {
-		t.Fatal("the generated manifest declares no zookeeper-snapshot action")
+		t.Fatal("the generated manifest declares no zookeeper-setquota action")
 	}
 	want := rolemanifest.NativeAction{
-		ID:         "zookeeper-snapshot",
+		ID:         "zookeeper-setquota",
 		Family:     "zookeeper",
 		Role:       "zookeeper-voter",
 		Instances:  []string{"zk1", "zk2", "zk3"},
 		Account:    "odh-zookeeper",
 		Artifact:   "zookeeper",
-		Executable: "bin/zkServer.sh",
-		Arguments:  []string{"--config", "/etc/zookeeper/zookeeper-voter/conf", "snapshot"},
-		EffectNote: "Takes a ZooKeeper snapshot on the addressed voter through its actuator unit.",
+		Executable: "bin/zkCli.sh",
+		Arguments:  []string{"-server", "127.0.0.1:2181", "setquota", "-n", "1000", "/zookeeper"},
+		EffectNote: "Sets the quota on the /zookeeper node of the addressed voter through its actuator unit, which addresses the literal 127.0.0.1:2181; admitted only while the rendered clientPort is 2181.",
 	}
 	if snapshot.ID != want.ID || snapshot.Family != want.Family || snapshot.Role != want.Role || snapshot.Account != want.Account ||
 		snapshot.Artifact != want.Artifact || snapshot.Executable != want.Executable || snapshot.EffectNote != want.EffectNote ||
 		strings.Join(snapshot.Instances, ",") != strings.Join(want.Instances, ",") ||
 		strings.Join(snapshot.Arguments, " ") != strings.Join(want.Arguments, " ") {
-		t.Fatalf("the zookeeper-snapshot action = %+v, want %+v", snapshot, want)
+		t.Fatalf("the zookeeper-setquota action = %+v, want %+v", snapshot, want)
 	}
 
 	transition, declared := manifest.NativeAction("namenode-transition-to-active")

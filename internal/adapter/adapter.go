@@ -108,6 +108,15 @@ type Result struct {
 	Stderr   string
 }
 
+type ActionRequest struct {
+	Request
+	Action string
+}
+
+type Actioner interface {
+	Action(ctx context.Context, request ActionRequest, target Target) (Observation, error)
+}
+
 type Adapter interface {
 	Identity() definition.Identity
 	Actions() []Action

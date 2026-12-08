@@ -221,7 +221,7 @@ func TestTheAdapterCarriesTheSameObservationTypeAsTheOperationRecord(t *testing.
 		fields = append(fields, typed.Field(index).Name)
 	}
 	sort.Strings(fields)
-	if want := []string{"EvidenceDigest", "ObservedState", "Operation", "Probe", "Satisfies"}; !slices.Equal(fields, want) {
+	if want := []string{"ActuatorState", "CommandDigest", "EvidenceDigest", "ObservedState", "Operation", "Probe", "Satisfies"}; !slices.Equal(fields, want) {
 		t.Fatalf("observation fields = %v, want exactly %v: no success flag, no terminal state", fields, want)
 	}
 }

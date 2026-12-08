@@ -14,6 +14,7 @@ import (
 const (
 	componentsPath = "/api/v1/clusters/{cluster}/hosts/{host}/components/{service}/roles/{role}/instances/{instance}/operations"
 	statePath      = "/api/v1/clusters/{cluster}/hosts/{host}/components/{service}/roles/{role}/instances/{instance}/state"
+	commandPath    = componentsPath + "/{operation_id}/command"
 	executionsPath = componentsPath + "/{operation_id}/execution"
 	componentPath  = componentsPath + "/{operation_id}"
 
@@ -27,6 +28,7 @@ const (
 type SubmitRequest struct {
 	IdempotencyKey string `json:"idempotency_key"`
 	Operation      string `json:"operation"`
+	Action         string `json:"action"`
 }
 
 func Register(registry *api.Registry, service *Service) {
@@ -60,6 +62,7 @@ func Register(registry *api.Registry, service *Service) {
 				Locator:        locatorOf(r),
 				IdempotencyKey: request.IdempotencyKey,
 				Operation:      adapter.Operation(request.Operation),
+				Action:         request.Action,
 				Actor:          principal.Identity,
 				Effective:      principal.Effective,
 				CorrelationID:  r.Header.Get(api.RequestIDHeader),
@@ -135,6 +138,39 @@ func Register(registry *api.Registry, service *Service) {
 	})
 
 	registerState(registry, service)
+	registerCommand(registry, service)
+}
+
+func registerCommand(registry *api.Registry, service *Service) {
+	registry.Add(api.Operation{
+		ID:         "getComponentOperationCommand",
+		Method:     http.MethodGet,
+		Path:       commandPath,
+		Summary:    "Read the literal command of one native action operation, revealed behind its recorded digest",
+		Tags:       []string{"component"},
+		Grant:      api.Grant{Verb: "read", Object: objectComponentOperation},
+		ScopeParam: clusterParameter,
+		ScopeIn:    api.ScopeInPath,
+		Response:   Command{},
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			if service == nil {
+				unavailable(w, r)
+				return
+			}
+			if _, ok := principalOf(w, r); !ok {
+				return
+			}
+			command, err := service.Command(r.Context(), GetInput{
+				Locator:     locatorOf(r),
+				OperationID: r.PathValue(operationIDField),
+			})
+			if err != nil {
+				refuse(w, r, err)
+				return
+			}
+			api.WriteJSON(w, r, http.StatusOK, command)
+		},
+	})
 }
 
 func registerState(registry *api.Registry, service *Service) {
