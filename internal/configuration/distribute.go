@@ -32,7 +32,6 @@ const (
 	ReasonDistributionRefused  = "distribution_refused"
 	ReasonRouteUnavailable     = "route_unavailable"
 	ReasonHostKeyMismatch      = "host_key_mismatch"
-	ReasonStateConflict        = "state_conflict"
 	ReasonEffectiveUnreadable  = "effective_unreadable"
 	ReasonHostNotPlaced        = "host_not_placed"
 
