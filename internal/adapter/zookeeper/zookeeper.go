@@ -44,8 +44,10 @@ const (
 	defaultPayloadRoot = "/opt/odh/bundles/zookeeper"
 	probeAddress       = "127.0.0.1"
 	probeTimeout       = "3"
-	literalPort        = "2181"
-	clientPortKey      = "clientPort"
+	LiteralActionPort  = "2181"
+	ClientPortKey      = "clientPort"
+	literalPort        = LiteralActionPort
+	clientPortKey      = ClientPortKey
 	addressKey         = "clientPortAddress"
 	dataDirectoryKey   = "dataDir"
 	serverPrefix       = "server."
@@ -57,6 +59,10 @@ const (
 type Options struct {
 	PayloadRoot string
 	Root        string
+}
+
+func (a *Adapter) ActionPort() (string, string) {
+	return ClientPortKey, LiteralActionPort
 }
 
 type Adapter struct {
