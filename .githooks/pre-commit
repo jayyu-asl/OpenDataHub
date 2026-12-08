@@ -29,7 +29,7 @@ if touches '^docs/adr/.*\.md$'; then
 	steps+=(adr)
 fi
 
-steps+=(worktrees)
+steps+=(local-facts worktrees)
 
 printf 'pre-commit → %s\n' "${steps[*]}"
 exec scripts/check.sh "${steps[@]}"
