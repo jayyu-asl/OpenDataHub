@@ -56,6 +56,10 @@ _Avoid_: Managed Service (when referring to only one deployed role)
 A shared configuration baseline for instances of the same Service Role within a Managed Service.
 _Avoid_: Host Group, Authorization Group
 
+**Native Snippet**:
+One key and one value entered for one Service Role Instance above the Role Configuration Group's baseline and overrides, validated against the same typed surface a modelled value is, tagged native wherever it is shown and recorded as native in the audit. It carries no file, no path to import and no free-form command: a whole configuration file has no entry point.
+_Avoid_: advanced override (when implying it is unvalidated), custom configuration file, escape hatch
+
 **Service Adoption**:
 The explicit entry of an existing service into the Data Hub's lifecycle-management responsibility under supported compatibility conditions.
 _Avoid_: Service Connection (when implying adoption rather than access)
