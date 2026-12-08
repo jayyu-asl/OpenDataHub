@@ -19,6 +19,8 @@ const (
 
 	ReasonKeyNotRendered            = "key_not_rendered"
 	ReasonKeyOutsideSurface         = "key_outside_surface"
+	ReasonNativeKeyNotAProperty     = "native_key_not_a_property"
+	ReasonNativeKeyAmbiguousFile    = "native_key_ambiguous_file"
 	ReasonKeyRequired               = "key_required"
 	ReasonValueEmpty                = "value_empty"
 	ReasonValueNotABoolean          = "value_not_a_boolean"
@@ -58,8 +60,10 @@ const (
 	ParamTemplate     = "template"
 	ParamValue        = "value"
 
-	maxValueLength = 200
-	quorumVoters   = 3
+	maxValueLength           = 200
+	maxPropertyNameLength    = 64
+	maxUnmodelledValueLength = 200
+	quorumVoters             = 3
 )
 
 type Refusal struct {

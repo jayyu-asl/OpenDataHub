@@ -181,7 +181,7 @@ func digestOf(content string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func renderTemplate(source string, values map[string]string) string {
+func renderTemplate(source string, values map[string]string, additions []string) string {
 	lines := strings.Split(source, "\n")
 	for index, line := range lines {
 		key, bound := binding(line)
@@ -194,5 +194,14 @@ func renderTemplate(source string, values map[string]string) string {
 		}
 		lines[index] = fmt.Sprintf("%s=%s", key, value)
 	}
-	return strings.Join(lines, "\n")
+	if len(additions) == 0 {
+		return strings.Join(lines, "\n")
+	}
+	held := strings.TrimSuffix(strings.Join(lines, "\n"), "\n")
+	appended := make([]string, 0, len(additions)+1)
+	appended = append(appended, held)
+	for _, key := range additions {
+		appended = append(appended, fmt.Sprintf("%s=%s", key, values[key]))
+	}
+	return strings.Join(appended, "\n") + "\n"
 }

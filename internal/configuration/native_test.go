@@ -2,6 +2,7 @@ package configuration_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/configuration"
@@ -31,10 +32,73 @@ func TestANativeSnippetIsValidatedLikeAModelledValueAtEntry(t *testing.T) {
 
 	requireReason(t, configuration.ValidateNativeEntry(role, templates, "zk1", "clientPort", "70000"), configuration.ReasonValueOutOfRange)
 	requireReason(t, configuration.ValidateNativeEntry(role, templates, "zk1", "tickTime", "soon"), configuration.ReasonValueNotAnInteger)
-	requireReason(t, configuration.ValidateNativeEntry(role, templates, "zk1", "quorumPort", "2888"), configuration.ReasonKeyOutsideSurface)
 	requireReason(t, configuration.ValidateNativeEntry(role, templates, "zk1", "", "2181"), configuration.ReasonSnippetKeyRequired)
 	if refusal := configuration.ValidateNativeEntry(role, templates, "zk1", "clientPort", "2181"); refusal != nil {
 		t.Fatalf("a valid native entry was refused: %s", refusal.Error())
+	}
+}
+
+func TestANativeSettingOutsideTheSurfaceIsAdmittedOneScalarAtATime(t *testing.T) {
+	_, role, templates := zookeeper(t)
+
+	if refusal := configuration.ValidateNativeEntry(role, templates, "zk1", "quorumPort", "2888"); refusal != nil {
+		t.Fatalf("a setting outside the modelled surface was refused: %s", refusal.Error())
+	}
+	requireReason(t, configuration.ValidateNativeEntry(role, templates, "zk1", "quorum port", "2888"), configuration.ReasonNativeKeyNotAProperty)
+	requireReason(t, configuration.ValidateNativeEntry(role, templates, "zk1", "=quorumPort", "2888"), configuration.ReasonNativeKeyNotAProperty)
+	requireReason(t, configuration.ValidateNativeEntry(role, templates, "zk1", "quorumPort", "  "), configuration.ReasonValueEmpty)
+	requireReason(t, configuration.ValidateNativeEntry(role, templates, "zk1", "quorumPort", strings.Repeat("2", 201)), configuration.ReasonValueTooLong)
+	requireReason(t, configuration.ValidateNativeEntry(role, templates, "zk1", "quorumPort", "2888\npeerType=participant"), configuration.ReasonWholeFileNotAdmitted)
+}
+
+func TestAModelledValueStillRefusesAKeyTheSurfaceDoesNotDeclare(t *testing.T) {
+	_, role, templates := zookeeper(t)
+
+	requireReason(t, configuration.ValidateEntry(role, templates, configuration.LayerBaseline, "", map[string]string{"quorumPort": "2888"}), configuration.ReasonKeyOutsideSurface)
+	requireReason(t, configuration.ValidateEntry(role, templates, configuration.LayerOverride, "zk1", map[string]string{"quorumPort": "2888"}), configuration.ReasonKeyOutsideSurface)
+	requireReason(t, configuration.ValidateEntry(role, templates, configuration.LayerNative, "zk1", map[string]string{"clientPort": "70000"}), configuration.ReasonValueOutOfRange)
+}
+
+func TestASettingOutsideTheSurfaceIsRenderedDiffedAndTaggedNative(t *testing.T) {
+	_, role, templates := zookeeper(t)
+	instances := placed("zk", "host-a.example", "host-b.example", "host-c.example")
+	previous := configuration.Values{Baseline: zookeeperBaseline()}
+	next := configuration.Values{
+		Baseline: zookeeperBaseline(),
+		Native:   map[string]map[string]string{"zk2": {"quorumPort": "2888"}},
+	}
+
+	computed, refusal := configuration.Compute(role, templates, instances, previous, next)
+	if refusal != nil {
+		t.Fatalf("a setting outside the surface was refused at plan time: %s", refusal.Error())
+	}
+	if len(computed.Diff) != 1 {
+		t.Fatalf("diff = %+v, want the one unmodelled key", computed.Diff)
+	}
+	entry := computed.Diff[0]
+	if entry.Key != "quorumPort" || entry.Layer != configuration.LayerNative || entry.After != "2888" || entry.Native != "2888" {
+		t.Fatalf("diff entry = %+v, want the unmodelled key tagged native", entry)
+	}
+
+	files, refusal := configuration.Render(role, templates, computed.Instances)
+	if refusal != nil {
+		t.Fatalf("the rendered files were refused: %s", refusal.Error())
+	}
+	byInstance := map[string]configuration.RenderedFile{}
+	for _, file := range files {
+		byInstance[file.Instance] = file
+	}
+	if !strings.Contains(byInstance["zk2"].Content, "quorumPort=2888") {
+		t.Fatalf("zk2 file = %q, want the unmodelled setting rendered", byInstance["zk2"].Content)
+	}
+	if strings.Contains(byInstance["zk1"].Content, "quorumPort") {
+		t.Fatalf("zk1 file = %q, want the setting only on the instance it was entered for", byInstance["zk1"].Content)
+	}
+	if byInstance["zk2"].Digest == byInstance["zk1"].Digest {
+		t.Fatalf("zk2 and zk1 carry the same digest, want the unmodelled setting recorded")
+	}
+	if byInstance["zk2"].Content != strings.TrimSuffix(byInstance["zk1"].Content, "\n")+"\nquorumPort=2888\n" {
+		t.Fatalf("zk2 file = %q, want the modelled lines untouched and the setting appended", byInstance["zk2"].Content)
 	}
 }
 
@@ -143,6 +207,37 @@ func TestANativeSnippetIsRecordedOneKeyAtATimeTaggedNativeWithTheActorAndNoLiter
 		}
 		if count(t, db, "SELECT count(*) FROM bundle_activation") != 0 {
 			t.Fatalf("a native snippet touched the bundle")
+		}
+	})
+}
+
+func TestASettingOutsideTheSurfaceIsRecordedWithItsDigestAndTaggedNative(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		service := newService(t, db)
+		placeVoters(t, db, zkHostA, zkHostB, zkHostC)
+
+		snippet, err := addSnippet(t, service, "zk2", "quorumPort", "2888")
+		if err != nil {
+			t.Fatalf("the settings outside the surface were refused: %v", err)
+		}
+		if snippet.Layer != configuration.LayerNative || snippet.Key != "quorumPort" || snippet.ValueDigest == "" || snippet.ValueDigest == snippet.Value {
+			t.Fatalf("snippet = %+v, want the unmodelled key tagged native with its digest", snippet)
+		}
+
+		var detail string
+		if err := db.SQL().QueryRowContext(context.Background(),
+			store.Bind(db.Engine(), `SELECT detail FROM management_audit WHERE action = ? AND object_id = ? ORDER BY audit_id DESC LIMIT 1`),
+			nativeSnippetAction, snippet.SnippetID,
+		).Scan(&detail); err != nil {
+			t.Fatalf("read the audit row: %v", err)
+		}
+		if !containsText(detail, `"layer":"native"`) || !containsText(detail, `"quorumPort"`) {
+			t.Fatalf("audit detail = %s, want the unmodelled key tagged native", detail)
+		}
+
+		for _, key := range []string{"quorum port", "=quorumPort"} {
+			_, err := addSnippet(t, service, "zk2", key, "2888")
+			requireReason(t, refusalOf(t, err), configuration.ReasonNativeKeyNotAProperty)
 		}
 	})
 }

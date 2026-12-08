@@ -2,6 +2,8 @@ package configuration
 
 import (
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 )
@@ -13,7 +15,13 @@ func ValidateEntry(role definition.Role, templates Templates, layer, instance st
 	for _, name := range sortedKeys(values) {
 		key, declared := surface[name]
 		if !declared {
-			return &Refusal{Reason: ReasonKeyOutsideSurface, Role: role.Role, Instance: instance, Key: name, Layer: layer}
+			if layer != LayerNative {
+				return &Refusal{Reason: ReasonKeyOutsideSurface, Role: role.Role, Instance: instance, Key: name, Layer: layer}
+			}
+			if refusal := checkUnmodelledNativeEntry(name, values[name]); refusal != nil {
+				return &Refusal{Reason: refusal.reason, Role: role.Role, Instance: instance, Key: name, Layer: layer, Params: refusal.params}
+			}
+			continue
 		}
 		if _, bound := rendered[name]; !bound {
 			return &Refusal{Reason: ReasonKeyNotRendered, Role: role.Role, Instance: instance, Key: name, Layer: layer}
@@ -193,4 +201,35 @@ func sortedKeys[T any](values map[string]T) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+func checkUnmodelledNativeEntry(name, value string) *valueRefusal {
+	if !propertyName(name) {
+		return &valueRefusal{reason: ReasonNativeKeyNotAProperty, params: map[string]string{ParamMax: strconv.Itoa(maxPropertyNameLength)}}
+	}
+	if strings.TrimSpace(value) == "" {
+		return &valueRefusal{reason: ReasonValueEmpty}
+	}
+	if len(value) > maxUnmodelledValueLength {
+		return &valueRefusal{reason: ReasonValueTooLong, params: map[string]string{ParamMax: strconv.Itoa(maxUnmodelledValueLength)}}
+	}
+	if strings.ContainsAny(value, "\r\n") || strings.ContainsRune(value, 0) {
+		return &valueRefusal{reason: ReasonWholeFileNotAdmitted}
+	}
+	return nil
+}
+
+func propertyName(name string) bool {
+	if name == "" || len(name) > maxPropertyNameLength {
+		return false
+	}
+	for index, char := range name {
+		letter := char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z'
+		digit := char >= '0' && char <= '9'
+		if letter || index > 0 && (digit || char == '_' || char == '.' || char == '-') {
+			continue
+		}
+		return false
+	}
+	return true
 }
