@@ -10,6 +10,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
 	"github.com/jayyu-asl/OpenDataHub/internal/compat"
+	"github.com/jayyu-asl/OpenDataHub/internal/component"
 	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
@@ -36,6 +37,7 @@ type Dependencies struct {
 	Bootstrap *bootstrap.Service
 	RolePrep  *roleprep.Service
 	Delivery  *delivery.Service
+	Component *component.Service
 	Handoff   *handoff.Service
 	Compat    *compat.Service
 }
@@ -65,6 +67,9 @@ func assemble(deps Dependencies, document bool) *api.Registry {
 	roleprep.Register(registry, deps.RolePrep)
 	if deps.Delivery != nil || document {
 		delivery.Register(registry, deps.Delivery)
+	}
+	if deps.Component != nil || document {
+		component.Register(registry, deps.Component)
 	}
 	handoff.Register(registry, deps.Handoff)
 	compat.Register(registry, deps.Compat)
