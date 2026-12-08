@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 )
 
 type Kind string
@@ -26,9 +28,9 @@ const (
 	PreflightInstance     = "listing"
 	PreflightDesiredState = "listed"
 
-	EffectSafelyRetransmittable = "safely_retransmittable"
-	EffectObserveFirst          = "observe_first"
-	EffectNonRetryable          = "non_retryable"
+	EffectSafelyRetransmittable = effect.EffectSafelyRetransmittable
+	EffectObserveFirst          = effect.EffectObserveFirst
+	EffectNonRetryable          = effect.EffectNonRetryable
 
 	ReasonRequired   = "required"
 	ReasonTooLong    = "too_long"

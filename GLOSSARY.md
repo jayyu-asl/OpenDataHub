@@ -85,7 +85,7 @@ A per-target number that increases only when ownership of a Target Intent moves,
 _Avoid_: Attempt Number (when implying mere counting rather than exclusion of stale authority)
 
 **Observation**:
-A recorded native fact about a target's actual state, attributed to the source that observed it at a recorded time, from which a management outcome is decided.
+A recorded native fact about a target's actual state, attributed to the source that observed it at a recorded time, from which a management outcome is decided. It is one type wherever it appears: the value an Adapter returns, the evidence an Operation Attempt records and the row the operation record carries are the same Observation — operation, probe, observed state, whether the declared success probe is satisfied, and the digest of the evidence — so evidence is never translated between them.
 _Avoid_: Result, Status (when implying the reply to a command rather than observed state)
 
 **Unresolved Outcome**:
@@ -155,6 +155,10 @@ _Avoid_: Superuser (when implying one specific account), administrator
 **Role Manifest**:
 The versioned declaration of role families, the fixed instance vocabulary, variable-count roles, paths, package references and native actions, from which the privilege lists, the unit files, the coverage check, privilege preflight and the handoff packet are all derived. It names artifacts by reference and never pins an artifact identity.
 _Avoid_: Host Contract Manifest (the separate prepared-host evidence document), Role Configuration Group
+
+**Adapter**:
+The compiled Go implementation of the operation contract for one Component Definition at one definition major: install, configure, observe, drain, change, adopt, offboard and the declaration of recovery prerequisites. It receives a typed request and a Target, and returns an Observation or a typed refusal. It never writes terminal state, never retries, never decides and keeps nothing in the management database; it is selected by definition identity and major and is rebuilt with the Manager rather than loaded.
+_Avoid_: Plugin, Driver (when implying dynamic loading or a per-component contract)
 
 **Component Definition**:
 The versioned declarative document that describes one Managed Service at one definition major: its Service Roles, fixed instance vocabulary or variable-count families, packages and their source repository, directories with owner, group and mode, units with their account and dependencies, configuration templates and the typed surface they expose, probes, native actions paired with their actuators, effect classes, declared HA prerequisites and the privilege entries its roles need. It is validated against one published schema at build time and again when a Manager loads it, and a major the Manager does not implement is refused rather than read. It names artifacts by id and pins no identity; the Role Manifest is generated from it and the Distribution Manifest pins which definition at which major pairs with which adapter.
