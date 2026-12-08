@@ -276,17 +276,8 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 			name: "a role manifest its definitions do not generate",
 			config: func(t *testing.T, fixture hostFixture) (string, distribution.Trust) {
 				dir, schema := shippedDefinitions(t)
-				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")+definitionsBlock(dir, schema)+fmt.Sprintf(`role_manifest:
-  path: %q
-  schema_path: %q
-distribution_manifest:
-  path: %q
-  schema_path: %q
-`,
-					tamperedStarterSet(t),
-					contractPath(t, "roles", "role-manifest.schema.json"),
-					contractPath(t, "distribution", "distribution-manifest.json"),
-					contractPath(t, "distribution", "distribution-manifest.schema.json"))), distribution.Trust{}
+				signed := newSignedManifest(t, checkedInDistribution(t))
+				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")+definitionsBlock(dir, schema)+fmt.Sprintf("role_manifest:\n  path: %q\n  schema_path: %q\n", tamperedStarterSet(t), contractPath(t, "roles", "role-manifest.schema.json"))+distributionBlock(t, signed.path)), signed.trust
 			},
 			expected: "definition airflow: families[0].account",
 		},
