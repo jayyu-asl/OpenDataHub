@@ -98,12 +98,13 @@ func asDefinitionRefusal(t *testing.T, err error) *definition.Refusal {
 }
 
 func TestThePinnedDistributionLoadsOnlyTheDefinitionsItPins(t *testing.T) {
-	registry, err := loadPinned(definitionsDir, definitionSchema, shippedPins(t))
+	pinned := shippedPins(t)
+	registry, err := loadPinned(definitionsDir, definitionSchema, pinned)
 	if err != nil {
 		t.Fatalf("load the pinned definitions: %v", err)
 	}
-	if registry.Len() != 1 {
-		t.Fatalf("definitions = %d, want the one definition the distribution pins", registry.Len())
+	if registry.Len() != len(pinned.Definitions) {
+		t.Fatalf("definitions = %d, want the %d the distribution pins", registry.Len(), len(pinned.Definitions))
 	}
 	if _, found := registry.Lookup(definition.Identity{ID: definitionIdentity, Major: definition.SupportedMajor}); !found {
 		t.Fatalf("the registry does not carry the pinned %s", definitionIdentity)

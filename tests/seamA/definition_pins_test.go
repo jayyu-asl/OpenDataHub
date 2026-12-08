@@ -126,12 +126,31 @@ func TestTheDefinitionRouteRefusesADefinitionTheDistributionDoesNotPin(t *testin
 		bootstrapAdministrator(t, f)
 		signIn(t, f, managerUsername, managerPassword)
 
-		refused := f.call(t, http.MethodGet, definitionPinPathOf("hdfs"), nil, nil)
+		refused := f.call(t, http.MethodGet, definitionPinPathOf("spark"), nil, nil)
 		requireRefusal(t, refused, http.StatusNotFound, api.CodeNotFound)
 
 		_, params := refusal(t, refused)
-		if params["reason"] != app.ReasonDefinitionUnpinned || params["definition"] != "hdfs" {
+		if params["reason"] != app.ReasonDefinitionUnpinned || params["definition"] != "spark" {
 			t.Fatalf("params = %v, want the unpinned definition named", params)
+		}
+	})
+}
+
+func TestTheDefinitionRouteRefusesAPinnedDefinitionWhoseAdapterIsAbsent(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		f := newDefinitionPinFixture(t, db, nil)
+		bootstrapAdministrator(t, f)
+		signIn(t, f, managerUsername, managerPassword)
+
+		refused := f.call(t, http.MethodGet, definitionPinPathOf("hdfs"), nil, nil)
+		requireRefusal(t, refused, http.StatusPreconditionFailed, api.CodePreconditionFailed)
+
+		_, params := refusal(t, refused)
+		if params["reason"] != adapter.CodeAdapterNotFound || params["definition"] != "hdfs" || params["adapter"] != "hdfs" {
+			t.Fatalf("params = %v, want the pair named", params)
+		}
+		if params["required"] != "1" || params["present"] != "" {
+			t.Fatalf("params = %v, want the required adapter major and no present major", params)
 		}
 	})
 }
