@@ -25,6 +25,10 @@ const (
 	ProbePathPresent         = "path_present"
 	ProbeAgentEnrolled       = "agent_enrolled"
 	ProbePackageInstalled    = "package_installed"
+	ProbeComponentInstalled  = "component_installed"
+	ProbeComponentConfigured = "component_configured"
+	ProbeComponentServing    = "component_serving"
+	ProbeComponentDrained    = "component_drained"
 )
 
 const (
@@ -59,6 +63,14 @@ const (
 	StateListed                = "listed"
 	StateNoEffectivePrivileges = "no_effective_privileges"
 	StateListingUnreadable     = "listing_unreadable"
+
+	StateInstalled    = "installed"
+	StateConfigured   = "configured"
+	StateUnconfigured = "unconfigured"
+	StateServing      = "serving"
+	StateStopped      = "stopped"
+	StateDrained      = "drained"
+	StateAdmitting    = "admitting"
 )
 
 var Families = []string{
@@ -86,6 +98,10 @@ var probes = map[string]struct{}{
 	ProbePathPresent:         {},
 	ProbeAgentEnrolled:       {},
 	ProbePackageInstalled:    {},
+	ProbeComponentInstalled:  {},
+	ProbeComponentConfigured: {},
+	ProbeComponentServing:    {},
+	ProbeComponentDrained:    {},
 }
 
 var refusalKinds = map[string]struct{}{
@@ -206,6 +222,20 @@ func Satisfies(probe, desiredState, observedState string) bool {
 		return wantsPresent(desiredState) && observedState == StatePresent
 	case ProbeAgentEnrolled:
 		return wantsEnrolled(desiredState) && observedState == StateEnrolled
+	case ProbeComponentInstalled:
+		if wantsAbsent(desiredState) {
+			return observedState == StateAbsent
+		}
+		return (desiredState == StateInstalled || wantsPresent(desiredState)) && observedState == StateInstalled
+	case ProbeComponentConfigured:
+		return desiredState == StateConfigured && observedState == StateConfigured
+	case ProbeComponentServing:
+		if wantsStopped(desiredState) {
+			return observedState == StateStopped
+		}
+		return desiredState == StateServing && observedState == StateServing
+	case ProbeComponentDrained:
+		return desiredState == StateDrained && observedState == StateDrained
 	}
 	return false
 }
@@ -228,6 +258,14 @@ func ProbeSatisfied(probe, observedState string) bool {
 		return observedState == StatePresent || observedState == StateAbsent
 	case ProbeAgentEnrolled:
 		return observedState == StateEnrolled || observedState == StatePending
+	case ProbeComponentInstalled:
+		return observedState == StateInstalled || observedState == StateAbsent
+	case ProbeComponentConfigured:
+		return observedState == StateConfigured || observedState == StateUnconfigured
+	case ProbeComponentServing:
+		return observedState == StateServing || observedState == StateStopped
+	case ProbeComponentDrained:
+		return observedState == StateDrained || observedState == StateAdmitting
 	}
 	return false
 }
@@ -250,7 +288,8 @@ func ObservedNotApplied(probe, desiredState, observedState string) bool {
 func measuredState(observedState string) bool {
 	switch observedState {
 	case StateActive, StateInactive, StateLeader, StateReplica, StatePresent, StateAbsent, StateEnrolled, StatePending,
-		StateListed, StateNoEffectivePrivileges, StateListingUnreadable:
+		StateListed, StateNoEffectivePrivileges, StateListingUnreadable,
+		StateInstalled, StateConfigured, StateUnconfigured, StateServing, StateStopped, StateDrained, StateAdmitting:
 		return true
 	}
 	return false

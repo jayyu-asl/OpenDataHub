@@ -60,8 +60,8 @@ func TestTheDeclaredStarterSetLoads(t *testing.T) {
 	if len(manifest.Families) != 7 {
 		t.Fatalf("families = %d, want 7", len(manifest.Families))
 	}
-	if len(manifest.NativeActions) != 7 {
-		t.Fatalf("native actions = %d, want 7", len(manifest.NativeActions))
+	if len(manifest.NativeActions) != 8 {
+		t.Fatalf("native actions = %d, want 8", len(manifest.NativeActions))
 	}
 }
 

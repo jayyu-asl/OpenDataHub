@@ -2941,6 +2941,1333 @@
         }
       }
     },
+    "/api/v1/clusters/{cluster}/hosts/{host}/components/{service}/roles/{role}/instances/{instance}/operations": {
+      "post": {
+        "operationId": "submitComponentOperation",
+        "summary": "Submit the approved operation that drives one Service Role Instance through the adapter of its definition",
+        "tags": [
+          "component"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "instance",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string"
+                  },
+                  "operation": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "idempotency_key",
+                  "operation"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation": {
+                      "properties": {
+                        "operation_id": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "plan_digest": {
+                          "type": "string"
+                        },
+                        "request_digest": {
+                          "type": "string"
+                        },
+                        "plan": {
+                          "properties": {
+                            "steps": {
+                              "items": {
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "depends_on": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "targets": {
+                                    "items": {
+                                      "properties": {
+                                        "ref": {
+                                          "type": "string"
+                                        },
+                                        "desired_state": {
+                                          "type": "string"
+                                        },
+                                        "probe": {
+                                          "type": "string"
+                                        },
+                                        "effect_class": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "additionalProperties": false,
+                                      "type": "object",
+                                      "required": [
+                                        "ref",
+                                        "desired_state",
+                                        "probe",
+                                        "effect_class"
+                                      ]
+                                    },
+                                    "type": "array"
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "targets"
+                                ]
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "steps"
+                          ]
+                        },
+                        "requested_by": {
+                          "type": "string"
+                        },
+                        "approved_by": {
+                          "type": "string"
+                        },
+                        "approved_at": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "controller_epoch": {
+                          "type": "integer"
+                        },
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "step_id": {
+                                "type": "string"
+                              },
+                              "ordinal": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string"
+                              },
+                              "depends_on": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "intents": {
+                                "items": {
+                                  "properties": {
+                                    "intent_id": {
+                                      "type": "string"
+                                    },
+                                    "ref": {
+                                      "type": "string"
+                                    },
+                                    "service": {
+                                      "type": "string"
+                                    },
+                                    "host": {
+                                      "type": "string"
+                                    },
+                                    "desired_state": {
+                                      "type": "string"
+                                    },
+                                    "probe": {
+                                      "type": "string"
+                                    },
+                                    "effect_class": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string"
+                                    },
+                                    "preflight_refusal": {
+                                      "type": "string"
+                                    },
+                                    "fence": {
+                                      "type": "integer"
+                                    },
+                                    "attempt_count": {
+                                      "type": "integer"
+                                    },
+                                    "retry_count": {
+                                      "type": "integer"
+                                    },
+                                    "refusal_kind": {
+                                      "type": "string"
+                                    },
+                                    "refusal_operation": {
+                                      "type": "string"
+                                    },
+                                    "refusal_command": {
+                                      "type": "string"
+                                    },
+                                    "refusal_missing_list": {
+                                      "type": "string"
+                                    },
+                                    "cancel_requested_at": {
+                                      "oneOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "deciding_observation_id": {
+                                      "type": "string"
+                                    },
+                                    "attempts": {
+                                      "items": {
+                                        "properties": {
+                                          "attempt_id": {
+                                            "type": "string"
+                                          },
+                                          "fence": {
+                                            "type": "integer"
+                                          },
+                                          "state": {
+                                            "type": "string"
+                                          },
+                                          "refusal_kind": {
+                                            "type": "string"
+                                          },
+                                          "refusal_operation": {
+                                            "type": "string"
+                                          },
+                                          "refusal_command": {
+                                            "type": "string"
+                                          },
+                                          "refusal_missing_list": {
+                                            "type": "string"
+                                          },
+                                          "issued_at": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          "acked_at": {
+                                            "oneOf": [
+                                              {
+                                                "type": "string",
+                                                "format": "date-time"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "result_at": {
+                                            "oneOf": [
+                                              {
+                                                "type": "string",
+                                                "format": "date-time"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "attempt_id",
+                                          "fence",
+                                          "state",
+                                          "refusal_kind",
+                                          "refusal_operation",
+                                          "refusal_command",
+                                          "refusal_missing_list",
+                                          "issued_at",
+                                          "acked_at",
+                                          "result_at"
+                                        ]
+                                      },
+                                      "type": "array"
+                                    },
+                                    "observations": {
+                                      "items": {
+                                        "properties": {
+                                          "observation_id": {
+                                            "type": "string"
+                                          },
+                                          "attempt_id": {
+                                            "type": "string"
+                                          },
+                                          "probe": {
+                                            "type": "string"
+                                          },
+                                          "observed_state": {
+                                            "type": "string"
+                                          },
+                                          "satisfies_success": {
+                                            "type": "boolean"
+                                          },
+                                          "terminal": {
+                                            "type": "boolean"
+                                          },
+                                          "observed_at": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          }
+                                        },
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "observation_id",
+                                          "attempt_id",
+                                          "probe",
+                                          "observed_state",
+                                          "satisfies_success",
+                                          "terminal",
+                                          "observed_at"
+                                        ]
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "intent_id",
+                                    "ref",
+                                    "service",
+                                    "host",
+                                    "desired_state",
+                                    "probe",
+                                    "effect_class",
+                                    "state",
+                                    "preflight_refusal",
+                                    "fence",
+                                    "attempt_count",
+                                    "retry_count",
+                                    "refusal_kind",
+                                    "refusal_operation",
+                                    "refusal_command",
+                                    "refusal_missing_list",
+                                    "cancel_requested_at",
+                                    "deciding_observation_id",
+                                    "attempts",
+                                    "observations"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "step_id",
+                              "ordinal",
+                              "name",
+                              "state",
+                              "depends_on",
+                              "intents"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "progress": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "counts": {
+                              "additionalProperties": {
+                                "type": "integer"
+                              },
+                              "type": "object"
+                            },
+                            "steps": {
+                              "items": {
+                                "properties": {
+                                  "step_id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "total": {
+                                    "type": "integer"
+                                  },
+                                  "counts": {
+                                    "additionalProperties": {
+                                      "type": "integer"
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "step_id",
+                                  "name",
+                                  "total",
+                                  "counts"
+                                ]
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "total",
+                            "counts",
+                            "steps"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "operation_id",
+                        "scope",
+                        "kind",
+                        "state",
+                        "plan_digest",
+                        "request_digest",
+                        "plan",
+                        "requested_by",
+                        "approved_by",
+                        "approved_at",
+                        "created_at",
+                        "controller_epoch",
+                        "steps",
+                        "progress"
+                      ]
+                    },
+                    "service": {
+                      "type": "string"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "recovery_prerequisites": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "code",
+                          "description"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation",
+                    "service",
+                    "host",
+                    "role",
+                    "instance",
+                    "recovery_prerequisites"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/components/{service}/roles/{role}/instances/{instance}/operations/{operation_id}": {
+      "get": {
+        "operationId": "getComponentOperation",
+        "summary": "Read one component operation with its approved plan, its recovery prerequisites and every step's observation",
+        "tags": [
+          "component"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "instance",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation": {
+                      "properties": {
+                        "operation_id": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "plan_digest": {
+                          "type": "string"
+                        },
+                        "request_digest": {
+                          "type": "string"
+                        },
+                        "plan": {
+                          "properties": {
+                            "steps": {
+                              "items": {
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "depends_on": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "targets": {
+                                    "items": {
+                                      "properties": {
+                                        "ref": {
+                                          "type": "string"
+                                        },
+                                        "desired_state": {
+                                          "type": "string"
+                                        },
+                                        "probe": {
+                                          "type": "string"
+                                        },
+                                        "effect_class": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "additionalProperties": false,
+                                      "type": "object",
+                                      "required": [
+                                        "ref",
+                                        "desired_state",
+                                        "probe",
+                                        "effect_class"
+                                      ]
+                                    },
+                                    "type": "array"
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "targets"
+                                ]
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "steps"
+                          ]
+                        },
+                        "requested_by": {
+                          "type": "string"
+                        },
+                        "approved_by": {
+                          "type": "string"
+                        },
+                        "approved_at": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "controller_epoch": {
+                          "type": "integer"
+                        },
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "step_id": {
+                                "type": "string"
+                              },
+                              "ordinal": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string"
+                              },
+                              "depends_on": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "intents": {
+                                "items": {
+                                  "properties": {
+                                    "intent_id": {
+                                      "type": "string"
+                                    },
+                                    "ref": {
+                                      "type": "string"
+                                    },
+                                    "service": {
+                                      "type": "string"
+                                    },
+                                    "host": {
+                                      "type": "string"
+                                    },
+                                    "desired_state": {
+                                      "type": "string"
+                                    },
+                                    "probe": {
+                                      "type": "string"
+                                    },
+                                    "effect_class": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string"
+                                    },
+                                    "preflight_refusal": {
+                                      "type": "string"
+                                    },
+                                    "fence": {
+                                      "type": "integer"
+                                    },
+                                    "attempt_count": {
+                                      "type": "integer"
+                                    },
+                                    "retry_count": {
+                                      "type": "integer"
+                                    },
+                                    "refusal_kind": {
+                                      "type": "string"
+                                    },
+                                    "refusal_operation": {
+                                      "type": "string"
+                                    },
+                                    "refusal_command": {
+                                      "type": "string"
+                                    },
+                                    "refusal_missing_list": {
+                                      "type": "string"
+                                    },
+                                    "cancel_requested_at": {
+                                      "oneOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "deciding_observation_id": {
+                                      "type": "string"
+                                    },
+                                    "attempts": {
+                                      "items": {
+                                        "properties": {
+                                          "attempt_id": {
+                                            "type": "string"
+                                          },
+                                          "fence": {
+                                            "type": "integer"
+                                          },
+                                          "state": {
+                                            "type": "string"
+                                          },
+                                          "refusal_kind": {
+                                            "type": "string"
+                                          },
+                                          "refusal_operation": {
+                                            "type": "string"
+                                          },
+                                          "refusal_command": {
+                                            "type": "string"
+                                          },
+                                          "refusal_missing_list": {
+                                            "type": "string"
+                                          },
+                                          "issued_at": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          "acked_at": {
+                                            "oneOf": [
+                                              {
+                                                "type": "string",
+                                                "format": "date-time"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "result_at": {
+                                            "oneOf": [
+                                              {
+                                                "type": "string",
+                                                "format": "date-time"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "attempt_id",
+                                          "fence",
+                                          "state",
+                                          "refusal_kind",
+                                          "refusal_operation",
+                                          "refusal_command",
+                                          "refusal_missing_list",
+                                          "issued_at",
+                                          "acked_at",
+                                          "result_at"
+                                        ]
+                                      },
+                                      "type": "array"
+                                    },
+                                    "observations": {
+                                      "items": {
+                                        "properties": {
+                                          "observation_id": {
+                                            "type": "string"
+                                          },
+                                          "attempt_id": {
+                                            "type": "string"
+                                          },
+                                          "probe": {
+                                            "type": "string"
+                                          },
+                                          "observed_state": {
+                                            "type": "string"
+                                          },
+                                          "satisfies_success": {
+                                            "type": "boolean"
+                                          },
+                                          "terminal": {
+                                            "type": "boolean"
+                                          },
+                                          "observed_at": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          }
+                                        },
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "observation_id",
+                                          "attempt_id",
+                                          "probe",
+                                          "observed_state",
+                                          "satisfies_success",
+                                          "terminal",
+                                          "observed_at"
+                                        ]
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "intent_id",
+                                    "ref",
+                                    "service",
+                                    "host",
+                                    "desired_state",
+                                    "probe",
+                                    "effect_class",
+                                    "state",
+                                    "preflight_refusal",
+                                    "fence",
+                                    "attempt_count",
+                                    "retry_count",
+                                    "refusal_kind",
+                                    "refusal_operation",
+                                    "refusal_command",
+                                    "refusal_missing_list",
+                                    "cancel_requested_at",
+                                    "deciding_observation_id",
+                                    "attempts",
+                                    "observations"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "step_id",
+                              "ordinal",
+                              "name",
+                              "state",
+                              "depends_on",
+                              "intents"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "progress": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "counts": {
+                              "additionalProperties": {
+                                "type": "integer"
+                              },
+                              "type": "object"
+                            },
+                            "steps": {
+                              "items": {
+                                "properties": {
+                                  "step_id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "total": {
+                                    "type": "integer"
+                                  },
+                                  "counts": {
+                                    "additionalProperties": {
+                                      "type": "integer"
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "step_id",
+                                  "name",
+                                  "total",
+                                  "counts"
+                                ]
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "total",
+                            "counts",
+                            "steps"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "operation_id",
+                        "scope",
+                        "kind",
+                        "state",
+                        "plan_digest",
+                        "request_digest",
+                        "plan",
+                        "requested_by",
+                        "approved_by",
+                        "approved_at",
+                        "created_at",
+                        "controller_epoch",
+                        "steps",
+                        "progress"
+                      ]
+                    },
+                    "service": {
+                      "type": "string"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "recovery_prerequisites": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "code",
+                          "description"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation",
+                    "service",
+                    "host",
+                    "role",
+                    "instance",
+                    "recovery_prerequisites"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/components/{service}/roles/{role}/instances/{instance}/operations/{operation_id}/execution": {
+      "post": {
+        "operationId": "runComponentOperation",
+        "summary": "Execute the approved component operation through its adapter and record every step's observation",
+        "tags": [
+          "component"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "instance",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "service": {
+                      "type": "string"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "step": {
+                            "type": "string"
+                          },
+                          "target_ref": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string"
+                          },
+                          "refusal_kind": {
+                            "type": "string"
+                          },
+                          "refusal": {
+                            "type": "string"
+                          },
+                          "probe": {
+                            "type": "string"
+                          },
+                          "observed_state": {
+                            "type": "string"
+                          },
+                          "satisfies": {
+                            "type": "boolean"
+                          },
+                          "evidence_digest": {
+                            "type": "string"
+                          },
+                          "decision": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "step",
+                          "target_ref",
+                          "outcome",
+                          "refusal_kind",
+                          "refusal",
+                          "probe",
+                          "observed_state",
+                          "satisfies",
+                          "evidence_digest",
+                          "decision"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "refused": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation_id",
+                    "state",
+                    "service",
+                    "host",
+                    "role",
+                    "instance",
+                    "steps",
+                    "refused"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/clusters/{cluster}/hosts/{host}/delivery/install": {
       "post": {
         "operationId": "createHostOfflineInstall",
