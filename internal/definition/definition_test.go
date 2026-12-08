@@ -130,8 +130,8 @@ func TestParseAcceptsTheShippedZooKeeperDefinition(t *testing.T) {
 			t.Fatalf("the surface declares no %s: %+v", key, role.Configuration.Surface)
 		}
 	}
-	if port := surface["clientPort"]; port.Type != "int" || port.Min == nil || *port.Min != 2181 || port.Max == nil || *port.Max != 2181 || !port.Required {
-		t.Fatalf("clientPort = %+v, want a required int pinned to the literal 2181", port)
+	if port := surface["clientPort"]; port.Type != "int" || port.Min == nil || *port.Min != 1 || port.Max == nil || *port.Max != 65535 || !port.Required {
+		t.Fatalf("clientPort = %+v, want a required int in 1..65535", port)
 	}
 
 	action := role.Actions[0]
