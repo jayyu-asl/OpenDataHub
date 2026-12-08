@@ -48,6 +48,13 @@ type States struct {
 	Instances      []InstanceState `json:"instances"`
 }
 
+func effectiveOf(observed map[string]string, report string, pendingRestart bool) map[string]string {
+	if report != ReportSatisfied || pendingRestart {
+		return map[string]string{}
+	}
+	return observed
+}
+
 func desiredDigests(computed Computed) map[string]map[string]string {
 	desired := map[string]map[string]string{}
 	for _, file := range computed.Files {
