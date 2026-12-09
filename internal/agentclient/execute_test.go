@@ -103,24 +103,23 @@ func emitted(t *testing.T) privilege.Emitted {
 	return produced
 }
 
-func emittedEntry(t *testing.T, produced privilege.Emitted, principal, text string) privilege.Entry {
+func emittedEntry(t *testing.T, produced privilege.Emitted, key, text string) privilege.Entry {
 	t.Helper()
 
-	for _, list := range produced.Lists {
-		if list.Principal != principal {
+	list, declared := produced.List(key)
+	if !declared {
+		t.Fatalf("the generator emitted no %s list", key)
+	}
+	for _, item := range list.Entries {
+		if item.Text() != text {
 			continue
 		}
-		for _, item := range list.Entries {
-			if item.Text() != text {
-				continue
-			}
-			if !strings.Contains(list.Sudoers, item.Line()) {
-				t.Fatalf("the emitted list of principal %s does not carry the line %q", principal, item.Line())
-			}
-			return item
+		if !strings.Contains(list.Sudoers, list.Line(item)) {
+			t.Fatalf("the %s list does not carry the line %q", list.Account, list.Line(item))
 		}
+		return item
 	}
-	t.Fatalf("the generator emitted no entry %q for principal %s", text, principal)
+	t.Fatalf("the generator emitted no entry %q on the %s list", text, key)
 	return privilege.Entry{}
 }
 
@@ -129,66 +128,66 @@ func TestEveryAdmittedEffectRunsTheEmittedEntryCharacterForCharacter(t *testing.
 	admitted := admission(t)
 
 	effects := []struct {
-		name      string
-		kind      agentv1.EffectKind
-		unit      string
-		probe     string
-		principal string
-		text      string
+		name  string
+		kind  agentv1.EffectKind
+		unit  string
+		probe string
+		key   string
+		text  string
 	}{
 		{
-			name:      "unit start",
-			kind:      effect.KindUnitStart,
-			unit:      "odh-namenode-nn1.service",
-			probe:     effect.ProbeUnitActive,
-			principal: privilege.PrincipalB,
-			text:      "/usr/bin/systemctl start odh-namenode-nn1.service",
+			name:  "unit start",
+			kind:  effect.KindUnitStart,
+			unit:  "odh-namenode-nn1.service",
+			probe: effect.ProbeUnitActive,
+			key:   rolemanifest.Agent,
+			text:  "/usr/bin/systemctl start odh-namenode-nn1.service",
 		},
 		{
-			name:      "unit stop",
-			kind:      effect.KindUnitStop,
-			unit:      "odh-journalnode-jn2.service",
-			probe:     effect.ProbeUnitInactive,
-			principal: privilege.PrincipalB,
-			text:      "/usr/bin/systemctl stop odh-journalnode-jn2.service",
+			name:  "unit stop",
+			kind:  effect.KindUnitStop,
+			unit:  "odh-journalnode-jn2.service",
+			probe: effect.ProbeUnitInactive,
+			key:   rolemanifest.Agent,
+			text:  "/usr/bin/systemctl stop odh-journalnode-jn2.service",
 		},
 		{
-			name:      "unit restart",
-			kind:      effect.KindUnitRestart,
-			unit:      "odh-zookeeper-voter-zk3.service",
-			probe:     effect.ProbeUnitActive,
-			principal: privilege.PrincipalB,
-			text:      "/usr/bin/systemctl restart odh-zookeeper-voter-zk3.service",
+			name:  "unit restart",
+			kind:  effect.KindUnitRestart,
+			unit:  "odh-zookeeper-voter-zk3.service",
+			probe: effect.ProbeUnitActive,
+			key:   rolemanifest.Agent,
+			text:  "/usr/bin/systemctl restart odh-zookeeper-voter-zk3.service",
 		},
 		{
-			name:      "actuator start",
-			kind:      effect.KindActuatorStart,
-			unit:      "odh-hdfs-actuator-namenode-transition-to-active@nn1.service",
-			probe:     effect.ProbeActuatorResult,
-			principal: privilege.PrincipalB,
-			text:      "/usr/bin/systemctl start odh-hdfs-actuator-namenode-transition-to-active@nn1.service",
+			name:  "actuator start",
+			kind:  effect.KindActuatorStart,
+			unit:  "odh-hdfs-actuator-namenode-transition-to-active@nn1.service",
+			probe: effect.ProbeActuatorResult,
+			key:   rolemanifest.Agent,
+			text:  "/usr/bin/systemctl start odh-hdfs-actuator-namenode-transition-to-active@nn1.service",
 		},
 		{
-			name:      "actuator stop",
-			kind:      effect.KindActuatorStop,
-			unit:      "odh-yarn-actuator-resourcemanager-refresh-queues@rm2.service",
-			probe:     effect.ProbeActuatorResult,
-			principal: privilege.PrincipalB,
-			text:      "/usr/bin/systemctl stop odh-yarn-actuator-resourcemanager-refresh-queues@rm2.service",
+			name:  "actuator stop",
+			kind:  effect.KindActuatorStop,
+			unit:  "odh-yarn-actuator-resourcemanager-refresh-queues@rm2.service",
+			probe: effect.ProbeActuatorResult,
+			key:   rolemanifest.Agent,
+			text:  "/usr/bin/systemctl stop odh-yarn-actuator-resourcemanager-refresh-queues@rm2.service",
 		},
 		{
-			name:      "management unit restart",
-			kind:      effect.KindUnitRestart,
-			unit:      "odh-manager.service",
-			probe:     effect.ProbeUnitActive,
-			principal: privilege.PrincipalA,
-			text:      "/usr/bin/systemctl restart odh-manager.service",
+			name:  "management unit restart",
+			kind:  effect.KindUnitRestart,
+			unit:  "odh-manager.service",
+			probe: effect.ProbeUnitActive,
+			key:   rolemanifest.Manager,
+			text:  "/usr/bin/systemctl restart odh-manager.service",
 		},
 	}
 
 	for _, tc := range effects {
 		t.Run(tc.name, func(t *testing.T) {
-			generated := emittedEntry(t, produced, tc.principal, tc.text)
+			generated := emittedEntry(t, produced, tc.key, tc.text)
 			commands := &recorder{answer: map[string]string{
 				effect.SystemctlPath + " is-active " + tc.unit: observedFor(tc.probe),
 			}}
@@ -218,7 +217,7 @@ func TestEveryAdmittedEffectRunsTheEmittedEntryCharacterForCharacter(t *testing.
 
 func TestAVariableCountUnitRunsOnlyWhatTheWildcardEntryGrants(t *testing.T) {
 	produced := emitted(t)
-	generated := emittedEntry(t, produced, privilege.PrincipalB, "/usr/bin/systemctl start odh-datanode-*.service")
+	generated := emittedEntry(t, produced, rolemanifest.Agent, "/usr/bin/systemctl start odh-datanode-*.service")
 
 	commands := &recorder{answer: map[string]string{
 		effect.SystemctlPath + " is-active odh-datanode-dn7.service": "active\n",
@@ -322,7 +321,7 @@ func TestAnUnadmittedEffectIsPolicyRefusedWithoutExecution(t *testing.T) {
 			observed:  "refused_target",
 		},
 		{
-			name:      "a principal",
+			name:      "a caller-chosen target account",
 			work:      &agentv1.Effect{Kind: effect.KindUnitStart, Unit: "odh-namenode-nn1.service", Target: "root"},
 			probe:     effect.ProbeUnitActive,
 			operation: "unit_start",
@@ -380,7 +379,7 @@ func TestAHostMissingTheEntryIsAPolicyRefusalNamingTheOperationTheCommandAndTheL
 		unit        string
 		probe       string
 		operation   string
-		principal   string
+		key         string
 		entry       string
 		missingList string
 		denial      string
@@ -391,7 +390,7 @@ func TestAHostMissingTheEntryIsAPolicyRefusalNamingTheOperationTheCommandAndTheL
 			unit:        "odh-namenode-nn1.service",
 			probe:       effect.ProbeUnitActive,
 			operation:   "unit_start",
-			principal:   privilege.PrincipalB,
+			key:         rolemanifest.Agent,
 			entry:       "/usr/bin/systemctl start odh-namenode-nn1.service",
 			missingList: "odh-agent",
 			denial:      "sudo: a password is required",
@@ -402,7 +401,7 @@ func TestAHostMissingTheEntryIsAPolicyRefusalNamingTheOperationTheCommandAndTheL
 			unit:        "odh-hdfs-actuator-namenode-transition-to-active@nn2.service",
 			probe:       effect.ProbeActuatorResult,
 			operation:   "actuator_stop",
-			principal:   privilege.PrincipalB,
+			key:         rolemanifest.Agent,
 			entry:       "/usr/bin/systemctl stop odh-hdfs-actuator-namenode-transition-to-active@nn2.service",
 			missingList: "odh-agent",
 			denial:      "sudo: Sorry, user odh-agent is not allowed to execute '/usr/bin/systemctl stop odh-hdfs-actuator-namenode-transition-to-active@nn2.service' as root on node-a.",
@@ -413,7 +412,7 @@ func TestAHostMissingTheEntryIsAPolicyRefusalNamingTheOperationTheCommandAndTheL
 			unit:        "odh-manager.service",
 			probe:       effect.ProbeUnitActive,
 			operation:   "unit_restart",
-			principal:   privilege.PrincipalA,
+			key:         rolemanifest.Manager,
 			entry:       "/usr/bin/systemctl restart odh-manager.service",
 			missingList: "odh-manager",
 			denial:      "sudo: a password is required",
@@ -422,7 +421,7 @@ func TestAHostMissingTheEntryIsAPolicyRefusalNamingTheOperationTheCommandAndTheL
 
 	for _, tc := range refusals {
 		t.Run(tc.name, func(t *testing.T) {
-			generated := emittedEntry(t, produced, tc.principal, tc.entry)
+			generated := emittedEntry(t, produced, tc.key, tc.entry)
 			commands := &recorder{fail: map[string]error{
 				entry.SudoPath + " " + entry.NonInteractive + " " + tc.entry: errors.New(tc.denial),
 			}}
@@ -854,7 +853,7 @@ func TestTheEffectivePrivilegesReadListsAndRunsNothing(t *testing.T) {
 	}
 }
 
-func TestAPrincipalWithoutSudoIsReportedRatherThanFailed(t *testing.T) {
+func TestAnAccountWithoutSudoIsReportedRatherThanFailed(t *testing.T) {
 	refusals := []string{
 		"sudo: a password is required",
 		"sudo: odh-agent is not in the sudoers file.",

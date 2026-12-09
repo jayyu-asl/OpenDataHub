@@ -87,12 +87,12 @@ func TestEveryEmittedActuatorIsDeclaredByADefinition(t *testing.T) {
 func TestADeclaredActuatorWithoutItsListEntriesIsReportedAgainstItsRole(t *testing.T) {
 	manifest, emitted := generatedDeployment(t, nil)
 
-	reduced := withoutEntry(emitted, privilege.PrincipalB, "/usr/bin/systemctl start odh-zookeeper-actuator-zookeeper-setquota@zk1.service")
+	reduced := withoutEntry(emitted, rolemanifest.Agent, "/usr/bin/systemctl start odh-zookeeper-actuator-zookeeper-setquota@zk1.service")
 	gaps := coverage.Actuators(manifest, reduced)
 	if len(gaps) != 1 {
 		t.Fatalf("gaps = %+v, want the one missing actuator entry", gaps)
 	}
-	if gaps[0].Role != "zookeeper-voter" || gaps[0].Instance != "zk1" || gaps[0].Principal != privilege.PrincipalB {
+	if gaps[0].Role != "zookeeper-voter" || gaps[0].Instance != "zk1" || gaps[0].Account != manifest.Accounts[rolemanifest.Agent].Name {
 		t.Fatalf("gap = %+v, want the zookeeper-voter pairing on zk1", gaps[0])
 	}
 }
@@ -133,16 +133,16 @@ func TestADefinitionChangeMovesTheManifestAndThePrivilegeListTogether(t *testing
 	if !strings.Contains(string(generatedDocument(t, mutated)), "zookeeper-observer") {
 		t.Fatal("the generated manifest does not carry the role the definition now declares")
 	}
-	if !containsEntry(emitted, privilege.PrincipalA, "/usr/bin/install -d -m 0755 -o root -g root /etc/zookeeper/zookeeper-observer/conf") {
-		t.Fatal("the emitted List A does not create the configuration directory of the new role")
+	if !containsEntry(emitted, rolemanifest.Manager, "/usr/bin/install -d -m 0755 -o root -g root /etc/zookeeper/zookeeper-observer/conf") {
+		t.Fatal("the manager's list does not create the configuration directory of the new role")
 	}
-	if !containsEntry(emitted, privilege.PrincipalA, "/usr/bin/systemctl enable odh-zookeeper-observer-zk4.service") {
-		t.Fatal("the emitted List A does not enable the unit of the new role instance")
+	if !containsEntry(emitted, rolemanifest.Manager, "/usr/bin/systemctl enable odh-zookeeper-observer-zk4.service") {
+		t.Fatal("the manager's list does not enable the unit of the new role instance")
 	}
-	if !containsEntry(emitted, privilege.PrincipalB, "/usr/bin/systemctl start odh-zookeeper-observer-zk4.service") {
-		t.Fatal("the emitted List B does not control the unit of the new role instance")
+	if !containsEntry(emitted, rolemanifest.Agent, "/usr/bin/systemctl start odh-zookeeper-observer-zk4.service") {
+		t.Fatal("the agent's list does not control the unit of the new role instance")
 	}
-	if containsEntry(baselineEmitted, privilege.PrincipalA, "/usr/bin/systemctl enable odh-zookeeper-observer-zk4.service") {
+	if containsEntry(baselineEmitted, rolemanifest.Manager, "/usr/bin/systemctl enable odh-zookeeper-observer-zk4.service") {
 		t.Fatal("the baseline list already enables the unit of a role no definition declared")
 	}
 	if gaps := coverage.Actuators(mutated, emitted); len(gaps) != 0 {
@@ -163,15 +163,14 @@ func generatedDocument(t *testing.T, manifest rolemanifest.Manifest) []byte {
 	return source
 }
 
-func containsEntry(emitted privilege.Emitted, principal, text string) bool {
-	for _, list := range emitted.Lists {
-		if list.Principal != principal {
-			continue
-		}
-		for _, item := range list.Entries {
-			if item.Text() == text {
-				return true
-			}
+func containsEntry(emitted privilege.Emitted, key, text string) bool {
+	list, declared := emitted.List(key)
+	if !declared {
+		return false
+	}
+	for _, item := range list.Entries {
+		if item.Text() == text {
+			return true
 		}
 	}
 	return false

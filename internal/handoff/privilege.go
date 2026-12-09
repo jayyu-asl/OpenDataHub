@@ -13,6 +13,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilegepreflight"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -35,7 +36,6 @@ type InstalledFile struct {
 }
 
 type ListSummary struct {
-	Principal string `json:"principal"`
 	Account   string `json:"account"`
 	Path      string `json:"path"`
 	NotesPath string `json:"notes_path"`
@@ -87,7 +87,6 @@ func (s *Service) listSummaries() []ListSummary {
 	summaries := make([]ListSummary, 0, len(s.emitted.Lists))
 	for _, list := range s.emitted.Lists {
 		summaries = append(summaries, ListSummary{
-			Principal: list.Principal,
 			Account:   list.Account,
 			Path:      privilege.SudoersDirectory + "/" + list.Account,
 			NotesPath: privilege.SudoersDirectory + "/" + list.Account + ".md",
@@ -101,7 +100,7 @@ func (s *Service) hostPrivilege(ctx context.Context, cluster string, host invent
 	record := HostPrivilege{
 		Host:     host.DNSName,
 		State:    StateNotRecorded,
-		Account:  s.manifest.Principals[privilege.PrincipalB].Account,
+		Account:  s.manifest.Accounts[rolemanifest.Agent].Name,
 		Missing:  []coverage.Gap{},
 		Refusals: []Refusal{},
 	}

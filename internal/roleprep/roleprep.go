@@ -29,29 +29,29 @@ const (
 	StepHomes    = "homes"
 	StepPaths    = "paths"
 
-	ReasonHostNotFound      = "host_not_found"
-	ReasonOperationNotFound = "operation_not_found"
-	ReasonOperationKind     = "operation_kind"
-	ReasonOperationHost     = "operation_host"
-	ReasonHostKeyMismatch   = "host_key_mismatch"
-	ReasonRouteUnavailable  = "route_unavailable"
-	ReasonPrincipalAAbsent  = "principal_a_absent"
-	ReasonAccountConflict   = "account_conflict"
-	ReasonUIDConflict       = "uid_conflict"
-	ReasonGIDConflict       = "gid_conflict"
-	ReasonHomeAbsent        = "home_absent"
-	ReasonPathConflict      = "path_conflict"
-	ReasonMountAbsent       = "mount_absent"
-	ReasonDataPathAbsent    = "data_path_absent"
-	ReasonStateConflict     = "state_conflict"
-	ReasonListingRefused    = steprun.ReasonListingRefused
-	ReasonEntryNotEmitted   = steprun.ReasonEntryNotEmitted
-	ReasonPrivilegesMissing = steprun.ReasonPrivilegesMissing
-	ReasonCommandFailed     = steprun.ReasonCommandFailed
-	ReasonRoleNotDeclared   = "role_not_declared"
-	ReasonInsidePayloadRoot = "inside_the_payload_root"
-	ReasonSystemDisk        = "system_disk_not_admitted"
-	ReasonMalformed         = "malformed"
+	ReasonHostNotFound         = "host_not_found"
+	ReasonOperationNotFound    = "operation_not_found"
+	ReasonOperationKind        = "operation_kind"
+	ReasonOperationHost        = "operation_host"
+	ReasonHostKeyMismatch      = "host_key_mismatch"
+	ReasonRouteUnavailable     = "route_unavailable"
+	ReasonManagerAccountAbsent = "manager_account_absent"
+	ReasonAccountConflict      = "account_conflict"
+	ReasonUIDConflict          = "uid_conflict"
+	ReasonGIDConflict          = "gid_conflict"
+	ReasonHomeAbsent           = "home_absent"
+	ReasonPathConflict         = "path_conflict"
+	ReasonMountAbsent          = "mount_absent"
+	ReasonDataPathAbsent       = "data_path_absent"
+	ReasonStateConflict        = "state_conflict"
+	ReasonListingRefused       = steprun.ReasonListingRefused
+	ReasonEntryNotEmitted      = steprun.ReasonEntryNotEmitted
+	ReasonPrivilegesMissing    = steprun.ReasonPrivilegesMissing
+	ReasonCommandFailed        = steprun.ReasonCommandFailed
+	ReasonRoleNotDeclared      = "role_not_declared"
+	ReasonInsidePayloadRoot    = "inside_the_payload_root"
+	ReasonSystemDisk           = "system_disk_not_admitted"
+	ReasonMalformed            = "malformed"
 )
 
 var (
@@ -161,9 +161,9 @@ func New(opts Options) (*Service, error) {
 		return nil, ErrNoAttempts
 	}
 
-	list, declared := opts.Emitted.List(privilege.PrincipalA)
+	list, declared := opts.Emitted.List(rolemanifest.Manager)
 	if !declared {
-		return nil, fmt.Errorf("roleprep: the emitted lists carry no list for principal A")
+		return nil, fmt.Errorf("roleprep: the emitted lists carry no manager's list")
 	}
 
 	dial := opts.Dial
@@ -396,7 +396,7 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 	route, err := s.dial(ctx, sshroute.Target{
 		DNSName:     host.DNSName,
 		Port:        s.port,
-		User:        s.manifest.Principals[privilege.PrincipalA].Account,
+		User:        s.manifest.Accounts[rolemanifest.Manager].Name,
 		Fingerprint: host.SSHHostKeyFingerprint,
 		Signer:      signer,
 	})

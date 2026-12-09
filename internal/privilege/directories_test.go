@@ -7,6 +7,7 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
 
 func directoryEntries(t *testing.T, list privilege.List) []string {
@@ -24,7 +25,7 @@ func directoryEntries(t *testing.T, list privilege.List) []string {
 
 func TestTheEmittedDirectoryEntriesAreOneLiteralSet(t *testing.T) {
 	emitted := emit(t, starterSet(t))
-	list := listFor(t, emitted, "a")
+	list := listFor(t, emitted, rolemanifest.Manager)
 
 	want := []string{
 		"/usr/bin/install -d -m 0700 -o odh-manager -g odh-manager /var/lib/odh-manager/bootstrap",

@@ -10,9 +10,6 @@ import (
 )
 
 const (
-	PrincipalA = "a"
-	PrincipalB = "b"
-
 	SudoersDirectory  = "/etc/sudoers.d"
 	ConfigurationMode = "0644"
 
@@ -41,9 +38,7 @@ func DistributionResolver(pinned distribution.Manifest) Resolver {
 }
 
 type Entry struct {
-	Principal string
-	Account   string
-	Command   entry.Entry
+	Command entry.Entry
 }
 
 func (e Entry) Text() string {
@@ -58,16 +53,16 @@ func (e Entry) Note() string {
 	return e.Command.Note
 }
 
-func (e Entry) Line() string {
-	return e.Account + " ALL=(root) NOPASSWD: " + e.Text()
+type List struct {
+	key     string
+	Account string
+	Entries []Entry
+	Sudoers string
+	Notes   string
 }
 
-type List struct {
-	Principal string
-	Account   string
-	Entries   []Entry
-	Sudoers   string
-	Notes     string
+func (l List) Line(item Entry) string {
+	return l.Account + " ALL=(root) NOPASSWD: " + item.Text()
 }
 
 type Unit struct {
@@ -122,10 +117,10 @@ func Emit(manifest rolemanifest.Manifest, resolve Resolver) (Emitted, error) {
 		seen:     make(map[string]bool),
 		lists:    make(map[string][]Entry, 2),
 	}
-	if err := b.listA(); err != nil {
+	if err := b.managerList(); err != nil {
 		return Emitted{}, err
 	}
-	if err := b.listB(); err != nil {
+	if err := b.agentList(); err != nil {
 		return Emitted{}, err
 	}
 	if err := b.actuatorUnits(); err != nil {
@@ -139,15 +134,15 @@ func Emit(manifest rolemanifest.Manifest, resolve Resolver) (Emitted, error) {
 
 func (b *builder) emitted() Emitted {
 	emitted := Emitted{Units: b.units}
-	for _, principal := range []string{PrincipalA, PrincipalB} {
-		entries := b.lists[principal]
+	for _, key := range []string{rolemanifest.Manager, rolemanifest.Agent} {
+		entries := b.lists[key]
 		if entries == nil {
 			entries = []Entry{}
 		}
 		list := List{
-			Principal: principal,
-			Account:   b.manifest.Principals[principal].Account,
-			Entries:   entries,
+			key:     key,
+			Account: b.account(key),
+			Entries: entries,
 		}
 		list.Sudoers = renderSudoers(list)
 		list.Notes = renderNotes(list)
@@ -160,7 +155,7 @@ func renderSudoers(list List) string {
 	lines := make([]string, 0, len(list.Entries)+1)
 	lines = append(lines, "Defaults:"+list.Account+" !requiretty")
 	for _, item := range list.Entries {
-		lines = append(lines, item.Line())
+		lines = append(lines, list.Line(item))
 	}
 	return strings.Join(lines, "\n") + "\n"
 }
@@ -168,7 +163,7 @@ func renderSudoers(list List) string {
 func renderNotes(list List) string {
 	lines := make([]string, 0, len(list.Entries)+4)
 	lines = append(lines,
-		"# Effect notes for principal "+strings.ToUpper(list.Principal)+" ("+list.Account+")",
+		"# Effect notes for the "+list.key+"'s list ("+SudoersDirectory+"/"+list.Account+")",
 		"#",
 		"# One line per entry in "+SudoersDirectory+"/"+list.Account+", in the same order.",
 		"",
@@ -179,21 +174,17 @@ func renderNotes(list List) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-func (b *builder) account(principal string) string {
-	return b.manifest.Principals[principal].Account
+func (b *builder) account(key string) string {
+	return b.manifest.Accounts[key].Name
 }
 
-func (b *builder) add(principal string, command entry.Entry) {
-	key := principal + "\x00" + command.Text()
-	if b.seen[key] {
+func (b *builder) add(key string, command entry.Entry) {
+	seen := key + "\x00" + command.Text()
+	if b.seen[seen] {
 		return
 	}
-	b.seen[key] = true
-	b.lists[principal] = append(b.lists[principal], Entry{
-		Principal: principal,
-		Account:   b.account(principal),
-		Command:   command,
-	})
+	b.seen[seen] = true
+	b.lists[key] = append(b.lists[key], Entry{Command: command})
 }
 
 func (b *builder) root(name string) (string, error) {
@@ -204,7 +195,7 @@ func (b *builder) root(name string) (string, error) {
 	return path, nil
 }
 
-func (b *builder) listA() error {
+func (b *builder) managerList() error {
 	for _, family := range b.manifest.Families {
 		if err := b.familyInstallation(family); err != nil {
 			return err
@@ -230,49 +221,49 @@ func (b *builder) listA() error {
 
 func (b *builder) bootstrapInstallation() error {
 	bootstrap := b.manifest.Bootstrap
-	agent := b.manifest.Principals[PrincipalB]
+	agent := b.manifest.Accounts[rolemanifest.Agent]
 
-	b.add(PrincipalA, entry.Entry{
+	b.add(rolemanifest.Manager, entry.Entry{
 		Command:   entry.GroupaddPath,
 		Arguments: []string{"--system", agent.Group},
 		Note:      fmt.Sprintf("Creates the %s system group when it is absent.", agent.Group),
 	})
-	b.add(PrincipalA, entry.Entry{
+	b.add(rolemanifest.Manager, entry.Entry{
 		Command: entry.UseraddPath,
 		Arguments: []string{
 			"--system", "--no-create-home", "--gid", agent.Group,
-			"--home-dir", agent.Home, "--shell", entry.NologinShell, agent.Account,
+			"--home-dir", agent.Home, "--shell", entry.NologinShell, agent.Name,
 		},
-		Note: fmt.Sprintf("Creates the non-root %s system account with home %s and no login shell when it is absent.", agent.Account, agent.Home),
+		Note: fmt.Sprintf("Creates the non-root %s system account with home %s and no login shell when it is absent.", agent.Name, agent.Home),
 	})
 
 	directories := append([]rolemanifest.BootstrapDirectory{bootstrap.Staging}, bootstrap.Directories...)
 	for _, directory := range directories {
-		owner := b.manifest.Principals[directory.Principal]
-		b.add(PrincipalA, entry.Entry{
+		owner := b.manifest.Accounts[directory.Account]
+		b.add(rolemanifest.Manager, entry.Entry{
 			Command: entry.InstallPath,
 			Arguments: []string{
-				"-d", "-m", directory.Mode, "-o", owner.Account, "-g", owner.Group, directory.Path,
+				"-d", "-m", directory.Mode, "-o", owner.Name, "-g", owner.Group, directory.Path,
 			},
-			Note: fmt.Sprintf("Creates %s, owned by %s, once, when it is absent.", directory.Path, owner.Account),
+			Note: fmt.Sprintf("Creates %s, owned by %s, once, when it is absent.", directory.Path, owner.Name),
 		})
 	}
 
 	for _, placement := range bootstrap.Placements {
-		owner := b.manifest.Principals[placement.Principal]
-		b.add(PrincipalA, entry.Entry{
+		owner := b.manifest.Accounts[placement.Account]
+		b.add(rolemanifest.Manager, entry.Entry{
 			Command: entry.InstallPath,
 			Arguments: []string{
-				"-m", placement.Mode, "-o", owner.Account, "-g", owner.Group,
+				"-m", placement.Mode, "-o", owner.Name, "-g", owner.Group,
 				bootstrap.Staging.Path + "/" + placement.Name, placement.Destination,
 			},
-			Note: fmt.Sprintf("Places %s, staged by principal A in its own home, at %s for %s.", placement.Name, placement.Destination, owner.Account),
+			Note: fmt.Sprintf("Places %s, staged by the manager in its own home, at %s for %s.", placement.Name, placement.Destination, owner.Name),
 		})
 	}
 
 	enrollment := entry.Systemctl("start", bootstrap.Agent.EnrollmentUnit)
-	enrollment.Note = fmt.Sprintf("Starts the enrollment unit %s, whose own User=%s carries the identity, so the Agent enrolls from the placed token file.", bootstrap.Agent.EnrollmentUnit, agent.Account)
-	b.add(PrincipalA, enrollment)
+	enrollment.Note = fmt.Sprintf("Starts the enrollment unit %s, whose own User=%s carries the identity, so the Agent enrolls from the placed token file.", bootstrap.Agent.EnrollmentUnit, agent.Name)
+	b.add(rolemanifest.Manager, enrollment)
 	return nil
 }
 
@@ -293,7 +284,7 @@ func (b *builder) payloadInstallation() error {
 		base := bundle.PayloadRoot + "/" + bundle.Identity
 
 		for _, role := range b.manifest.ArtifactRoles(artifact.ID) {
-			b.add(PrincipalA, entry.Entry{
+			b.add(rolemanifest.Manager, entry.Entry{
 				Command: entry.InstallPath,
 				Arguments: []string{
 					"-m", ConfigurationMode, base + "/etc/*", b.manifest.ConfigurationPath(artifact.ID, role) + "/",
@@ -301,7 +292,7 @@ func (b *builder) payloadInstallation() error {
 				Note: fmt.Sprintf("Installs the role configuration shipped by the %s bundle into the configuration directory of the %s role.", bundle.Identity, role),
 			})
 		}
-		b.add(PrincipalA, entry.Entry{
+		b.add(rolemanifest.Manager, entry.Entry{
 			Command: entry.InstallPath,
 			Arguments: []string{
 				"-m", ConfigurationMode, base + "/systemd/*", units + "/",
@@ -313,14 +304,14 @@ func (b *builder) payloadInstallation() error {
 }
 
 func (b *builder) unitInstallation() error {
-	b.add(PrincipalA, entry.Entry{
+	b.add(rolemanifest.Manager, entry.Entry{
 		Command:   entry.SystemctlPath,
 		Arguments: []string{"daemon-reload"},
-		Note:      "Reloads the unit files principal A has just installed.",
+		Note:      "Reloads the unit files the manager has just installed.",
 	})
 
 	for _, pattern := range b.manifest.RoleInstancePatterns() {
-		b.add(PrincipalA, entry.Entry{
+		b.add(rolemanifest.Manager, entry.Entry{
 			Command:   entry.SystemctlPath,
 			Arguments: []string{"enable", pattern.Unit},
 			Note:      fmt.Sprintf("Enables every installed %s unit so that it starts with the host.", pattern.Role),
@@ -341,7 +332,7 @@ func (b *builder) unitInstallation() error {
 				if err != nil {
 					return err
 				}
-				b.add(PrincipalA, enableUnit(unit))
+				b.add(rolemanifest.Manager, enableUnit(unit))
 			}
 		}
 	}
@@ -351,11 +342,11 @@ func (b *builder) unitInstallation() error {
 		if err != nil {
 			return err
 		}
-		b.add(PrincipalA, enableUnit(unit))
+		b.add(rolemanifest.Manager, enableUnit(unit))
 		for _, verb := range controlVerbs {
 			control := entry.Systemctl(verb, unit)
-			control.Note = fmt.Sprintf("%s %s, a management role unit that only principal A moves.", verbNote(verb), unit)
-			b.add(PrincipalA, control)
+			control.Note = fmt.Sprintf("%s %s, a management role unit that only the manager moves.", verbNote(verb), unit)
+			b.add(rolemanifest.Manager, control)
 		}
 	}
 	return nil
@@ -374,10 +365,10 @@ func (b *builder) packageInstallation() error {
 		if wildcard.Position != rolemanifest.PositionOfflineRepositoryInstall {
 			continue
 		}
-		if wildcard.Principal != PrincipalA {
-			return refuse(RuleForbiddenPrincipal, "the offline repository install is declared for principal %q", wildcard.Principal)
+		if wildcard.Account != rolemanifest.Manager {
+			return refuse(RuleForbiddenAccount, "the offline repository install is declared for the account %q", wildcard.Account)
 		}
-		b.add(PrincipalA, entry.Entry{
+		b.add(rolemanifest.Manager, entry.Entry{
 			Command: entry.DnfPath,
 			Arguments: []string{
 				"-y", "--disablerepo=*", "--enablerepo=" + b.manifest.OfflineRepository, "install", "*",
@@ -416,13 +407,13 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 	}
 	homePath := home + "/" + family.Account
 
-	b.add(PrincipalA, entry.Entry{
+	b.add(rolemanifest.Manager, entry.Entry{
 		Command:   entry.GroupaddPath,
 		Arguments: []string{"--system", family.Group},
 		Note:      fmt.Sprintf("Creates the %s system group when it is absent.", family.Group),
 	})
 
-	b.add(PrincipalA, entry.Entry{
+	b.add(rolemanifest.Manager, entry.Entry{
 		Command: entry.UseraddPath,
 		Arguments: []string{
 			"--system", "--no-create-home", "--gid", family.Group,
@@ -435,18 +426,18 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 		path := b.manifest.ConfigurationPath(family.Artifact, role.Role)
 		directory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryConfiguration, family.Account, family.Group), path)
 		directory.Note = fmt.Sprintf("Creates the configuration directory %s of the %s role %s, owned by root so that no role account can rewrite its own configuration.", path, family.Family, role.Role)
-		b.add(PrincipalA, directory)
+		b.add(rolemanifest.Manager, directory)
 	}
 
 	logPath := b.manifest.LogPath(family.Account)
 	logDirectory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryLog, family.Account, family.Group), logPath)
 	logDirectory.Note = fmt.Sprintf("Creates the local log directory %s of the %s family, owned by %s.", logPath, family.Family, family.Account)
-	b.add(PrincipalA, logDirectory)
+	b.add(rolemanifest.Manager, logDirectory)
 
 	if family.HomeRequired {
 		home := HomeEntry(family.Account, family.Group, homePath)
 		home.Note = fmt.Sprintf("Creates the home directory %s of %s once, when the account is created.", homePath, family.Account)
-		b.add(PrincipalA, home)
+		b.add(rolemanifest.Manager, home)
 	}
 	return nil
 }
@@ -455,13 +446,13 @@ func (b *builder) configurationDistribution() error {
 	for _, family := range b.manifest.Families {
 		for _, role := range family.Roles {
 			for _, file := range role.ConfigurationFiles {
-				b.add(PrincipalA, entry.Entry{
+				b.add(rolemanifest.Manager, entry.Entry{
 					Command: entry.InstallPath,
 					Arguments: []string{
 						"-m", file.Mode, "-o", file.Owner, "-g", file.Group,
 						b.manifest.ConfigurationStagingPath(family.Family, role.Role, file.Path), file.Path,
 					},
-					Note: fmt.Sprintf("Installs the rendered %s of the %s role from the literal staging path principal A wrote, so one configuration change carries no wildcard.", file.Path, role.Role),
+					Note: fmt.Sprintf("Installs the rendered %s of the %s role from the literal staging path the manager wrote, so one configuration change carries no wildcard.", file.Path, role.Role),
 				})
 			}
 		}
@@ -473,18 +464,18 @@ func (b *builder) managementInstallation() error {
 	for _, management := range b.manifest.ManagementRoles {
 		for _, path := range management.Directories {
 			directory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryConfiguration, management.Account, management.Group), path)
-			directory.Note = fmt.Sprintf("Creates the %s configuration directory %s, owned by root so that only principal A writes into it.", management.Role, path)
-			b.add(PrincipalA, directory)
+			directory.Note = fmt.Sprintf("Creates the %s configuration directory %s, owned by root so that only the manager writes into it.", management.Role, path)
+			b.add(rolemanifest.Manager, directory)
 		}
 		logPath := b.manifest.LogPath(management.Account)
 		logDirectory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryLog, management.Account, management.Group), logPath)
 		logDirectory.Note = fmt.Sprintf("Creates the local log directory %s of the %s role, owned by %s.", logPath, management.Role, management.Account)
-		b.add(PrincipalA, logDirectory)
+		b.add(rolemanifest.Manager, logDirectory)
 	}
 	return nil
 }
 
-func (b *builder) listB() error {
+func (b *builder) agentList() error {
 	for _, family := range b.manifest.Families {
 		for _, role := range family.Roles {
 			if role.Instances.Kind == rolemanifest.InstancesVariable {
@@ -493,7 +484,7 @@ func (b *builder) listB() error {
 					return err
 				}
 				for _, verb := range controlVerbs {
-					b.add(PrincipalB, unitControl(verb, pattern, family.Account))
+					b.add(rolemanifest.Agent, unitControl(verb, pattern, family.Account))
 				}
 				continue
 			}
@@ -507,7 +498,7 @@ func (b *builder) listB() error {
 					return err
 				}
 				for _, verb := range controlVerbs {
-					b.add(PrincipalB, unitControl(verb, unit, family.Account))
+					b.add(rolemanifest.Agent, unitControl(verb, unit, family.Account))
 				}
 			}
 		}
@@ -567,7 +558,7 @@ func (b *builder) actuatorUnits() error {
 			for _, verb := range actuatorVerbs {
 				control := entry.Systemctl(verb, name)
 				control.Note = fmt.Sprintf("%s the actuator unit that runs %s on %s as %s. %s", verbNote(verb), action.ID, instance, action.Account, action.EffectNote)
-				b.add(PrincipalB, control)
+				b.add(rolemanifest.Agent, control)
 			}
 		}
 	}

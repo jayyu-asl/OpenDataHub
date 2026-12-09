@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-05
+- Vocabulary: ADR-0033 — List A is the manager's list, List B the agent's.
 
 ADR-0018's literal layout made W2 a per-bundle pair of install entries and kept a `sha256sum --check <payload-identity-root>/SHA256SUMS` entry in front of them, so that a bundle's own digest list is verified before any of its content is installed. Nothing executed those entries, so the property was never exercised. The offline install operation that now executes them found that the digest entry cannot succeed on any host.
 

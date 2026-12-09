@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-05
+- Vocabulary: ADR-0033 — List A is the manager's list, List B the agent's.
 
 A host that runs an Agent reads a role manifest and its published schema that principal A placed there, and the Agent builds its admission from that role manifest. ADR-0014 pins the digest of both documents in the distribution manifest and the delivery install verifies the placed copies against it, but the Agent itself checked nothing: whatever bytes sat at the configured path became the admission. The exposure is bounded, because a swapped manifest can only make the Agent attempt commands the host's own privilege list refuses, but admission should not rest on a file the Agent cannot check.
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-09
+- Vocabulary: ADR-0033 — List A is the manager's list, List B the agent's.
 
 The distribution manifest is the one document that pins a Platform Distribution release: the application, the Agent, every definition, every executable adapter, every component bundle and every runtime, and the admitted operating-system and architecture cells ([ADR-0007](0007-bundle-identity-is-its-content-digest.md), [issue #114](https://github.com/jayyu-asl/OpenDataHub/issues/114)). The versions it carries are the release plan. The plan is not evidence: the research notes record what upstream published on a date, the planning issues chose a matrix, and none of it is verified until a run proves it. The plan is what verification is run against.
 

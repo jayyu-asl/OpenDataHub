@@ -87,9 +87,9 @@ func TestALocalizedDenialOnTheOfflineInstallIsClassifiedByTheProbeAndNotBySudosT
 	if err != nil {
 		t.Fatalf("emit the shared lists: %v", err)
 	}
-	list, declared := emitted.List(privilege.PrincipalA)
+	list, declared := emitted.List(rolemanifest.Manager)
 	if !declared {
-		t.Fatal("the emitted lists carry no List A")
+		t.Fatal("the emitted lists carry no manager's list")
 	}
 
 	host := inventory.Host{DNSName: "node-a", IntendedRoles: []inventory.IntendedRole{{Role: "namenode", Instance: "nn1"}}}
@@ -101,7 +101,7 @@ func TestALocalizedDenialOnTheOfflineInstallIsClassifiedByTheProbeAndNotBySudosT
 		}, packages...),
 	}
 	if !list.Admits(command.Text()) {
-		t.Fatalf("the emitted List A does not admit %q", command.Text())
+		t.Fatalf("the manager's list does not admit %q", command.Text())
 	}
 	listing := "User odh-manager may run the following commands on node-a:\n    (root) NOPASSWD: " + command.Text() + "\n"
 

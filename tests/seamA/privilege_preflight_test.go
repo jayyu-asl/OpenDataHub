@@ -95,22 +95,19 @@ func rolePlan(targets ...map[string]any) map[string]any {
 	return map[string]any{"steps": []any{map[string]any{"name": "start", "targets": targets}}}
 }
 
-func grantedListB(t *testing.T) []string {
+func grantedAgentsList(t *testing.T) []string {
 	t.Helper()
 
 	emitted := deploymentEmitted(t)
-	for _, list := range emitted.Lists {
-		if list.Principal != privilege.PrincipalB {
-			continue
-		}
-		granted := make([]string, 0, len(list.Entries))
-		for _, item := range list.Entries {
-			granted = append(granted, item.Text())
-		}
-		return granted
+	list, declared := emitted.List(rolemanifest.Agent)
+	if !declared {
+		t.Fatal("the emitted lists carry no agent's list")
 	}
-	t.Fatal("the emitted lists carry no List B")
-	return nil
+	granted := make([]string, 0, len(list.Entries))
+	for _, item := range list.Entries {
+		granted = append(granted, item.Text())
+	}
+	return granted
 }
 
 func withoutText(granted []string, text string) []string {
@@ -198,7 +195,7 @@ func TestEveryMissingLineIsReportedBeforeTheFirstOperation(t *testing.T) {
 			t.Fatalf("operations = %d, want none before the effective privileges are read", n)
 		}
 
-		granted := withoutText(grantedListB(t), "/usr/bin/systemctl restart odh-namenode-nn1.service")
+		granted := withoutText(grantedAgentsList(t), "/usr/bin/systemctl restart odh-namenode-nn1.service")
 		recordEffectivePrivileges(t, f, db, token, hostA, effect.StateListed, granted)
 
 		report := read(t, f, token, hostPreflightPath(clusterA, hostID))
@@ -242,7 +239,7 @@ func TestAMissingEntryBlocksOnlyTheAffectedRole(t *testing.T) {
 			intendedRole("datanode", "dn7"),
 		)
 
-		granted := withoutText(grantedListB(t), "/usr/bin/systemctl restart odh-namenode-nn1.service")
+		granted := withoutText(grantedAgentsList(t), "/usr/bin/systemctl restart odh-namenode-nn1.service")
 		recordEffectivePrivileges(t, f, db, token, hostA, effect.StateListed, granted)
 
 		submitted := submit(t, f, token, clusterOperationsPath(clusterA), submitBody("two-roles", rolePlan(
@@ -318,7 +315,7 @@ func TestAPlacementOnAnotherPrincipalsListIsReportedAsUnread(t *testing.T) {
 		seedHostWithIntendedRoles(t, f, token, hostA, fingerprintA, intendedRole("manager", ""))
 		hostID := hostIDOf(t, f, token)
 
-		recordEffectivePrivileges(t, f, db, token, hostA, effect.StateListed, grantedListB(t))
+		recordEffectivePrivileges(t, f, db, token, hostA, effect.StateListed, grantedAgentsList(t))
 
 		report := read(t, f, token, hostPreflightPath(clusterA, hostID))
 		if report.Status != http.StatusOK {
@@ -329,7 +326,7 @@ func TestAPlacementOnAnotherPrincipalsListIsReportedAsUnread(t *testing.T) {
 			t.Fatalf("missing entries = %v, want every entry of the list the Agent cannot read", gaps)
 		}
 		for _, gap := range gaps {
-			if gap["reason"] != privilegepreflight.ReasonPrincipalNotRead || gap["account"] != "odh-manager" {
+			if gap["reason"] != privilegepreflight.ReasonManagerNotRead || gap["account"] != "odh-manager" {
 				t.Fatalf("the reported gap = %v", gap)
 			}
 		}
@@ -368,7 +365,7 @@ func TestTheReportIsReadableThroughTheCommandLine(t *testing.T) {
 		seedHostWithIntendedRoles(t, f, token, hostA, fingerprintA, intendedRole("namenode", "nn1"))
 		hostID := hostIDOf(t, f, token)
 
-		granted := withoutText(grantedListB(t), "/usr/bin/systemctl start odh-namenode-nn1.service")
+		granted := withoutText(grantedAgentsList(t), "/usr/bin/systemctl start odh-namenode-nn1.service")
 		recordEffectivePrivileges(t, f, db, token, hostA, effect.StateListed, granted)
 
 		out := &bytes.Buffer{}

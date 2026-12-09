@@ -2,6 +2,7 @@
 
 - Status: partially superseded (ADR-0018, ADR-0021)
 - Date: 2026-12-04
+- Vocabulary: ADR-0033 — List A is the manager's list, List B the agent's.
 
 The declared starter set could not reach an enrolled Agent. It had no account entries for the two privileged principals, no directory entries for the paths the Manager and Agent management roles declare, no way to place the Agent's per-host configuration or its enrollment token, no placement for the role manifest the Agent now requires at start-up, and no entry to start an enrollment unit. Closing that gap is a reviewed change to the one shared List A, expressed through the role manifest so that the generator, the coverage check, privilege preflight and the handoff packet all read the same declaration, and reviewed as the golden diff of the emitted file.
 

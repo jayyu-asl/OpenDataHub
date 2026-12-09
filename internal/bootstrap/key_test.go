@@ -19,7 +19,7 @@ func keyFile(t *testing.T, mode os.FileMode, passphrase string) string {
 
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
-		t.Fatalf("generate the principal key: %v", err)
+		t.Fatalf("generate the manager key: %v", err)
 	}
 
 	var block *pem.Block
@@ -29,12 +29,12 @@ func keyFile(t *testing.T, mode os.FileMode, passphrase string) string {
 		block, err = ssh.MarshalPrivateKeyWithPassphrase(private, "odh-manager", []byte(passphrase))
 	}
 	if err != nil {
-		t.Fatalf("marshal the principal key: %v", err)
+		t.Fatalf("marshal the manager key: %v", err)
 	}
 
 	path := filepath.Join(t.TempDir(), "id_ed25519")
 	if err := os.WriteFile(path, pem.EncodeToMemory(block), mode); err != nil {
-		t.Fatalf("write the principal key: %v", err)
+		t.Fatalf("write the manager key: %v", err)
 	}
 	if err := os.Chmod(path, mode); err != nil {
 		t.Fatalf("set the key mode: %v", err)

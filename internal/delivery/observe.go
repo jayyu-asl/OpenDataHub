@@ -10,7 +10,6 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
-	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
 )
@@ -32,7 +31,7 @@ func (s *Service) openRoute(ctx context.Context, host inventory.Host) (Route, er
 	route, err := s.dial(ctx, sshroute.Target{
 		DNSName:     host.DNSName,
 		Port:        s.port,
-		User:        s.manifest.Principals[privilege.PrincipalA].Account,
+		User:        s.manifest.Accounts[rolemanifest.Manager].Name,
 		Fingerprint: host.SSHHostKeyFingerprint,
 		Signer:      signer,
 	})

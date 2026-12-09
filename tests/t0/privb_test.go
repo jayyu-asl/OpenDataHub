@@ -123,8 +123,8 @@ func t0RecordResult(t *testing.T, agent enrolledAgent, claimed *agentv1.ClaimRes
 func runPRIVB(t *testing.T) {
 	clearRecord(t, t0CasePRIVB)
 
-	_, manifest, listA, listB := t0Emitted(t)
-	accountB := manifest.Principals[privilege.PrincipalB].Account
+	_, manifest, managersList, agentsList := t0Emitted(t)
+	accountB := manifest.Accounts[rolemanifest.Agent].Name
 	buildT0Image(t, privbImage, t0SudoImage(accountB), nil)
 
 	admittedUnit := effect.RoleUnitName("datanode", "dn7")
@@ -144,8 +144,8 @@ func runPRIVB(t *testing.T) {
 		ctx := context.Background()
 		engine := string(db.Engine())
 		container := startT0Container(t, privbImage, accountB)
-		container.installSudoers(listA.Account, listA.Sudoers)
-		container.installSudoers(listB.Account, listB.Sudoers)
+		container.installSudoers(managersList.Account, managersList.Sudoers)
+		container.installSudoers(agentsList.Account, agentsList.Sudoers)
 		if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {
 			t.Fatalf("visudo refused the emitted lists: %d (%s%s)", code, stdout, stderr)
 		}
@@ -187,7 +187,7 @@ func runPRIVB(t *testing.T) {
 		if worked.RefusalKind != effect.RefusalCommandFailed || worked.Command != entry.Systemctl("start", admittedUnit).Text() {
 			t.Fatalf("the admitted control = %+v, want a command failure naming the emitted entry", worked)
 		}
-		if !listB.Admits(worked.Command) || t0SudoDenied(lastStderr) {
+		if !agentsList.Admits(worked.Command) || t0SudoDenied(lastStderr) {
 			t.Fatalf("the container's sudo did not admit %q: %s", worked.Command, lastStderr)
 		}
 		if !strings.Contains(lastStderr, "command not found") {
@@ -217,8 +217,8 @@ func runPRIVB(t *testing.T) {
 		}
 		for _, negative := range negatives {
 			text := strings.TrimPrefix(strings.Join(negative.argv, " "), t0PrivilegedPrefix)
-			if listB.Admits(text) {
-				t.Fatalf("%s is admitted by the emitted List B: %q", negative.name, text)
+			if agentsList.Admits(text) {
+				t.Fatalf("%s is admitted by the agent's list: %q", negative.name, text)
 			}
 			result, err := container.Run(ctx, negative.argv, nil)
 			if err != nil {
@@ -253,7 +253,7 @@ func runPRIVB(t *testing.T) {
 			t.Fatal("an effect the Agent refused still reached the host")
 		}
 
-		container.installSudoers(listB.Account, withoutLine(listB.Sudoers, removed))
+		container.installSudoers(agentsList.Account, withoutLine(agentsList.Sudoers, removed))
 		status, body = f.do(t, f.client, http.MethodPost, "/api/v1/clusters/"+t0Cluster+"/operations",
 			t0RoleOperationBody("priv-b-removed", t0HostName, "namenode", "nn1"), bearerHeader(token))
 		if status != http.StatusCreated {
@@ -294,8 +294,8 @@ func runPRIVB(t *testing.T) {
 		if empty.GetHasWork() {
 			t.Fatalf("the refused intent was claimed again as %+v", empty)
 		}
-		if container.sudoersOf(listB.Account) != withoutLine(listB.Sudoers, removed) {
-			t.Fatal("the installed List B changed after the refusal")
+		if container.sudoersOf(agentsList.Account) != withoutLine(agentsList.Sudoers, removed) {
+			t.Fatal("the installed agent's list changed after the refusal")
 		}
 		if n := count(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", "intent_failed"); n != 2 {
 			t.Fatalf("failed intents = %d, want the admitted control and the refused control", n)
@@ -306,7 +306,7 @@ func runPRIVB(t *testing.T) {
 			engine+": the Agent dispatched the emitted entry "+entry.Systemctl("start", admittedUnit).Text()+" as "+accountB+" over the real agent channel; the container's sudo admitted it and the control failed only because the container carries no systemd binary",
 			engine+": as "+accountB+" an installer-only action, a unit outside the declared vocabulary, a caller-chosen argument, an unapproved native action, a caller-chosen owner, a caller-chosen mount and an unapproved bundle were all refused by sudo, and no role path or configuration file appeared",
 			engine+": an undeclared role was refused at plan time with "+operation.ReasonUnitNotDeclared+", and an effect carrying an argument was refused by the Agent's own admission before anything reached the host",
-			engine+": removing the line for "+removed+" from the installed List B produced a policy refusal that named the operation, the literal command and the list "+accountB+", was never retried, and left the installed list unchanged",
+			engine+": removing the line for "+removed+" from the installed agent's list produced a policy refusal that named the operation, the literal command and the list "+accountB+", was never retried, and left the installed list unchanged",
 		)
 	})
 
@@ -317,7 +317,7 @@ func runPRIVB(t *testing.T) {
 		Substrate:          "containers on a developer workstation or CI, one management database process per engine and one container with real sudo and visudo carrying the emitted lists, driven by the real agent channel; container sudo behaviour is not the admitted operating system's behaviour",
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
-		WhatItProves:       "Executed as the principal B account in a container with real sudo, the Agent dispatches exactly the emitted List B entry, the host's sudo refuses an installer-only action, a unit outside the declared vocabulary, a caller-chosen argument, an unapproved native action, a caller-chosen owner or mount and an unapproved bundle with no state written, an undeclared role never leaves the plan, and a removed entry produces a typed policy refusal that names the operation, the literal command and the missing list and is never retried.",
+		WhatItProves:       "Executed as the agent account in a container with real sudo, the Agent dispatches exactly the emitted agent's list entry, the host's sudo refuses an installer-only action, a unit outside the declared vocabulary, a caller-chosen argument, an unapproved native action, a caller-chosen owner or mount and an unapproved bundle with no state written, an undeclared role never leaves the plan, and a removed entry produces a typed policy refusal that names the operation, the literal command and the missing list and is never retried.",
 		WhatItDoesNotProve: "That an admitted unit action succeeds on the admitted operating system: the container has no systemd as init and the dispatched control fails on the absent binary, so no unit start, stop or restart is proved here; the container's sudo build, defaults and listpw behaviour are not those of an admitted EL8 or EL9 host, and no accepted-estate privilege case is claimed.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),

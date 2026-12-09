@@ -35,30 +35,27 @@ type Intended struct {
 }
 
 type Placement struct {
-	Role      string   `json:"role"`
-	Instance  string   `json:"instance"`
-	Unit      string   `json:"unit"`
-	Principal string   `json:"principal"`
-	Account   string   `json:"account"`
-	Hosts     []string `json:"hosts"`
-	Entries   []string `json:"entries"`
+	Role     string   `json:"role"`
+	Instance string   `json:"instance"`
+	Unit     string   `json:"unit"`
+	Account  string   `json:"account"`
+	Hosts    []string `json:"hosts"`
+	Entries  []string `json:"entries"`
 }
 
 type Gap struct {
-	Role      string   `json:"role"`
-	Instance  string   `json:"instance"`
-	Unit      string   `json:"unit"`
-	Principal string   `json:"principal"`
-	Account   string   `json:"account"`
-	Hosts     []string `json:"hosts"`
-	Reason    string   `json:"reason"`
-	Entry     string   `json:"entry"`
+	Role     string   `json:"role"`
+	Instance string   `json:"instance"`
+	Unit     string   `json:"unit"`
+	Account  string   `json:"account"`
+	Hosts    []string `json:"hosts"`
+	Reason   string   `json:"reason"`
+	Entry    string   `json:"entry"`
 }
 
 type ListSummary struct {
-	Principal string `json:"principal"`
-	Account   string `json:"account"`
-	Entries   int    `json:"entries"`
+	Account string `json:"account"`
+	Entries int    `json:"entries"`
 }
 
 type Report struct {
@@ -91,9 +88,8 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 	report := Report{Placements: []Placement{}, Uncovered: []Gap{}, Lists: []ListSummary{}}
 	for _, list := range emitted.Lists {
 		report.Lists = append(report.Lists, ListSummary{
-			Principal: list.Principal,
-			Account:   list.Account,
-			Entries:   len(list.Entries),
+			Account: list.Account,
+			Entries: len(list.Entries),
 		})
 	}
 
@@ -109,7 +105,7 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 			continue
 		}
 
-		admitted := listOf(emitted, placement.Principal)
+		admitted := listOf(emitted, placement.Account)
 		placement.Entries = RequiredEntries(manifest, placement)
 		gaps := []Gap{}
 		for _, required := range placement.Entries {
@@ -117,14 +113,13 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 				continue
 			}
 			gaps = append(gaps, Gap{
-				Role:      placement.Role,
-				Instance:  placement.Instance,
-				Unit:      placement.Unit,
-				Principal: placement.Principal,
-				Account:   placement.Account,
-				Hosts:     HostsOf(item),
-				Reason:    ReasonNoListEntry,
-				Entry:     required,
+				Role:     placement.Role,
+				Instance: placement.Instance,
+				Unit:     placement.Unit,
+				Account:  placement.Account,
+				Hosts:    HostsOf(item),
+				Reason:   ReasonNoListEntry,
+				Entry:    required,
 			})
 		}
 		report.Uncovered = append(report.Uncovered, gaps...)
@@ -137,7 +132,7 @@ func Check(manifest rolemanifest.Manifest, emitted privilege.Emitted, intended [
 
 func Actuators(manifest rolemanifest.Manifest, emitted privilege.Emitted) []Gap {
 	gaps := []Gap{}
-	admitted := listOf(emitted, privilege.PrincipalB)
+	admitted := listOf(emitted, manifest.Accounts[rolemanifest.Agent].Name)
 	declared := make(map[string]bool, len(manifest.NativeActions))
 
 	for _, action := range manifest.NativeActions {
@@ -150,14 +145,13 @@ func Actuators(manifest rolemanifest.Manifest, emitted privilege.Emitted) []Gap 
 					continue
 				}
 				gaps = append(gaps, Gap{
-					Role:      action.Role,
-					Instance:  instance,
-					Unit:      unit,
-					Principal: privilege.PrincipalB,
-					Account:   manifest.Principals[privilege.PrincipalB].Account,
-					Hosts:     []string{},
-					Reason:    ReasonNoListEntry,
-					Entry:     required,
+					Role:     action.Role,
+					Instance: instance,
+					Unit:     unit,
+					Account:  manifest.Accounts[rolemanifest.Agent].Name,
+					Hosts:    []string{},
+					Reason:   ReasonNoListEntry,
+					Entry:    required,
 				})
 			}
 		}
@@ -168,11 +162,10 @@ func Actuators(manifest rolemanifest.Manifest, emitted privilege.Emitted) []Gap 
 			continue
 		}
 		gaps = append(gaps, Gap{
-			Unit:      unit.Unit,
-			Principal: privilege.PrincipalB,
-			Account:   unit.Account,
-			Hosts:     []string{},
-			Reason:    ReasonActuatorNotDeclared,
+			Unit:    unit.Unit,
+			Account: unit.Account,
+			Hosts:   []string{},
+			Reason:  ReasonActuatorNotDeclared,
 		})
 	}
 	return gaps
@@ -181,26 +174,25 @@ func Actuators(manifest rolemanifest.Manifest, emitted privilege.Emitted) []Gap 
 func Deployment(manifest rolemanifest.Manifest, emitted privilege.Emitted) []Gap {
 	gaps := []Gap{}
 	consider := func(role, instance, unit, authority string) {
-		principal := privilege.PrincipalB
+		key := rolemanifest.Agent
 		if authority == rolemanifest.AuthorityManagement {
-			principal = privilege.PrincipalA
+			key = rolemanifest.Manager
 		}
-		account := manifest.Principals[principal].Account
-		admitted := listOf(emitted, principal)
-		placement := Placement{Role: role, Instance: instance, Unit: unit, Principal: principal, Account: account}
+		account := manifest.Accounts[key].Name
+		admitted := listOf(emitted, account)
+		placement := Placement{Role: role, Instance: instance, Unit: unit, Account: account}
 		for _, required := range RequiredEntries(manifest, placement) {
 			if admits(admitted, required) {
 				continue
 			}
 			gaps = append(gaps, Gap{
-				Role:      role,
-				Instance:  instance,
-				Unit:      unit,
-				Principal: principal,
-				Account:   account,
-				Hosts:     []string{},
-				Reason:    ReasonNoListEntry,
-				Entry:     required,
+				Role:     role,
+				Instance: instance,
+				Unit:     unit,
+				Account:  account,
+				Hosts:    []string{},
+				Reason:   ReasonNoListEntry,
+				Entry:    required,
 			})
 		}
 	}
@@ -214,7 +206,7 @@ func Deployment(manifest rolemanifest.Manifest, emitted privilege.Emitted) []Gap
 	return gaps
 }
 
-func PrincipalAEntries(unit string) []string {
+func ManagerEntries(unit string) []string {
 	required := make([]string, 0, len(controlVerbs))
 	for _, verb := range controlVerbs {
 		required = append(required, entry.Systemctl(verb, unit).Text())
@@ -222,8 +214,8 @@ func PrincipalAEntries(unit string) []string {
 	return required
 }
 
-func PrincipalBEntries(manifest rolemanifest.Manifest, role, instance, unit string) []string {
-	required := PrincipalAEntries(unit)
+func AgentEntries(manifest rolemanifest.Manifest, role, instance, unit string) []string {
+	required := ManagerEntries(unit)
 	for _, action := range manifest.NativeActions {
 		if action.Role != role {
 			continue
@@ -242,10 +234,10 @@ func PrincipalBEntries(manifest rolemanifest.Manifest, role, instance, unit stri
 }
 
 func RequiredEntries(manifest rolemanifest.Manifest, placement Placement) []string {
-	if placement.Principal != privilege.PrincipalB {
-		return PrincipalAEntries(placement.Unit)
+	if placement.Account != manifest.Accounts[rolemanifest.Agent].Name {
+		return ManagerEntries(placement.Unit)
 	}
-	return PrincipalBEntries(manifest, placement.Role, placement.Instance, placement.Unit)
+	return AgentEntries(manifest, placement.Role, placement.Instance, placement.Unit)
 }
 
 func IntendedPlacement(manifest rolemanifest.Manifest, intended Intended) (Placement, bool) {
@@ -257,17 +249,16 @@ func IntendedPlacement(manifest rolemanifest.Manifest, intended Intended) (Place
 }
 
 func placementOf(manifest rolemanifest.Manifest, intended Intended, unit, authority string) Placement {
-	principal := privilege.PrincipalB
+	key := rolemanifest.Agent
 	if authority == rolemanifest.AuthorityManagement {
-		principal = privilege.PrincipalA
+		key = rolemanifest.Manager
 	}
 	return Placement{
-		Role:      intended.Role,
-		Instance:  intended.Instance,
-		Unit:      unit,
-		Principal: principal,
-		Account:   manifest.Principals[principal].Account,
-		Hosts:     HostsOf(intended),
+		Role:     intended.Role,
+		Instance: intended.Instance,
+		Unit:     unit,
+		Account:  manifest.Accounts[key].Name,
+		Hosts:    HostsOf(intended),
 	}
 }
 
@@ -278,9 +269,9 @@ func HostsOf(intended Intended) []string {
 	return intended.Hosts
 }
 
-func listOf(emitted privilege.Emitted, principal string) []privilege.Entry {
+func listOf(emitted privilege.Emitted, account string) []privilege.Entry {
 	for _, list := range emitted.Lists {
-		if list.Principal == principal {
+		if list.Account == account {
 			return list.Entries
 		}
 	}

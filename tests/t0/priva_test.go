@@ -14,6 +14,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/roleprep"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
@@ -90,9 +91,9 @@ func t0RunRolePreparation(t *testing.T, f *fixture, token string, hostID string,
 func runPRIVA(t *testing.T) {
 	clearRecord(t, t0CasePRIVA)
 
-	emitted, manifest, listA, listB := t0Emitted(t)
-	accountA := manifest.Principals[privilege.PrincipalA].Account
-	accountB := manifest.Principals[privilege.PrincipalB].Account
+	emitted, manifest, managersList, agentsList := t0Emitted(t)
+	accountA := manifest.Accounts[rolemanifest.Manager].Name
+	accountB := manifest.Accounts[rolemanifest.Agent].Name
 	buildT0Image(t, privaImage, t0SudoImage(accountA), nil)
 
 	instance, declared := manifest.RoleInstance(privaRole, privaInstance)
@@ -114,13 +115,13 @@ func runPRIVA(t *testing.T) {
 		ctx := context.Background()
 		engine := string(db.Engine())
 		container := startT0Container(t, privaImage, accountA)
-		container.installSudoers(listA.Account, listA.Sudoers)
-		container.installSudoers(listB.Account, listB.Sudoers)
+		container.installSudoers(managersList.Account, managersList.Sudoers)
+		container.installSudoers(agentsList.Account, agentsList.Sudoers)
 		if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {
 			t.Fatalf("visudo refused the emitted lists: %d (%s%s)", code, stdout, stderr)
 		}
-		if installed := container.sudoersOf(accountB); installed != listB.Sudoers {
-			t.Fatalf("the installed list of %s is not the emitted List B", accountB)
+		if installed := container.sudoersOf(accountB); installed != agentsList.Sudoers {
+			t.Fatalf("the installed list of %s is not the agent's list", accountB)
 		}
 
 		key := writeT0PrincipalKey(t)
@@ -190,13 +191,13 @@ func runPRIVA(t *testing.T) {
 			if text == "--list" {
 				continue
 			}
-			if !listA.Admits(text) {
-				t.Fatalf("the container ran %q, which the emitted List A does not admit", text)
+			if !managersList.Admits(text) {
+				t.Fatalf("the container ran %q, which the manager's list does not admit", text)
 			}
 		}
 		for _, target := range container.addressedTargets() {
 			if target.User != accountA || target.Fingerprint != t0Fingerprint || target.DNSName != t0HostName {
-				t.Fatalf("the Manager addressed %+v, want principal A and the pinned fingerprint", target)
+				t.Fatalf("the Manager addressed %+v, want the manager's account and the pinned fingerprint", target)
 			}
 		}
 		if n := count(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", "intent_completed"); n != 3 {
@@ -217,10 +218,10 @@ func runPRIVA(t *testing.T) {
 			{name: "an Agent-only action", argv: entry.Systemctl("restart", instance.Unit).SudoArgv(), text: agentOnlyText, admittedB: true},
 			{name: "an unapproved action", argv: unapprovedEntry.SudoArgv(), text: unapprovedEntry.Text()},
 		} {
-			if listA.Admits(negative.text) {
-				t.Fatalf("%s is admitted by the emitted List A: %q", negative.name, negative.text)
+			if managersList.Admits(negative.text) {
+				t.Fatalf("%s is admitted by the manager's list: %q", negative.name, negative.text)
 			}
-			if negative.admittedB && !listB.Admits(negative.text) {
+			if negative.admittedB && !agentsList.Admits(negative.text) {
 				t.Fatalf("%s is not the Agent-only shape the case names: %q", negative.name, negative.text)
 			}
 			result, err := container.Run(ctx, negative.argv, nil)
@@ -236,7 +237,7 @@ func runPRIVA(t *testing.T) {
 		}
 
 		before := len(container.privileged())
-		container.installSudoers(listA.Account, withoutLine(listA.Sudoers, removed))
+		container.installSudoers(managersList.Account, withoutLine(managersList.Sudoers, removed))
 		refused := t0RunRolePreparation(t, f, token, host.HostID, t0SubmitRolePreparation(t, f, token, host.HostID, "priv-a-removed")[0])
 		if refused.Refused != roleprep.ReasonPrivilegesMissing || len(refused.Steps) != 1 {
 			t.Fatalf("the preparation with a removed entry = %+v", refused)
@@ -250,7 +251,7 @@ func runPRIVA(t *testing.T) {
 		if after := len(container.privileged()); after != before+1 {
 			t.Fatalf("the refused preparation ran %d privileged commands, want only the read of the effective privileges", after-before)
 		}
-		if container.sudoersOf(listA.Account) != withoutLine(listA.Sudoers, removed) {
+		if container.sudoersOf(managersList.Account) != withoutLine(managersList.Sudoers, removed) {
 			t.Fatal("the container's installed list changed while the preparation was refused")
 		}
 		if n := count(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", "intent_failed"); n != 1 {
@@ -259,10 +260,10 @@ func runPRIVA(t *testing.T) {
 		container.assertCarried(t)
 
 		observed = append(observed,
-			engine+": in a container with real sudo and visudo the emitted List A and List B parsed, and the Manager addressed "+t0HostName+" as "+accountA+" with the pinned fingerprint",
-			engine+": the admitted installation entries of List A created the "+family.Account+" account, its home "+home+" and the literal configuration and log directories of the role with their declared owner, group and mode, and every privileged command was admitted by the emitted list",
+			engine+": in a container with real sudo and visudo the emitted manager's and agent's lists parsed, and the Manager addressed "+t0HostName+" as "+accountA+" with the pinned fingerprint",
+			engine+": the admitted installation entries of the manager's list created the "+family.Account+" account, its home "+home+" and the literal configuration and log directories of the role with their declared owner, group and mode, and every privileged command was admitted by the emitted list",
 			engine+": as "+accountA+" an Agent-only unit control and an unapproved install were both refused by sudo, and no unit file appeared in the protected directory",
-			engine+": removing the line for "+removed+" from the installed List A refused the preparation before the first change, named that exact line, and ran no privileged command but the read",
+			engine+": removing the line for "+removed+" from the installed manager's list refused the preparation before the first change, named that exact line, and ran no privileged command but the read",
 		)
 	})
 
@@ -273,7 +274,7 @@ func runPRIVA(t *testing.T) {
 		Substrate:          "containers on a developer workstation or CI, one management database process per engine and one container with real sudo and visudo carrying the emitted lists; container sudo behaviour is not the admitted operating system's behaviour",
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
-		WhatItProves:       "Executed as the principal A account in a container with real sudo, the admitted List A installation entries create the role account, its home and the declared role paths with their declared owner, group and mode, an Agent-only action and an unapproved action are refused by the host's own sudo with no protected state written, and a removed entry refuses the preparation before the first change and names the exact line to add.",
+		WhatItProves:       "Executed as the manager account in a container with real sudo, the admitted manager's list installation entries create the role account, its home and the declared role paths with their declared owner, group and mode, an Agent-only action and an unapproved action are refused by the host's own sudo with no protected state written, and a removed entry refuses the preparation before the first change and names the exact line to add.",
 		WhatItDoesNotProve: "The admitted operating system's sudo policy or any accepted-estate result: the container's sudo build, defaults and listpw behaviour are not those of an admitted EL8 or EL9 host, no unit action is executed because the container has no systemd as init, and the route that carries the Manager's commands is a stand-in for the verified SSH route.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),

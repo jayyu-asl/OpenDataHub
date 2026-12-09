@@ -524,7 +524,7 @@ func (s *Service) openRoute(ctx context.Context, host inventory.Host) (steprun.R
 	route, err := s.dial(ctx, sshroute.Target{
 		DNSName:     host.DNSName,
 		Port:        s.port,
-		User:        s.principalA,
+		User:        s.managerAccount,
 		Fingerprint: host.SSHHostKeyFingerprint,
 		Signer:      signer,
 	})

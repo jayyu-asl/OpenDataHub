@@ -1197,7 +1197,7 @@ var documentJSON = []byte(`{
     "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/changes/{version}/distribute": {
       "post": {
         "operationId": "distributeConfigurationChange",
-        "summary": "Distribute one recorded change through principal A over the verified SSH route and record the file digests it placed, leaving the restart pending until it is observed",
+        "summary": "Distribute one recorded change through the manager account over the verified SSH route and record the file digests it placed, leaving the restart pending until it is observed",
         "tags": [
           "configuration"
         ],
@@ -1477,7 +1477,7 @@ var documentJSON = []byte(`{
     "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/changes/{version}/restart": {
       "post": {
         "operationId": "restartConfigurationChange",
-        "summary": "Submit the restart of one distributed change as an intent the Agent executes through principal B, and report whether the restart has been observed",
+        "summary": "Submit the restart of one distributed change as an intent the Agent executes through the agent account, and report whether the restart has been observed",
         "tags": [
           "configuration"
         ],
@@ -3486,9 +3486,6 @@ var documentJSON = []byte(`{
                         "lists": {
                           "items": {
                             "properties": {
-                              "principal": {
-                                "type": "string"
-                              },
                               "account": {
                                 "type": "string"
                               },
@@ -3505,7 +3502,6 @@ var documentJSON = []byte(`{
                             "additionalProperties": false,
                             "type": "object",
                             "required": [
-                              "principal",
                               "account",
                               "path",
                               "notes_path",
@@ -3541,9 +3537,6 @@ var documentJSON = []byte(`{
                                     "unit": {
                                       "type": "string"
                                     },
-                                    "principal": {
-                                      "type": "string"
-                                    },
                                     "account": {
                                       "type": "string"
                                     },
@@ -3566,7 +3559,6 @@ var documentJSON = []byte(`{
                                     "role",
                                     "instance",
                                     "unit",
-                                    "principal",
                                     "account",
                                     "hosts",
                                     "reason",
@@ -3977,7 +3969,7 @@ var documentJSON = []byte(`{
                               "role": {
                                 "type": "string"
                               },
-                              "principal": {
+                              "account": {
                                 "type": "string"
                               }
                             },
@@ -8370,9 +8362,6 @@ var documentJSON = []byte(`{
                           "unit": {
                             "type": "string"
                           },
-                          "principal": {
-                            "type": "string"
-                          },
                           "account": {
                             "type": "string"
                           },
@@ -8395,7 +8384,6 @@ var documentJSON = []byte(`{
                           "role",
                           "instance",
                           "unit",
-                          "principal",
                           "account",
                           "hosts",
                           "entries"
@@ -8413,9 +8401,6 @@ var documentJSON = []byte(`{
                             "type": "string"
                           },
                           "unit": {
-                            "type": "string"
-                          },
-                          "principal": {
                             "type": "string"
                           },
                           "account": {
@@ -8440,7 +8425,6 @@ var documentJSON = []byte(`{
                           "role",
                           "instance",
                           "unit",
-                          "principal",
                           "account",
                           "hosts",
                           "reason",
@@ -11662,9 +11646,6 @@ var documentJSON = []byte(`{
                           "unit": {
                             "type": "string"
                           },
-                          "principal": {
-                            "type": "string"
-                          },
                           "account": {
                             "type": "string"
                           },
@@ -11687,7 +11668,6 @@ var documentJSON = []byte(`{
                           "role",
                           "instance",
                           "unit",
-                          "principal",
                           "account",
                           "hosts",
                           "entries"
@@ -11705,9 +11685,6 @@ var documentJSON = []byte(`{
                             "type": "string"
                           },
                           "unit": {
-                            "type": "string"
-                          },
-                          "principal": {
                             "type": "string"
                           },
                           "account": {
@@ -11732,7 +11709,6 @@ var documentJSON = []byte(`{
                           "role",
                           "instance",
                           "unit",
-                          "principal",
                           "account",
                           "hosts",
                           "reason",
@@ -11744,9 +11720,6 @@ var documentJSON = []byte(`{
                     "lists": {
                       "items": {
                         "properties": {
-                          "principal": {
-                            "type": "string"
-                          },
                           "account": {
                             "type": "string"
                           },
@@ -11757,7 +11730,6 @@ var documentJSON = []byte(`{
                         "additionalProperties": false,
                         "type": "object",
                         "required": [
-                          "principal",
                           "account",
                           "entries"
                         ]

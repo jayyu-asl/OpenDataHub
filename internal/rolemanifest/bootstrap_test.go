@@ -12,22 +12,22 @@ func TestTheStarterSetDeclaresTheBootstrapInstallation(t *testing.T) {
 		t.Fatalf("load the declared starter set: %v", err)
 	}
 
-	if manifest.Principals["a"].Group != "odh-manager" || manifest.Principals["a"].Home != "/var/lib/odh-manager" {
-		t.Fatalf("principal A = %+v, want the odh-manager group and home", manifest.Principals["a"])
+	if manifest.Accounts[rolemanifest.Manager].Group != "odh-manager" || manifest.Accounts[rolemanifest.Manager].Home != "/var/lib/odh-manager" {
+		t.Fatalf("the manager's account = %+v, want the odh-manager group and home", manifest.Accounts[rolemanifest.Manager])
 	}
-	if manifest.Principals["b"].Group != "odh-agent" || manifest.Principals["b"].Home != "/var/lib/odh-agent" {
-		t.Fatalf("principal B = %+v, want the odh-agent group and home", manifest.Principals["b"])
+	if manifest.Accounts[rolemanifest.Agent].Group != "odh-agent" || manifest.Accounts[rolemanifest.Agent].Home != "/var/lib/odh-agent" {
+		t.Fatalf("the agent's account = %+v, want the odh-agent group and home", manifest.Accounts[rolemanifest.Agent])
 	}
 
 	bootstrap := manifest.Bootstrap
-	if bootstrap.Staging.Path != "/var/lib/odh-manager/bootstrap" || bootstrap.Staging.Principal != "a" {
-		t.Fatalf("staging = %+v, want the staging directory inside principal A's own home", bootstrap.Staging)
+	if bootstrap.Staging.Path != "/var/lib/odh-manager/bootstrap" || bootstrap.Staging.Account != rolemanifest.Manager {
+		t.Fatalf("staging = %+v, want the staging directory inside the manager's own home", bootstrap.Staging)
 	}
 	if len(bootstrap.Directories) != 1 {
-		t.Fatalf("directories = %+v, want the home of principal B that holds the placed token", bootstrap.Directories)
+		t.Fatalf("directories = %+v, want the agent's home that holds the placed token", bootstrap.Directories)
 	}
-	if bootstrap.Directories[0].Path != "/var/lib/odh-agent" || bootstrap.Directories[0].Principal != "b" {
-		t.Fatalf("directories = %+v, want /var/lib/odh-agent owned by principal B", bootstrap.Directories)
+	if bootstrap.Directories[0].Path != "/var/lib/odh-agent" || bootstrap.Directories[0].Account != rolemanifest.Agent {
+		t.Fatalf("directories = %+v, want /var/lib/odh-agent owned by the agent", bootstrap.Directories)
 	}
 	if len(bootstrap.Placements) != 5 {
 		t.Fatalf("placements = %+v, want the configuration, trust anchor, manifest, schema and token", bootstrap.Placements)
@@ -58,12 +58,12 @@ func TestTheStarterSetDeclaresTheBootstrapInstallation(t *testing.T) {
 		}
 	}
 
-	instance, found := manifest.PrincipalRole("b")
+	instance, found := manifest.AccountRole(rolemanifest.Agent)
 	if !found || instance.Unit != "odh-agent.service" {
-		t.Fatalf("principal B role = %+v (found %v), want the odh-agent management unit", instance, found)
+		t.Fatalf("the agent's role = %+v (found %v), want the odh-agent management unit", instance, found)
 	}
-	if _, found := manifest.PrincipalRole("a"); !found {
-		t.Fatal("principal A carries no management role")
+	if _, found := manifest.AccountRole(rolemanifest.Manager); !found {
+		t.Fatal("the manager carries no management role")
 	}
 }
 
@@ -74,14 +74,14 @@ func TestABootstrapDirectoryOutsideTheDeclaredPathsIsRefused(t *testing.T) {
 		rule   string
 	}{
 		{
-			name: "a directory that is not the home of the principal that would own it",
+			name: "a directory that is not the home of the account that would own it",
 			mutate: func(t *testing.T, document map[string]any) {
 				bootstrapOf(document)["directories"].([]any)[0].(map[string]any)["path"] = "/var/lib/odh/agent"
 			},
 			rule: rolemanifest.RuleBootstrapPath,
 		},
 		{
-			name: "a directory outside the home of the principal that would own it",
+			name: "a directory outside the home of the account that would own it",
 			mutate: func(t *testing.T, document map[string]any) {
 				bootstrapOf(document)["staging"].(map[string]any)["path"] = "/var/lib/odh-agent/bootstrap"
 			},
@@ -116,7 +116,7 @@ func TestABootstrapDirectoryOutsideTheDeclaredPathsIsRefused(t *testing.T) {
 			rule: rolemanifest.RuleUnknownArtifact,
 		},
 		{
-			name: "a state directory principal B does not own",
+			name: "a state directory the agent does not own",
 			mutate: func(t *testing.T, document map[string]any) {
 				bootstrapOf(document)["agent"].(map[string]any)["state_directory"] = "/etc/odh-agent/conf"
 			},
@@ -138,9 +138,9 @@ func TestABootstrapDirectoryOutsideTheDeclaredPathsIsRefused(t *testing.T) {
 			rule: rolemanifest.RuleDuplicate,
 		},
 		{
-			name: "a principal that is neither A nor B",
+			name: "a bootstrap account that is neither the manager nor the agent",
 			mutate: func(t *testing.T, document map[string]any) {
-				bootstrapOf(document)["staging"].(map[string]any)["principal"] = "c"
+				bootstrapOf(document)["staging"].(map[string]any)["account"] = "c"
 			},
 			rule: rolemanifest.RuleSchema,
 		},
@@ -156,12 +156,12 @@ func TestABootstrapDirectoryOutsideTheDeclaredPathsIsRefused(t *testing.T) {
 	}
 }
 
-func TestAPrincipalHomeOutsideTheDeclaredHomeRootIsRefused(t *testing.T) {
+func TestAnAccountHomeOutsideTheDeclaredHomeRootIsRefused(t *testing.T) {
 	document := starterSet(t)
-	document["principals"].(map[string]any)["b"].(map[string]any)["home"] = "/home/odh-agent"
+	document["accounts"].(map[string]any)["agent"].(map[string]any)["home"] = "/home/odh-agent"
 
 	_, err := parse(t, document)
-	requireRefusal(t, err, rolemanifest.RulePrincipalHome)
+	requireRefusal(t, err, rolemanifest.RuleAccountHome)
 }
 
 func bootstrapOf(document map[string]any) map[string]any {

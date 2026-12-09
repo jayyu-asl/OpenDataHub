@@ -18,9 +18,9 @@ import (
 )
 
 const (
-	ReasonRouteUnavailable = "route_unavailable"
-	ReasonHostKeyMismatch  = "host_key_mismatch"
-	ReasonPrincipalAAbsent = "principal_a_absent"
+	ReasonRouteUnavailable     = "route_unavailable"
+	ReasonHostKeyMismatch      = "host_key_mismatch"
+	ReasonManagerAccountAbsent = "manager_account_absent"
 
 	runUserPath      = "/usr/sbin/runuser"
 	runUserAccount   = "-u"
@@ -46,7 +46,7 @@ func RouteTarget(options RouteOptions) TargetBinder {
 	}
 	return func(ctx context.Context, host inventory.Host) (adapter.Target, error) {
 		if options.List.Account == "" {
-			return nil, api.Deny(api.CodeConflict, map[string]string{"reason": ReasonPrincipalAAbsent, "host": host.DNSName})
+			return nil, api.Deny(api.CodeConflict, map[string]string{"reason": ReasonManagerAccountAbsent, "host": host.DNSName})
 		}
 		signer, refusal := bootstrap.LoadSigner(options.KeyPath)
 		if refusal != nil {

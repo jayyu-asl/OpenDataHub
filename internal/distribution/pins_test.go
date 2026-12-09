@@ -10,7 +10,7 @@ import (
 
 const (
 	zookeeperDefinitionPath   = "../../contracts/definitions/zookeeper.json"
-	zookeeperDefinitionDigest = "sha256:a6a124f887034edd68c3aa58cb4661e501af17ebbb833d8a0486fa0398974e77"
+	zookeeperDefinitionDigest = "sha256:5d5972a4f51407bd1e62a3f1975a72138a934631c552324049eec28f29b6253e"
 )
 
 func pinnedDefinitionPin(t *testing.T, document map[string]any) map[string]any {
