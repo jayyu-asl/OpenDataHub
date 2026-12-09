@@ -87,20 +87,33 @@ type Evidence struct {
 }
 
 type Artifact struct {
-	ID       string     `json:"id"`
-	Kind     string     `json:"kind"`
-	Version  string     `json:"version"`
-	Identity string     `json:"identity"`
-	Manifest string     `json:"manifest"`
-	Notices  []string   `json:"notices"`
-	Sources  []string   `json:"sources"`
-	Evidence []Evidence `json:"evidence"`
+	ID             string     `json:"id"`
+	Kind           string     `json:"kind"`
+	Version        string     `json:"version"`
+	PlannedVersion string     `json:"planned_version,omitempty"`
+	Identity       string     `json:"identity"`
+	Manifest       string     `json:"manifest"`
+	Notices        []string   `json:"notices"`
+	Sources        []string   `json:"sources"`
+	Evidence       []Evidence `json:"evidence"`
+	Deviation      *Deviation `json:"deviation,omitempty"`
+}
+
+type Deviation struct {
+	PlannedVersion string   `json:"planned_version"`
+	Verification   string   `json:"verification"`
+	Version        string   `json:"version"`
+	Compatibility  string   `json:"compatibility"`
+	Decision       string   `json:"decision"`
+	Date           string   `json:"date"`
+	Artifacts      []string `json:"artifacts"`
 }
 
 type Manifest struct {
 	SchemaVersion   int              `json:"schema_version"`
 	Distribution    Release          `json:"distribution"`
 	MediaRevision   string           `json:"media_revision"`
+	PlanOnly        bool             `json:"plan_only"`
 	PayloadRoot     string           `json:"payload_root"`
 	AdmittedCells   []Cell           `json:"admitted_cells"`
 	Artifacts       []Artifact       `json:"artifacts"`

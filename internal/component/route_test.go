@@ -209,7 +209,7 @@ func TestTheBoundTargetCarriesTheZookeeperInstallAndObserveAndRefusesTheActionIt
 		"/usr/bin/stat -c %a %U %G /var/log/odh-zookeeper":              {Stdout: "775 odh-zookeeper odh-zookeeper\n"},
 		"/usr/bin/cat " + routeConfig:                                   {Stdout: "clientPort=2181\nclientPortAddress=127.0.0.1\ndataDir=/var/lib/odh-zookeeper/zk1\nserver.1=127.0.0.1:2888:3888\nserver.2=127.0.0.2:2888:3888\nserver.3=127.0.0.3:2888:3888\n"},
 		"/usr/bin/cat /var/lib/odh-zookeeper/zk1/myid":                  {Stdout: "1\n"},
-		"/usr/bin/nc -w 3 127.0.0.1 2181":                               {Stdout: "Zookeeper version: 3.9.3\nMode: follower\n"},
+		"/usr/bin/nc -w 3 127.0.0.1 2181":                               {Stdout: "Zookeeper version: 3.10.0\nMode: follower\n"},
 		"/usr/bin/nc -w 3 127.0.0.2 2181":                               {Stdout: "Mode: follower\n"},
 		"/usr/bin/nc -w 3 127.0.0.3 2181":                               {Stdout: "Mode: leader\n"},
 	}
