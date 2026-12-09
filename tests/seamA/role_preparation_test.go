@@ -643,14 +643,14 @@ func TestRolePreparationCreatesAccountsHomesAndDeclaredPathsOnlyWhenAbsent(t *te
 		}
 
 		privileged := host.privilegedCommands()
-		list, declared := emitted.List(privilege.PrincipalA)
+		list, declared := emitted.List(rolemanifest.Manager)
 		if !declared {
-			t.Fatal("the emitted lists carry no List A")
+			t.Fatal("the emitted lists carry no manager's list")
 		}
 		for _, command := range privileged {
 			argv := strings.Fields(command)
 			if !list.Admits(strings.Join(argv[2:], " ")) {
-				t.Fatalf("the executed command %q is not an emitted List A entry", command)
+				t.Fatalf("the executed command %q is not an entry of the manager's list", command)
 			}
 		}
 
@@ -1411,7 +1411,7 @@ func TestAManagementRoleIsNotPreparedByRolePreparation(t *testing.T) {
 		}
 		for _, command := range host.privilegedCommands() {
 			if strings.Contains(command, "odh-manager") {
-				t.Fatalf("role preparation touched principal A: %q", command)
+				t.Fatalf("role preparation touched the manager: %q", command)
 			}
 		}
 	})

@@ -110,7 +110,25 @@ func TestSchemaRefusesAShapeItCannotAdmit(t *testing.T) {
 		{
 			name: "unknown schema version",
 			mutate: func(t *testing.T, document map[string]any) {
-				document["schema_version"] = 2
+				document["schema_version"] = 3
+			},
+		},
+		{
+			name: "the old principals section instead of accounts",
+			mutate: func(t *testing.T, document map[string]any) {
+				delete(document, "accounts")
+				document["principals"] = map[string]any{
+					"a": map[string]any{"account": "odh-manager", "group": "odh-manager", "home": "/var/lib/odh-manager"},
+					"b": map[string]any{"account": "odh-agent", "group": "odh-agent", "home": "/var/lib/odh-agent"},
+				}
+			},
+		},
+		{
+			name: "one account keyed by the old letter",
+			mutate: func(t *testing.T, document map[string]any) {
+				accounts := document["accounts"].(map[string]any)
+				accounts["a"] = accounts["manager"]
+				delete(accounts, "manager")
 			},
 		},
 		{
@@ -175,9 +193,9 @@ func TestSchemaRefusesAShapeItCannotAdmit(t *testing.T) {
 			},
 		},
 		{
-			name: "offline repository install granted to principal b",
+			name: "offline repository install granted to the agent",
 			mutate: func(t *testing.T, document map[string]any) {
-				document["wildcards"] = []any{map[string]any{"position": "offline_repository_install", "principal": "b"}}
+				document["wildcards"] = []any{map[string]any{"position": "offline_repository_install", "account": "agent"}}
 			},
 		},
 		{

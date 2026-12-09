@@ -7,8 +7,8 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
-	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
@@ -98,9 +98,9 @@ func requirePayloadStep(t *testing.T, report map[string]any, reason string) {
 func requireExecutedPayload(t *testing.T, f *deliveryEnvironment) {
 	t.Helper()
 
-	list, declared := f.emitted.List(privilege.PrincipalA)
+	list, declared := f.emitted.List(rolemanifest.Manager)
 	if !declared {
-		t.Fatal("the emitted lists carry no List A")
+		t.Fatal("the emitted lists carry no manager's list")
 	}
 	privileged := f.host.privilegedCommands()
 	want := payloadEntries(t, f)
@@ -112,7 +112,7 @@ func requireExecutedPayload(t *testing.T, f *deliveryEnvironment) {
 			t.Fatalf("privileged command %d = %q, want %q", index, command, want[index])
 		}
 		if !list.Admits(want[index]) {
-			t.Fatalf("the emitted List A does not admit %q", want[index])
+			t.Fatalf("the manager's list does not admit %q", want[index])
 		}
 	}
 

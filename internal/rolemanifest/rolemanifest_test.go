@@ -51,11 +51,11 @@ func TestTheDeclaredStarterSetLoads(t *testing.T) {
 		t.Fatalf("load the declared starter set: %v", err)
 	}
 
-	if manifest.Principals["a"].Account != "odh-manager" {
-		t.Fatalf("principal A account = %q, want odh-manager", manifest.Principals["a"].Account)
+	if manifest.Accounts[rolemanifest.Manager].Name != "odh-manager" {
+		t.Fatalf("the manager's account = %q, want odh-manager", manifest.Accounts[rolemanifest.Manager].Name)
 	}
-	if manifest.Principals["b"].Account != "odh-agent" {
-		t.Fatalf("principal B account = %q, want odh-agent", manifest.Principals["b"].Account)
+	if manifest.Accounts[rolemanifest.Agent].Name != "odh-agent" {
+		t.Fatalf("the agent's account = %q, want odh-agent", manifest.Accounts[rolemanifest.Agent].Name)
 	}
 	if len(manifest.Families) != 7 {
 		t.Fatalf("families = %d, want 7", len(manifest.Families))
@@ -190,12 +190,12 @@ func TestAWildcardForAnUndeclaredRoleIsRefused(t *testing.T) {
 	requireRefusal(t, err, rolemanifest.RuleUnknownRole)
 }
 
-func TestAPrincipalThatWouldBecomeAComponentIdentityIsRefused(t *testing.T) {
+func TestAHostAccountThatWouldBecomeAComponentIdentityIsRefused(t *testing.T) {
 	document := starterSet(t)
-	document["principals"].(map[string]any)["b"].(map[string]any)["account"] = "odh-hdfs"
+	document["accounts"].(map[string]any)["agent"].(map[string]any)["name"] = "odh-hdfs"
 
 	_, err := parse(t, document)
-	requireRefusal(t, err, rolemanifest.RulePrincipalIdentity)
+	requireRefusal(t, err, rolemanifest.RuleAccountIdentity)
 }
 
 func TestADuplicateRoleIsRefused(t *testing.T) {
@@ -224,7 +224,7 @@ func TestAnUnreadableManifestIsRefused(t *testing.T) {
 
 func TestAManifestThatDoesNotSatisfyThePublishedSchemaIsRefused(t *testing.T) {
 	document := starterSet(t)
-	document["schema_version"] = 2
+	document["schema_version"] = 3
 
 	_, err := parse(t, document)
 	requireRefusal(t, err, rolemanifest.RuleSchema)

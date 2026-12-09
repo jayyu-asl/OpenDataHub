@@ -2,6 +2,7 @@
 
 - Status: partially superseded (ADR-0018)
 - Date: 2026-12-04
+- Vocabulary: ADR-0033 — List A is the manager's list, List B the agent's.
 
 Role preparation creates the declared paths of every role instance a host is meant to carry. The emitted List A already carried the persistent-state entry of each family, `install -d -m 0750 -o <account> -g <group> /var/lib/odh/roles/*`, and the home entry of a family whose manifest says `home_required`. It carried nothing for the declared configuration root or the declared local-log root, so a host could not be prepared for a role without widening the shared list at run time, which ADR-0005 forbids.
 

@@ -167,57 +167,57 @@
       ],
       "privileges": [
         {
-          "principal": "a",
+          "account": "manager",
           "purpose": "Create the odh-zookeeper account and group only when absent.",
           "target": "odh-zookeeper"
         },
         {
-          "principal": "a",
+          "account": "manager",
           "purpose": "Create the literal voter configuration directory with its declared owner, group and mode.",
           "target": "/etc/zookeeper/zookeeper-voter/conf"
         },
         {
-          "principal": "a",
+          "account": "manager",
           "purpose": "Create the literal voter log directory with its declared owner, group and mode.",
           "target": "/var/log/odh-zookeeper"
         },
         {
-          "principal": "a",
+          "account": "manager",
           "purpose": "Install the zookeeper package from the offline repository.",
           "target": "zookeeper"
         },
         {
-          "principal": "a",
+          "account": "manager",
           "purpose": "Install the rendered zoo.cfg into the literal voter configuration directory.",
           "target": "/etc/zookeeper/zookeeper-voter/conf/zoo.cfg"
         },
         {
-          "principal": "b",
+          "account": "agent",
           "purpose": "Start and stop the voter unit of zk1.",
           "target": "odh-zookeeper-voter-zk1.service"
         },
         {
-          "principal": "b",
+          "account": "agent",
           "purpose": "Start and stop the voter unit of zk2.",
           "target": "odh-zookeeper-voter-zk2.service"
         },
         {
-          "principal": "b",
+          "account": "agent",
           "purpose": "Start and stop the voter unit of zk3.",
           "target": "odh-zookeeper-voter-zk3.service"
         },
         {
-          "principal": "b",
+          "account": "agent",
           "purpose": "Start and stop the actuator unit that runs zookeeper-setquota on zk1.",
           "target": "odh-zookeeper-actuator-zookeeper-setquota@zk1.service"
         },
         {
-          "principal": "b",
+          "account": "agent",
           "purpose": "Start and stop the actuator unit that runs zookeeper-setquota on zk2.",
           "target": "odh-zookeeper-actuator-zookeeper-setquota@zk2.service"
         },
         {
-          "principal": "b",
+          "account": "agent",
           "purpose": "Start and stop the actuator unit that runs zookeeper-setquota on zk3.",
           "target": "odh-zookeeper-actuator-zookeeper-setquota@zk3.service"
         }

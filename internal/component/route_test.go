@@ -89,19 +89,16 @@ func principalKey(t *testing.T) string {
 	}
 	path := filepath.Join(t.TempDir(), "id_ed25519")
 	if err := os.WriteFile(path, pem.EncodeToMemory(block), 0o600); err != nil {
-		t.Fatalf("write the principal key: %v", err)
+		t.Fatalf("write the manager's key: %v", err)
 	}
 	return path
 }
 
 func listedDirectory(path, owner, group, mode string) privilege.List {
 	return privilege.List{
-		Principal: privilege.PrincipalA,
-		Account:   routeAccount,
+		Account: routeAccount,
 		Entries: []privilege.Entry{{
-			Principal: privilege.PrincipalA,
-			Account:   routeAccount,
-			Command:   entry.Entry{Command: entry.InstallPath, Arguments: []string{"-d", "-m", mode, "-o", owner, "-g", group, path}},
+			Command: entry.Entry{Command: entry.InstallPath, Arguments: []string{"-d", "-m", mode, "-o", owner, "-g", group, path}},
 		}},
 	}
 }
@@ -123,7 +120,7 @@ func boundTarget(t *testing.T, list privilege.List, route *scriptedRoute) (adapt
 	return target, dialer
 }
 
-func TestTheBoundTargetDialsThePinnedHostAsPrincipalA(t *testing.T) {
+func TestTheBoundTargetDialsThePinnedHostAsTheManager(t *testing.T) {
 	route := &scriptedRoute{answers: map[string]sshroute.Result{}}
 	_, dialer := boundTarget(t, listedDirectory("/var/log/odh-zookeeper", "odh-zookeeper", "odh-zookeeper", "0750"), route)
 
@@ -132,7 +129,7 @@ func TestTheBoundTargetDialsThePinnedHostAsPrincipalA(t *testing.T) {
 	}
 	dialled := dialer.asked[0]
 	if dialled.DNSName != routeHost || dialled.User != routeAccount || dialled.Port != routePort {
-		t.Fatalf("the binder dialled %+v, want the inventory host as principal A on the configured port", dialled)
+		t.Fatalf("the binder dialled %+v, want the inventory host as the manager on the configured port", dialled)
 	}
 	if dialled.Fingerprint != routeFingerprint || dialled.Signer == nil {
 		t.Fatalf("the binder dialled %+v, want the pinned fingerprint and the principal key", dialled)
@@ -140,15 +137,15 @@ func TestTheBoundTargetDialsThePinnedHostAsPrincipalA(t *testing.T) {
 	var denial error
 	binder := component.RouteTarget(component.RouteOptions{List: privilege.List{}, KeyPath: principalKey(t), Dial: dialer.dial})
 	if _, denial = binder(context.Background(), inventory.Host{DNSName: routeHost}); denial == nil {
-		t.Fatal("the binder bound a target with no principal A account")
+		t.Fatal("the binder bound a target with no manager's account")
 	}
 	var refused *api.Denial
-	if !errors.As(denial, &refused) || refused.Params["reason"] != component.ReasonPrincipalAAbsent {
-		t.Fatalf("refusal = %v, want the missing principal A account named", denial)
+	if !errors.As(denial, &refused) || refused.Params["reason"] != component.ReasonManagerAccountAbsent {
+		t.Fatalf("refusal = %v, want the missing manager's account named", denial)
 	}
 }
 
-func TestAListAdmittedCommandRunsThroughPrincipalA(t *testing.T) {
+func TestAListAdmittedCommandRunsThroughTheManager(t *testing.T) {
 	route := &scriptedRoute{answers: map[string]sshroute.Result{}}
 	target, _ := boundTarget(t, listedDirectory("/var/log/odh-zookeeper", "odh-zookeeper", "odh-zookeeper", "0750"), route)
 
@@ -198,7 +195,7 @@ func TestACommandNoListAdmitsIsRefusedWithTheCommandAndTheMissingList(t *testing
 		t.Fatalf("error %v is not a policy refusal", err)
 	}
 	if refused.Command != strings.Join(stop, " ") || refused.List != principalList {
-		t.Fatalf("refusal = %+v, want the command and the principal A list named", refused)
+		t.Fatalf("refusal = %+v, want the command and the manager's list named", refused)
 	}
 	if len(route.asked) != 0 {
 		t.Fatalf("the refused command reached the host: %v", route.texts())

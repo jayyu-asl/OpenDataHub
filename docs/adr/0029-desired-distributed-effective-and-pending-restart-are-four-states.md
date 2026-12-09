@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Vocabulary: ADR-0033 — List A is the manager's list, List B the agent's.
 
 A Role Configuration Group change produces one recorded version, and that version is read back through four states that are stored and queried separately for each Service Role Instance: `desired`, `distributed`, `effective` and `pending_restart`. Desired is the digest of each rendered file the version computes. Distributed is the digest principal A placed on the host, staged under its own home at the literal staging path and installed from there through the emitted entry. Effective is what the host has — the digest read back from the host's configuration file, not the digest that was sent — together with the component's own report where the definition declares an `effective_probe`, and `report: none` otherwise, never a healthy reading inferred from staleness. Pending-restart is true from a successful distribution until the restart of the role instance is observed.
 

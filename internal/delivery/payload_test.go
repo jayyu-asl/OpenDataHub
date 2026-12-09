@@ -33,9 +33,9 @@ func newPayloadSourcesFixture(t *testing.T) payloadSourcesFixture {
 	if err != nil {
 		t.Fatalf("emit the shared lists: %v", err)
 	}
-	list, declared := emitted.List(privilege.PrincipalA)
+	list, declared := emitted.List(rolemanifest.Manager)
 	if !declared {
-		t.Fatal("the emitted lists carry no List A")
+		t.Fatal("the emitted lists carry no manager's list")
 	}
 	return payloadSourcesFixture{manifest: manifest, emitted: emitted, list: list, pinned: pinned}
 }
@@ -82,7 +82,7 @@ func TestOneBundleIsInstalledByExactlyTheEntriesTheEmittedListCarries(t *testing
 			t.Fatalf("command %d = %q, want %q", index, command.Text(), want[index])
 		}
 		if !f.list.Admits(command.Text()) {
-			t.Fatalf("the emitted List A does not admit %q", command.Text())
+			t.Fatalf("the manager's list does not admit %q", command.Text())
 		}
 		if got := strings.Join(command.SudoArgv(), " "); got != entry.SudoPath+" "+entry.NonInteractive+" "+want[index] {
 			t.Fatalf("sudo argv = %q, want the emitted entry behind sudo -n", got)
@@ -122,7 +122,7 @@ func TestAPayloadFromADirectoryTheEmittedListDoesNotCoverIsNotAdmitted(t *testin
 		t.Fatalf("commands = %v, want the configuration install", textOf(commands))
 	}
 	if f.list.Admits(commands[0].Text()) {
-		t.Fatalf("the emitted List A admits %q, which lies outside the pinned payload directory", commands[0].Text())
+		t.Fatalf("the manager's list admits %q, which lies outside the pinned payload directory", commands[0].Text())
 	}
 }
 

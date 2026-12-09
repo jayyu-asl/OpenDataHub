@@ -178,9 +178,9 @@ type Action struct {
 }
 
 type Privilege struct {
-	Principal string `json:"principal"`
-	Purpose   string `json:"purpose"`
-	Target    string `json:"target"`
+	Account string `json:"account"`
+	Purpose string `json:"purpose"`
+	Target  string `json:"target"`
 }
 
 type Prerequisite struct {

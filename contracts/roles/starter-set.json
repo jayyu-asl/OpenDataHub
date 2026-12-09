@@ -1,15 +1,15 @@
 {
-  "schema_version": 1,
-  "principals": {
-    "a": {
-      "account": "odh-manager",
-      "group": "odh-manager",
-      "home": "/var/lib/odh-manager"
-    },
-    "b": {
-      "account": "odh-agent",
+  "schema_version": 2,
+  "accounts": {
+    "agent": {
+      "name": "odh-agent",
       "group": "odh-agent",
       "home": "/var/lib/odh-agent"
+    },
+    "manager": {
+      "name": "odh-manager",
+      "group": "odh-manager",
+      "home": "/var/lib/odh-manager"
     }
   },
   "roots": {
@@ -302,57 +302,57 @@
           ],
           "privileges": [
             {
-              "principal": "a",
+              "account": "manager",
               "purpose": "Create the odh-zookeeper account and group only when absent.",
               "target": "odh-zookeeper"
             },
             {
-              "principal": "a",
+              "account": "manager",
               "purpose": "Create the literal voter configuration directory with its declared owner, group and mode.",
               "target": "/etc/zookeeper/zookeeper-voter/conf"
             },
             {
-              "principal": "a",
+              "account": "manager",
               "purpose": "Create the literal voter log directory with its declared owner, group and mode.",
               "target": "/var/log/odh-zookeeper"
             },
             {
-              "principal": "a",
+              "account": "manager",
               "purpose": "Install the zookeeper package from the offline repository.",
               "target": "zookeeper"
             },
             {
-              "principal": "a",
+              "account": "manager",
               "purpose": "Install the rendered zoo.cfg into the literal voter configuration directory.",
               "target": "/etc/zookeeper/zookeeper-voter/conf/zoo.cfg"
             },
             {
-              "principal": "b",
+              "account": "agent",
               "purpose": "Start and stop the voter unit of zk1.",
               "target": "odh-zookeeper-voter-zk1.service"
             },
             {
-              "principal": "b",
+              "account": "agent",
               "purpose": "Start and stop the voter unit of zk2.",
               "target": "odh-zookeeper-voter-zk2.service"
             },
             {
-              "principal": "b",
+              "account": "agent",
               "purpose": "Start and stop the voter unit of zk3.",
               "target": "odh-zookeeper-voter-zk3.service"
             },
             {
-              "principal": "b",
+              "account": "agent",
               "purpose": "Start and stop the actuator unit that runs zookeeper-setquota on zk1.",
               "target": "odh-zookeeper-actuator-zookeeper-setquota@zk1.service"
             },
             {
-              "principal": "b",
+              "account": "agent",
               "purpose": "Start and stop the actuator unit that runs zookeeper-setquota on zk2.",
               "target": "odh-zookeeper-actuator-zookeeper-setquota@zk2.service"
             },
             {
-              "principal": "b",
+              "account": "agent",
               "purpose": "Start and stop the actuator unit that runs zookeeper-setquota on zk3.",
               "target": "odh-zookeeper-actuator-zookeeper-setquota@zk3.service"
             }
@@ -486,7 +486,7 @@
         "dfsadmin",
         "-refreshNodes"
       ],
-      "effect_note": "Re-reads the DataNode exclude file after principal A writes it."
+      "effect_note": "Re-reads the DataNode exclude file after the manager writes it."
     },
     {
       "id": "resourcemanager-transition-to-active",
@@ -521,7 +521,7 @@
         "rmadmin",
         "-refreshQueues"
       ],
-      "effect_note": "Reloads YARN queue definitions after principal A writes the configuration."
+      "effect_note": "Reloads YARN queue definitions after the manager writes the configuration."
     },
     {
       "id": "zookeeper-setquota",
@@ -564,20 +564,20 @@
     },
     {
       "position": "offline_repository_install",
-      "principal": "a"
+      "account": "manager"
     }
   ],
   "bootstrap": {
     "staging": {
       "path": "/var/lib/odh-manager/bootstrap",
       "mode": "0700",
-      "principal": "a"
+      "account": "manager"
     },
     "directories": [
       {
         "path": "/var/lib/odh-agent",
         "mode": "0750",
-        "principal": "b"
+        "account": "agent"
       }
     ],
     "placements": [
@@ -585,31 +585,31 @@
         "name": "agent.yaml",
         "destination": "/etc/odh-agent/conf/odh-agent.yaml",
         "mode": "0640",
-        "principal": "b"
+        "account": "agent"
       },
       {
         "name": "ca.pem",
         "destination": "/etc/odh-agent/ca/ca.pem",
         "mode": "0644",
-        "principal": "b"
+        "account": "agent"
       },
       {
         "name": "role-manifest.json",
         "destination": "/etc/odh-agent/conf/role-manifest.json",
         "mode": "0644",
-        "principal": "b"
+        "account": "agent"
       },
       {
         "name": "role-manifest.schema.json",
         "destination": "/etc/odh-agent/conf/role-manifest.schema.json",
         "mode": "0644",
-        "principal": "b"
+        "account": "agent"
       },
       {
         "name": "enrollment-token",
         "destination": "/var/lib/odh-agent/enrollment-token",
         "mode": "0400",
-        "principal": "b"
+        "account": "agent"
       }
     ],
     "agent": {

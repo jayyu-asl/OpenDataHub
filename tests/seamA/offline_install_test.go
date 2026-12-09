@@ -174,13 +174,13 @@ func TestTheManagerInstallsTheDeclaredPackagesThroughTheEmittedOfflineRepository
 			t.Fatalf("privileged commands = %v, want exactly %q", privileged, want)
 		}
 
-		list, declared := f.emitted.List(privilege.PrincipalA)
+		list, declared := f.emitted.List(rolemanifest.Manager)
 		if !declared {
-			t.Fatal("the emitted lists carry no List A")
+			t.Fatal("the emitted lists carry no manager's list")
 		}
 		for _, command := range privileged {
 			if !list.Admits(strings.TrimPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" ")) {
-				t.Fatalf("the executed command %q is not an emitted List A entry", command)
+				t.Fatalf("the executed command %q is not an entry of the manager's list", command)
 			}
 		}
 

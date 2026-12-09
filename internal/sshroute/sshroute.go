@@ -23,7 +23,7 @@ const (
 var (
 	ErrHostKeyMismatch   = errors.New("sshroute: the presented host key does not match the inventory fingerprint")
 	ErrNoFingerprint     = errors.New("sshroute: no inventory host key fingerprint is pinned")
-	ErrNoSigner          = errors.New("sshroute: no principal A private key is available")
+	ErrNoSigner          = errors.New("sshroute: no manager account private key is available")
 	ErrNoHost            = errors.New("sshroute: no host name is addressed")
 	ErrForbiddenArgument = errors.New("sshroute: an argument carries a character the remote shell would interpret")
 	ErrCommandNotStarted = errors.New("sshroute: the remote command did not start")

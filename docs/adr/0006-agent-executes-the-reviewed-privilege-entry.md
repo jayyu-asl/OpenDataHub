@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-04
+- Vocabulary: ADR-0033 — List A is the manager's list, List B the agent's.
 
 Every admitted effect the Agent performs is invoked as `sudo -n` followed by exactly the literal command line that the shared privilege list grants, character for character: the executable path, the verb and the unit as the entry states them. There is no shell, no wrapper, no interpreter and no argument the Agent chose. `-n` keeps the invocation non-interactive, so a host that lacks the entry answers with a refusal instead of a password prompt.
 

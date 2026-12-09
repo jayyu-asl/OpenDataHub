@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-05
+- Vocabulary: ADR-0033 — List A is the manager's list, List B the agent's.
 
 Spec story 5 asks the platform to create `odh-manager`, `odh-agent` and each role account only when absent, so that a customer's existing accounts are reused untouched. `odh-agent` and the role accounts are covered by literal List A entries: bootstrap runs them as principal A, every one of them creates only what is missing, and `ACCT` proves an existing account is reused with no privileged command but the reads of the effective privileges. `odh-manager` was not covered and cannot be covered that way. Bootstrap authenticates as principal A, so a host where A is absent refuses with a named reason, and an entry that creates A could never be reached by a route that already runs as A. ADR-0010 recorded that as a customer-prepared precondition and left "create `odh-manager` only when absent" belonging to "the `odh-manager` package or to an operator step", undecided.
 

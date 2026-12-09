@@ -123,7 +123,7 @@ func newObserved(t *testing.T, db *store.DB, observation configuration.Observati
 	return distributing{service: service, attempts: attempts, route: route}
 }
 
-func TestDistributionRunsThroughPrincipalAAndLeavesTheRestartPendingUntilItIsObserved(t *testing.T) {
+func TestDistributionRunsThroughTheManagerAndLeavesTheRestartPendingUntilItIsObserved(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		fixture := newDistributing(t, db)
 		placeVoters(t, db, zkHostA, zkHostB, zkHostC)
@@ -158,7 +158,7 @@ func TestDistributionRunsThroughPrincipalAAndLeavesTheRestartPendingUntilItIsObs
 			}
 		}
 		if distribution.RestartID == "" {
-			t.Fatal("the distribution submitted no principal B restart intent")
+			t.Fatal("the distribution submitted no agent restart intent")
 		}
 
 		placed := fixture.route.written
@@ -181,10 +181,10 @@ func TestDistributionRunsThroughPrincipalAAndLeavesTheRestartPendingUntilItIsObs
 			}
 		}
 		if !installed {
-			t.Fatalf("principal A never ran the emitted install entry: %v", fixture.route.asked)
+			t.Fatalf("the manager never ran the emitted install entry: %v", fixture.route.asked)
 		}
 		if count(t, db, "SELECT count(*) FROM observation WHERE source = 'manager'") != 3 {
-			t.Fatal("the distribution is not recorded as a principal A observation per voter")
+			t.Fatal("the distribution is not recorded as a manager observation per voter")
 		}
 		if count(t, db, "SELECT count(*) FROM observation WHERE source = 'agent'") != 0 {
 			t.Fatal("the restart was reported before the Agent ever ran it")
@@ -213,7 +213,7 @@ func TestDistributionRunsThroughPrincipalAAndLeavesTheRestartPendingUntilItIsObs
 				}
 			}
 			if state.RestartState != "not_run" {
-				t.Fatalf("state %+v restart state = %q, want the principal B intent not run", state, state.RestartState)
+				t.Fatalf("state %+v restart state = %q, want the agent intent not run", state, state.RestartState)
 			}
 		}
 

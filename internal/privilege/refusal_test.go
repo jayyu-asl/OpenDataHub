@@ -158,18 +158,18 @@ func TestTheGeneratorRefusesAShapeThatWouldWidenTheLists(t *testing.T) {
 			rule: privilege.RuleForbiddenArgument,
 		},
 		{
-			name: "a native action that would run as a privileged principal",
+			name: "a native action that would run as a host account",
 			shape: func(t *testing.T, manifest *rolemanifest.Manifest) {
 				actionNamed(t, manifest, "namenode-transition-to-active").Account = "odh-agent"
 			},
-			rule: privilege.RuleForbiddenPrincipal,
+			rule: privilege.RuleForbiddenAccount,
 		},
 		{
-			name: "a family whose account is a privileged principal",
+			name: "a family whose account is a host account",
 			shape: func(t *testing.T, manifest *rolemanifest.Manifest) {
 				familyNamed(t, manifest, "hdfs").Account = "odh-agent"
 			},
-			rule: privilege.RuleForbiddenPrincipal,
+			rule: privilege.RuleForbiddenAccount,
 		},
 		{
 			name: "a role instance that carries a wildcard",

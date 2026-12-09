@@ -348,9 +348,9 @@ func componentSource(database *store.DB, definitions definition.Registry, invent
 		DB:          database,
 	}
 	if source != nil && cfg.Bootstrap.SSHKeyPath != "" {
-		list, declared := source.emitted.List(privilege.PrincipalA)
+		list, declared := source.emitted.List(rolemanifest.Manager)
 		if !declared {
-			return nil, fmt.Errorf("the emitted lists carry no list for principal A")
+			return nil, fmt.Errorf("the emitted lists carry no manager's list")
 		}
 		options.Target = component.RouteTarget(component.RouteOptions{
 			List:    list,

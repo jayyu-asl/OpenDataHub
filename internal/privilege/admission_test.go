@@ -26,7 +26,7 @@ func admittedTexts(t *testing.T, manifest rolemanifest.Manifest, emitted privile
 			if item.Command.Arguments[len(item.Command.Arguments)-1] == manifest.Bootstrap.Agent.EnrollmentUnit {
 				continue
 			}
-			admitted[list.Principal+"\x00"+item.Text()] = true
+			admitted[list.Account+"\x00"+item.Text()] = true
 		}
 	}
 	return admitted
@@ -40,7 +40,7 @@ func TestAdmissionIsExactlyTheControlEntriesTheGeneratorEmits(t *testing.T) {
 	want := admittedTexts(t, manifest, emitted)
 	got := make(map[string]bool)
 	for _, control := range admission.Controls() {
-		got[control.Principal+"\x00"+control.Text()] = true
+		got[control.Account+"\x00"+control.Text()] = true
 	}
 
 	for key := range want {
@@ -62,24 +62,24 @@ func TestTheListAnEntryBelongsToComesFromTheManifestAuthority(t *testing.T) {
 	if !admitted {
 		t.Fatal("the management unit is not admitted")
 	}
-	if management.Principal != privilege.PrincipalA || management.Account != "odh-manager" {
-		t.Fatalf("management control = %+v, want List A on the odh-manager account", management)
+	if management.Account != "odh-manager" {
+		t.Fatalf("management control = %+v, want the manager's account", management)
 	}
 
 	dataPlane, admitted := admission.UnitControl("start", "odh-namenode-nn1.service")
 	if !admitted {
 		t.Fatal("the data-plane unit is not admitted")
 	}
-	if dataPlane.Principal != privilege.PrincipalB || dataPlane.Account != "odh-agent" {
-		t.Fatalf("data-plane control = %+v, want List B on the odh-agent account", dataPlane)
+	if dataPlane.Account != "odh-agent" {
+		t.Fatalf("data-plane control = %+v, want the agent's account", dataPlane)
 	}
 
 	actuator, admitted := admission.ActuatorControl("start", "odh-hdfs-actuator-namenode-transition-to-active@nn1.service")
 	if !admitted {
 		t.Fatal("the actuator unit is not admitted")
 	}
-	if actuator.Principal != privilege.PrincipalB || actuator.Account != "odh-agent" {
-		t.Fatalf("actuator control = %+v, want List B on the odh-agent account", actuator)
+	if actuator.Account != "odh-agent" {
+		t.Fatalf("actuator control = %+v, want the agent's account", actuator)
 	}
 }
 

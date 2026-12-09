@@ -27,26 +27,26 @@ import (
 const (
 	Kind = attempt.KindHostBootstrap
 
-	StepPrincipals         = "principals"
+	StepAccounts           = "accounts"
 	StepDirectories        = "directories"
 	StepAgentPackage       = "agent-package"
 	StepAgentConfiguration = "agent-configuration"
 	StepEnrollment         = "enrollment"
 
-	ReasonHostNotFound      = "host_not_found"
-	ReasonOperationNotFound = "operation_not_found"
-	ReasonOperationKind     = "operation_kind"
-	ReasonOperationHost     = "operation_host"
-	ReasonHostKeyMismatch   = "host_key_mismatch"
-	ReasonRouteUnavailable  = "route_unavailable"
-	ReasonPrincipalAAbsent  = "principal_a_absent"
-	ReasonAccountConflict   = "account_conflict"
-	ReasonStateConflict     = "state_conflict"
-	ReasonListingRefused    = steprun.ReasonListingRefused
-	ReasonEntryNotEmitted   = steprun.ReasonEntryNotEmitted
-	ReasonPrivilegesMissing = steprun.ReasonPrivilegesMissing
-	ReasonCommandFailed     = steprun.ReasonCommandFailed
-	ReasonEnrollmentTokens  = "enrollment_tokens_exhausted"
+	ReasonHostNotFound         = "host_not_found"
+	ReasonOperationNotFound    = "operation_not_found"
+	ReasonOperationKind        = "operation_kind"
+	ReasonOperationHost        = "operation_host"
+	ReasonHostKeyMismatch      = "host_key_mismatch"
+	ReasonRouteUnavailable     = "route_unavailable"
+	ReasonManagerAccountAbsent = "manager_account_absent"
+	ReasonAccountConflict      = "account_conflict"
+	ReasonStateConflict        = "state_conflict"
+	ReasonListingRefused       = steprun.ReasonListingRefused
+	ReasonEntryNotEmitted      = steprun.ReasonEntryNotEmitted
+	ReasonPrivilegesMissing    = steprun.ReasonPrivilegesMissing
+	ReasonCommandFailed        = steprun.ReasonCommandFailed
+	ReasonEnrollmentTokens     = "enrollment_tokens_exhausted"
 
 	MaxEnrollmentTokens = 3
 
@@ -154,9 +154,9 @@ func New(opts Options) (*Service, error) {
 		return nil, ErrNoAttempts
 	}
 
-	list, declared := opts.Emitted.List(privilege.PrincipalA)
+	list, declared := opts.Emitted.List(rolemanifest.Manager)
 	if !declared {
-		return nil, fmt.Errorf("bootstrap: the emitted lists carry no list for principal A")
+		return nil, fmt.Errorf("bootstrap: the emitted lists carry no manager's list")
 	}
 
 	dial := opts.Dial
@@ -206,8 +206,8 @@ func (s *Service) Plan(host inventory.Host) operation.Plan {
 		desired   string
 		dependsOn []string
 	}{
-		{name: StepPrincipals, probe: effect.ProbeAccountPresent, desired: effect.StatePresent},
-		{name: StepDirectories, probe: effect.ProbePathPresent, desired: effect.StatePresent, dependsOn: []string{StepPrincipals}},
+		{name: StepAccounts, probe: effect.ProbeAccountPresent, desired: effect.StatePresent},
+		{name: StepDirectories, probe: effect.ProbePathPresent, desired: effect.StatePresent, dependsOn: []string{StepAccounts}},
 		{name: StepAgentPackage, probe: effect.ProbePathPresent, desired: effect.StatePresent, dependsOn: []string{StepDirectories}},
 		{name: StepAgentConfiguration, probe: effect.ProbePathPresent, desired: effect.StatePresent, dependsOn: []string{StepAgentPackage}},
 		{name: StepEnrollment, probe: effect.ProbeAgentEnrolled, desired: effect.StateEnrolled, dependsOn: []string{StepAgentConfiguration}},
@@ -279,7 +279,7 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 	route, err := s.dial(ctx, sshroute.Target{
 		DNSName:     host.DNSName,
 		Port:        s.port,
-		User:        s.manifest.Principals[privilege.PrincipalA].Account,
+		User:        s.manifest.Accounts[rolemanifest.Manager].Name,
 		Fingerprint: host.SSHHostKeyFingerprint,
 		Signer:      signer,
 	})
@@ -402,8 +402,8 @@ func placementOf(manifest rolemanifest.Manifest, name string) (rolemanifest.Boot
 	return rolemanifest.BootstrapPlacement{}, false
 }
 
-func ownerOf(manifest rolemanifest.Manifest, principal string) rolemanifest.Principal {
-	return manifest.Principals[principal]
+func ownerOf(manifest rolemanifest.Manifest, key string) rolemanifest.Account {
+	return manifest.Accounts[key]
 }
 
 type ownedDirectory struct {
@@ -413,16 +413,16 @@ type ownedDirectory struct {
 
 func ownedDirectories(manifest rolemanifest.Manifest) []ownedDirectory {
 	bootstrap := manifest.Bootstrap
-	staging := ownerOf(manifest, bootstrap.Staging.Principal)
+	staging := ownerOf(manifest, bootstrap.Staging.Account)
 	directories := []ownedDirectory{{
 		Path:      bootstrap.Staging.Path,
-		Placement: privilege.DirectoryPlacement{Mode: bootstrap.Staging.Mode, Owner: staging.Account, Group: staging.Group},
+		Placement: privilege.DirectoryPlacement{Mode: bootstrap.Staging.Mode, Owner: staging.Name, Group: staging.Group},
 	}}
 	for _, directory := range bootstrap.Directories {
-		owner := ownerOf(manifest, directory.Principal)
+		owner := ownerOf(manifest, directory.Account)
 		directories = append(directories, ownedDirectory{
 			Path:      directory.Path,
-			Placement: privilege.DirectoryPlacement{Mode: directory.Mode, Owner: owner.Account, Group: owner.Group},
+			Placement: privilege.DirectoryPlacement{Mode: directory.Mode, Owner: owner.Name, Group: owner.Group},
 		})
 	}
 	for _, directory := range manifest.ConfigurationDirectories() {
@@ -447,14 +447,14 @@ func holdsPlacement(manifest rolemanifest.Manifest, directory string) bool {
 }
 
 func requiredEntries(manifest rolemanifest.Manifest) []string {
-	agent := manifest.Principals[privilege.PrincipalB]
+	agent := manifest.Accounts[rolemanifest.Agent]
 	bootstrap := manifest.Bootstrap
 
 	entries := []entry.Entry{
 		{Command: entry.GroupaddPath, Arguments: []string{"--system", agent.Group}},
 		{Command: entry.UseraddPath, Arguments: []string{
 			"--system", "--no-create-home", "--gid", agent.Group,
-			"--home-dir", agent.Home, "--shell", entry.NologinShell, agent.Account,
+			"--home-dir", agent.Home, "--shell", entry.NologinShell, agent.Name,
 		}},
 	}
 	for _, directory := range ownedDirectories(manifest) {
@@ -466,11 +466,11 @@ func requiredEntries(manifest rolemanifest.Manifest) []string {
 		})
 	}
 	for _, placement := range bootstrap.Placements {
-		owner := ownerOf(manifest, placement.Principal)
+		owner := ownerOf(manifest, placement.Account)
 		entries = append(entries, entry.Entry{
 			Command: entry.InstallPath,
 			Arguments: []string{
-				"-m", placement.Mode, "-o", owner.Account, "-g", owner.Group,
+				"-m", placement.Mode, "-o", owner.Name, "-g", owner.Group,
 				stagingPath(manifest, placement.Name), placement.Destination,
 			},
 		})
@@ -490,7 +490,7 @@ func requiredEntries(manifest rolemanifest.Manifest) []string {
 }
 
 func agentUnit(manifest rolemanifest.Manifest) string {
-	instance, declared := manifest.PrincipalRole(privilege.PrincipalB)
+	instance, declared := manifest.AccountRole(rolemanifest.Agent)
 	if !declared {
 		return ""
 	}

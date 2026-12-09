@@ -1,4 +1,4 @@
-# Effect notes for principal A (odh-manager)
+# Effect notes for the manager's list (/etc/sudoers.d/odh-manager)
 #
 # One line per entry in /etc/sudoers.d/odh-manager, in the same order.
 
@@ -35,13 +35,13 @@
 - `/usr/sbin/useradd --system --no-create-home --gid odh-zookeeper --home-dir /var/lib/odh-zookeeper --shell /sbin/nologin odh-zookeeper` — Creates the odh-zookeeper system account with home /var/lib/odh-zookeeper and no login shell when it is absent.
 - `/usr/bin/install -d -m 0755 -o root -g root /etc/zookeeper/zookeeper-voter/conf` — Creates the configuration directory /etc/zookeeper/zookeeper-voter/conf of the zookeeper role zookeeper-voter, owned by root so that no role account can rewrite its own configuration.
 - `/usr/bin/install -d -m 0750 -o odh-zookeeper -g odh-zookeeper /var/log/odh-zookeeper` — Creates the local log directory /var/log/odh-zookeeper of the zookeeper family, owned by odh-zookeeper.
-- `/usr/bin/install -d -m 0755 -o root -g root /etc/odh-manager/conf` — Creates the manager configuration directory /etc/odh-manager/conf, owned by root so that only principal A writes into it.
-- `/usr/bin/install -d -m 0755 -o root -g root /etc/odh-manager/ca` — Creates the manager configuration directory /etc/odh-manager/ca, owned by root so that only principal A writes into it.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/odh-manager/conf` — Creates the manager configuration directory /etc/odh-manager/conf, owned by root so that only the manager writes into it.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/odh-manager/ca` — Creates the manager configuration directory /etc/odh-manager/ca, owned by root so that only the manager writes into it.
 - `/usr/bin/install -d -m 0750 -o odh-manager -g odh-manager /var/log/odh-manager` — Creates the local log directory /var/log/odh-manager of the manager role, owned by odh-manager.
-- `/usr/bin/install -d -m 0755 -o root -g root /etc/odh-agent/conf` — Creates the agent configuration directory /etc/odh-agent/conf, owned by root so that only principal A writes into it.
-- `/usr/bin/install -d -m 0755 -o root -g root /etc/odh-agent/ca` — Creates the agent configuration directory /etc/odh-agent/ca, owned by root so that only principal A writes into it.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/odh-agent/conf` — Creates the agent configuration directory /etc/odh-agent/conf, owned by root so that only the manager writes into it.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/odh-agent/ca` — Creates the agent configuration directory /etc/odh-agent/ca, owned by root so that only the manager writes into it.
 - `/usr/bin/install -d -m 0750 -o odh-agent -g odh-agent /var/log/odh-agent` — Creates the local log directory /var/log/odh-agent of the agent role, owned by odh-agent.
-- `/usr/bin/install -m 0644 -o root -g root /var/lib/odh-manager/bootstrap/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg /etc/zookeeper/zookeeper-voter/conf/zoo.cfg` — Installs the rendered /etc/zookeeper/zookeeper-voter/conf/zoo.cfg of the zookeeper-voter role from the literal staging path principal A wrote, so one configuration change carries no wildcard.
+- `/usr/bin/install -m 0644 -o root -g root /var/lib/odh-manager/bootstrap/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg /etc/zookeeper/zookeeper-voter/conf/zoo.cfg` — Installs the rendered /etc/zookeeper/zookeeper-voter/conf/zoo.cfg of the zookeeper-voter role from the literal staging path the manager wrote, so one configuration change carries no wildcard.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/namenode/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the namenode role.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/journalnode/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the journalnode role.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/datanode/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the datanode role.
@@ -58,7 +58,7 @@
 - `/usr/bin/install -m 0644 /opt/odh/bundles/trino-447/systemd/* /etc/systemd/system/` — Installs the unit files shipped by the trino-447 bundle into /etc/systemd/system.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/airflow-2.10.5/etc/* /etc/airflow/airflow-scheduler/conf/` — Installs the role configuration shipped by the airflow-2.10.5 bundle into the configuration directory of the airflow-scheduler role.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/airflow-2.10.5/systemd/* /etc/systemd/system/` — Installs the unit files shipped by the airflow-2.10.5 bundle into /etc/systemd/system.
-- `/usr/bin/systemctl daemon-reload` — Reloads the unit files principal A has just installed.
+- `/usr/bin/systemctl daemon-reload` — Reloads the unit files the manager has just installed.
 - `/usr/bin/systemctl enable odh-datanode-*.service` — Enables every installed datanode unit so that it starts with the host.
 - `/usr/bin/systemctl enable odh-trino-worker-*.service` — Enables every installed trino-worker unit so that it starts with the host.
 - `/usr/bin/systemctl enable odh-nodemanager-*.service` — Enables every installed nodemanager unit so that it starts with the host.
@@ -79,21 +79,21 @@
 - `/usr/bin/systemctl enable odh-zookeeper-voter-zk2.service` — Enables the installed unit odh-zookeeper-voter-zk2.service so that it starts with the host.
 - `/usr/bin/systemctl enable odh-zookeeper-voter-zk3.service` — Enables the installed unit odh-zookeeper-voter-zk3.service so that it starts with the host.
 - `/usr/bin/systemctl enable odh-manager.service` — Enables the installed unit odh-manager.service so that it starts with the host.
-- `/usr/bin/systemctl start odh-manager.service` — Starts odh-manager.service, a management role unit that only principal A moves.
-- `/usr/bin/systemctl stop odh-manager.service` — Stops odh-manager.service, a management role unit that only principal A moves.
-- `/usr/bin/systemctl restart odh-manager.service` — Restarts odh-manager.service, a management role unit that only principal A moves.
+- `/usr/bin/systemctl start odh-manager.service` — Starts odh-manager.service, a management role unit that only the manager moves.
+- `/usr/bin/systemctl stop odh-manager.service` — Stops odh-manager.service, a management role unit that only the manager moves.
+- `/usr/bin/systemctl restart odh-manager.service` — Restarts odh-manager.service, a management role unit that only the manager moves.
 - `/usr/bin/systemctl enable odh-agent.service` — Enables the installed unit odh-agent.service so that it starts with the host.
-- `/usr/bin/systemctl start odh-agent.service` — Starts odh-agent.service, a management role unit that only principal A moves.
-- `/usr/bin/systemctl stop odh-agent.service` — Stops odh-agent.service, a management role unit that only principal A moves.
-- `/usr/bin/systemctl restart odh-agent.service` — Restarts odh-agent.service, a management role unit that only principal A moves.
+- `/usr/bin/systemctl start odh-agent.service` — Starts odh-agent.service, a management role unit that only the manager moves.
+- `/usr/bin/systemctl stop odh-agent.service` — Stops odh-agent.service, a management role unit that only the manager moves.
+- `/usr/bin/systemctl restart odh-agent.service` — Restarts odh-agent.service, a management role unit that only the manager moves.
 - `/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *` — Installs packages from the signed offline repository odh-offline with every other repository disabled.
 - `/usr/sbin/groupadd --system odh-agent` — Creates the odh-agent system group when it is absent.
 - `/usr/sbin/useradd --system --no-create-home --gid odh-agent --home-dir /var/lib/odh-agent --shell /sbin/nologin odh-agent` — Creates the non-root odh-agent system account with home /var/lib/odh-agent and no login shell when it is absent.
 - `/usr/bin/install -d -m 0700 -o odh-manager -g odh-manager /var/lib/odh-manager/bootstrap` — Creates /var/lib/odh-manager/bootstrap, owned by odh-manager, once, when it is absent.
 - `/usr/bin/install -d -m 0750 -o odh-agent -g odh-agent /var/lib/odh-agent` — Creates /var/lib/odh-agent, owned by odh-agent, once, when it is absent.
-- `/usr/bin/install -m 0640 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/agent.yaml /etc/odh-agent/conf/odh-agent.yaml` — Places agent.yaml, staged by principal A in its own home, at /etc/odh-agent/conf/odh-agent.yaml for odh-agent.
-- `/usr/bin/install -m 0644 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/ca.pem /etc/odh-agent/ca/ca.pem` — Places ca.pem, staged by principal A in its own home, at /etc/odh-agent/ca/ca.pem for odh-agent.
-- `/usr/bin/install -m 0644 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/role-manifest.json /etc/odh-agent/conf/role-manifest.json` — Places role-manifest.json, staged by principal A in its own home, at /etc/odh-agent/conf/role-manifest.json for odh-agent.
-- `/usr/bin/install -m 0644 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/role-manifest.schema.json /etc/odh-agent/conf/role-manifest.schema.json` — Places role-manifest.schema.json, staged by principal A in its own home, at /etc/odh-agent/conf/role-manifest.schema.json for odh-agent.
-- `/usr/bin/install -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh-agent/enrollment-token` — Places enrollment-token, staged by principal A in its own home, at /var/lib/odh-agent/enrollment-token for odh-agent.
+- `/usr/bin/install -m 0640 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/agent.yaml /etc/odh-agent/conf/odh-agent.yaml` — Places agent.yaml, staged by the manager in its own home, at /etc/odh-agent/conf/odh-agent.yaml for odh-agent.
+- `/usr/bin/install -m 0644 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/ca.pem /etc/odh-agent/ca/ca.pem` — Places ca.pem, staged by the manager in its own home, at /etc/odh-agent/ca/ca.pem for odh-agent.
+- `/usr/bin/install -m 0644 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/role-manifest.json /etc/odh-agent/conf/role-manifest.json` — Places role-manifest.json, staged by the manager in its own home, at /etc/odh-agent/conf/role-manifest.json for odh-agent.
+- `/usr/bin/install -m 0644 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/role-manifest.schema.json /etc/odh-agent/conf/role-manifest.schema.json` — Places role-manifest.schema.json, staged by the manager in its own home, at /etc/odh-agent/conf/role-manifest.schema.json for odh-agent.
+- `/usr/bin/install -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh-agent/enrollment-token` — Places enrollment-token, staged by the manager in its own home, at /var/lib/odh-agent/enrollment-token for odh-agent.
 - `/usr/bin/systemctl start odh-agent-enroll.service` — Starts the enrollment unit odh-agent-enroll.service, whose own User=odh-agent carries the identity, so the Agent enrolls from the placed token file.

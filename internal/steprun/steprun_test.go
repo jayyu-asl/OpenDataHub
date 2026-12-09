@@ -36,9 +36,9 @@ func (r *privilegedRoute) Run(_ context.Context, argv []string, _ []byte) (sshro
 func (r *privilegedRoute) Close() error { return nil }
 
 func runnerFor(route Route, commands ...entry.Entry) *Runner {
-	list := privilege.List{Principal: privilege.PrincipalA, Account: "odh-manager", Entries: []privilege.Entry{}}
+	list := privilege.List{Account: "odh-manager", Entries: []privilege.Entry{}}
 	for _, command := range commands {
-		list.Entries = append(list.Entries, privilege.Entry{Principal: privilege.PrincipalA, Account: "odh-manager", Command: command})
+		list.Entries = append(list.Entries, privilege.Entry{Command: command})
 	}
 	return &Runner{Route: route, List: list}
 }
