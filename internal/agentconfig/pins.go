@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	RoleManifestDigest       = "sha256:9040a8cbae030dc4a85e0260a2b0a41ba97e9aec36ebd840ea9e08a94cb07e03"
-	RoleManifestSchemaDigest = "sha256:3f2886db3449182d5595292d44dc9613adb338e47b8f2b9ffecb5c352fa46450"
+	RoleManifestDigest       = "sha256:9fdae12b0605c68950ae89ffe20faed4206a3bff3d470f626c4abd97c76b33f9"
+	RoleManifestSchemaDigest = "sha256:6e05b154a0d8f113174a6a93dcd0ef6919fc91256be1c67ebbc0e56f4c3bde9d"
 
 	ReasonPlacedDocumentUnreadable = "placed_document_unreadable"
 	ReasonPlacedDocumentMismatch   = "placed_document_mismatch"

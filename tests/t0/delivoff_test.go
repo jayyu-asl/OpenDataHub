@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
+	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
@@ -185,6 +186,7 @@ func t0SignedDistribution(t *testing.T, mediaRoot string, bundles map[string]map
 		PayloadRoot:     "/opt/odh/bundles",
 		AdmittedCells:   []distribution.Cell{{OSID: "rhel", OSMajor: 9, Arch: "x86_64"}},
 		Artifacts:       artifacts,
+		Definitions:     []definition.Pin{{ID: "zookeeper", Major: 1, Adapter: definition.Adapter{ID: "zookeeper", Major: 1}, Document: "sha256:" + strings.Repeat("0", 64)}},
 		PlacedDocuments: documents,
 	})
 	if err != nil {

@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "id": "zookeeper",
+  "service": "Apache ZooKeeper",
+  "artifact": "zookeeper",
+  "adapter": {
+    "id": "zookeeper",
+    "major": 1
+  },
+  "packages": {
+    "source": "odh-offline",
+    "names": [
+      "zookeeper"
+    ]
+  },
+  "roles": [
+    {
+      "role": "zookeeper-voter",
+      "authority": "foundation",
+      "account": {
+        "name": "odh-zookeeper",
+        "group": "odh-zookeeper",
+        "creation": "odh_created",
+        "home_required": false
+      },
+      "instances": {
+        "kind": "fixed",
+        "values": [
+          "zk1",
+          "zk2",
+          "zk3"
+        ]
+      },
+      "directories": [
+        {
+          "path": "/etc/zookeeper/zookeeper-voter/conf",
+          "owner": "root",
+          "group": "root",
+          "mode": "0755",
+          "mount": "local"
+        },
+        {
+          "path": "/var/log/odh-zookeeper",
+          "owner": "odh-zookeeper",
+          "group": "odh-zookeeper",
+          "mode": "0750",
+          "mount": "local"
+        }
+      ],
+      "units": [
+        {
+          "name": "odh-zookeeper-voter-zk1.service",
+          "user": "odh-zookeeper",
+          "limits": {},
+          "requires": [],
+          "after": [
+            "network.target"
+          ],
+          "exec_start": "{payload}/bin/zkServer.sh --config /etc/zookeeper/zookeeper-voter/conf start-foreground"
+        },
+        {
+          "name": "odh-zookeeper-voter-zk2.service",
+          "user": "odh-zookeeper",
+          "limits": {},
+          "requires": [],
+          "after": [
+            "network.target"
+          ],
+          "exec_start": "{payload}/bin/zkServer.sh --config /etc/zookeeper/zookeeper-voter/conf start-foreground"
+        },
+        {
+          "name": "odh-zookeeper-voter-zk3.service",
+          "user": "odh-zookeeper",
+          "limits": {},
+          "requires": [],
+          "after": [
+            "network.target"
+          ],
+          "exec_start": "{payload}/bin/zkServer.sh --config /etc/zookeeper/zookeeper-voter/conf start-foreground"
+        }
+      ],
+      "configuration": {
+        "files": [
+          {
+            "path": "/etc/zookeeper/zookeeper-voter/conf/zoo.cfg",
+            "mode": "0644",
+            "owner": "root",
+            "group": "root",
+            "template": "templates/zookeeper/zoo.cfg"
+          }
+        ],
+        "surface": [
+          {
+            "key": "clientPort",
+            "type": "int",
+            "min": 1,
+            "max": 65535,
+            "required": true
+          },
+          {
+            "key": "tickTime",
+            "type": "int",
+            "min": 100,
+            "max": 600000,
+            "required": true
+          },
+          {
+            "key": "dataDir",
+            "type": "path",
+            "required": true
+          },
+          {
+            "key": "initLimit",
+            "type": "int",
+            "min": 1,
+            "max": 1000,
+            "required": true
+          },
+          {
+            "key": "syncLimit",
+            "type": "int",
+            "min": 1,
+            "max": 1000,
+            "required": true
+          }
+        ],
+        "constraints": [
+          {
+            "kind": "distinct_on_shared_host",
+            "keys": [
+              "clientPort"
+            ]
+          }
+        ],
+        "effective_probe": "zookeeper_serving"
+      },
+      "probes": [
+        {
+          "name": "zookeeper_serving",
+          "target": "client_protocol_srvr",
+          "success_when": "server_mode_reported"
+        }
+      ],
+      "actions": [
+        {
+          "id": "zookeeper-setquota",
+          "instances": [
+            "zk1",
+            "zk2",
+            "zk3"
+          ],
+          "effect_class": "observe_first",
+          "effect_note": "Sets the quota on the /zookeeper node of the addressed voter through its actuator unit, which addresses the literal 127.0.0.1:2181; admitted only while the rendered clientPort is 2181.",
+          "actuator": {
+            "executable": "bin/zkCli.sh",
+            "arguments": [
+              "-server",
+              "127.0.0.1:2181",
+              "setquota",
+              "-n",
+              "1000",
+              "/zookeeper"
+            ],
+            "user": "odh-zookeeper"
+          }
+        }
+      ],
+      "privileges": [
+        {
+          "principal": "a",
+          "purpose": "Create the odh-zookeeper account and group only when absent.",
+          "target": "odh-zookeeper"
+        },
+        {
+          "principal": "a",
+          "purpose": "Create the literal voter configuration directory with its declared owner, group and mode.",
+          "target": "/etc/zookeeper/zookeeper-voter/conf"
+        },
+        {
+          "principal": "a",
+          "purpose": "Create the literal voter log directory with its declared owner, group and mode.",
+          "target": "/var/log/odh-zookeeper"
+        },
+        {
+          "principal": "a",
+          "purpose": "Install the zookeeper package from the offline repository.",
+          "target": "zookeeper"
+        },
+        {
+          "principal": "a",
+          "purpose": "Install the rendered zoo.cfg into the literal voter configuration directory.",
+          "target": "/etc/zookeeper/zookeeper-voter/conf/zoo.cfg"
+        },
+        {
+          "principal": "b",
+          "purpose": "Start and stop the voter unit of zk1.",
+          "target": "odh-zookeeper-voter-zk1.service"
+        },
+        {
+          "principal": "b",
+          "purpose": "Start and stop the voter unit of zk2.",
+          "target": "odh-zookeeper-voter-zk2.service"
+        },
+        {
+          "principal": "b",
+          "purpose": "Start and stop the voter unit of zk3.",
+          "target": "odh-zookeeper-voter-zk3.service"
+        },
+        {
+          "principal": "b",
+          "purpose": "Start and stop the actuator unit that runs zookeeper-setquota on zk1.",
+          "target": "odh-zookeeper-actuator-zookeeper-setquota@zk1.service"
+        },
+        {
+          "principal": "b",
+          "purpose": "Start and stop the actuator unit that runs zookeeper-setquota on zk2.",
+          "target": "odh-zookeeper-actuator-zookeeper-setquota@zk2.service"
+        },
+        {
+          "principal": "b",
+          "purpose": "Start and stop the actuator unit that runs zookeeper-setquota on zk3.",
+          "target": "odh-zookeeper-actuator-zookeeper-setquota@zk3.service"
+        }
+      ],
+      "ha": [
+        {
+          "prerequisite": "quorum_of_voters",
+          "description": "At least two of the three voters answer the client protocol before the ensemble admits reads and writes."
+        },
+        {
+          "prerequisite": "distinct_hosts",
+          "description": "Every voter instance is placed on a different host, so the loss of one host leaves a quorum."
+        },
+        {
+          "prerequisite": "odd_voter_count",
+          "description": "The ensemble keeps an odd number of voters so a partition leaves one majority."
+        }
+      ]
+    }
+  ]
+}

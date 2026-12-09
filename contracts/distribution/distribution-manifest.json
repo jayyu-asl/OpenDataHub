@@ -356,14 +356,79 @@
       ]
     }
   ],
+  "definitions": [
+    {
+      "id": "airflow",
+      "major": 1,
+      "adapter": {
+        "id": "airflow",
+        "major": 1
+      },
+      "document": "sha256:2b2a2b1ddf4fb7742492a928560f2532cf5ae7ce904242163169ff0507a9d0f5"
+    },
+    {
+      "id": "hdfs",
+      "major": 1,
+      "adapter": {
+        "id": "hdfs",
+        "major": 1
+      },
+      "document": "sha256:0d16d19ee0407047c9b57378a8557b637d57f958aa01f1a1a5746ef3114d4cae"
+    },
+    {
+      "id": "hive",
+      "major": 1,
+      "adapter": {
+        "id": "hive",
+        "major": 1
+      },
+      "document": "sha256:db42cef243d4342cadbb604d6ed5d922c0cc85ec1a45875dba961975e4c9e72e"
+    },
+    {
+      "id": "ranger",
+      "major": 1,
+      "adapter": {
+        "id": "ranger",
+        "major": 1
+      },
+      "document": "sha256:ad9545d7b3899e0bb37b179f77edaa9669cdbc3410a9adba43ec2d6d6f374b52"
+    },
+    {
+      "id": "trino",
+      "major": 1,
+      "adapter": {
+        "id": "trino",
+        "major": 1
+      },
+      "document": "sha256:6a86aefc3eb5d55b292fada6a119555a4f695dabd533f8e07eae22dde131ea13"
+    },
+    {
+      "id": "yarn",
+      "major": 1,
+      "adapter": {
+        "id": "yarn",
+        "major": 1
+      },
+      "document": "sha256:94793915b23abccc5c9782e504db0f8511dc8b9237362c9b352b14688b8114c2"
+    },
+    {
+      "id": "zookeeper",
+      "major": 1,
+      "adapter": {
+        "id": "zookeeper",
+        "major": 1
+      },
+      "document": "sha256:a6a124f887034edd68c3aa58cb4661e501af17ebbb833d8a0486fa0398974e77"
+    }
+  ],
   "placed_documents": [
     {
       "id": "role-manifest",
-      "digest": "sha256:9040a8cbae030dc4a85e0260a2b0a41ba97e9aec36ebd840ea9e08a94cb07e03"
+      "digest": "sha256:9fdae12b0605c68950ae89ffe20faed4206a3bff3d470f626c4abd97c76b33f9"
     },
     {
       "id": "role-manifest-schema",
-      "digest": "sha256:3f2886db3449182d5595292d44dc9613adb338e47b8f2b9ffecb5c352fa46450"
+      "digest": "sha256:6e05b154a0d8f113174a6a93dcd0ef6919fc91256be1c67ebbc0e56f4c3bde9d"
     }
   ]
 }

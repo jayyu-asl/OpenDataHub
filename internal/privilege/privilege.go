@@ -213,6 +213,9 @@ func (b *builder) listA() error {
 	if err := b.managementInstallation(); err != nil {
 		return err
 	}
+	if err := b.configurationDistribution(); err != nil {
+		return err
+	}
 	if err := b.payloadInstallation(); err != nil {
 		return err
 	}
@@ -444,6 +447,24 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 		home := HomeEntry(family.Account, family.Group, homePath)
 		home.Note = fmt.Sprintf("Creates the home directory %s of %s once, when the account is created.", homePath, family.Account)
 		b.add(PrincipalA, home)
+	}
+	return nil
+}
+
+func (b *builder) configurationDistribution() error {
+	for _, family := range b.manifest.Families {
+		for _, role := range family.Roles {
+			for _, file := range role.ConfigurationFiles {
+				b.add(PrincipalA, entry.Entry{
+					Command: entry.InstallPath,
+					Arguments: []string{
+						"-m", file.Mode, "-o", file.Owner, "-g", file.Group,
+						b.manifest.ConfigurationStagingPath(family.Family, role.Role, file.Path), file.Path,
+					},
+					Note: fmt.Sprintf("Installs the rendered %s of the %s role from the literal staging path principal A wrote, so one configuration change carries no wildcard.", file.Path, role.Role),
+				})
+			}
+		}
 	}
 	return nil
 }

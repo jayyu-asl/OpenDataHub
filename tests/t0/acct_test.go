@@ -102,8 +102,8 @@ func runACCT(t *testing.T) {
 	if !declared {
 		t.Fatalf("the role manifest declares no %s/%s", acctOther, acctOtherID)
 	}
-	primaryFamily := manifest.Families[0]
-	otherFamily := manifest.Families[1]
+	primaryFamily := declaredFamily(t, manifest, primary)
+	otherFamily := declaredFamily(t, manifest, other)
 	primaryID := manifest.InstanceID(t0Cluster, primary)
 	otherID := manifest.InstanceID(t0Cluster, other)
 	primaryRef := acctRole + "/" + t0HostName + "/" + primaryID

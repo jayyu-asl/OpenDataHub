@@ -56,6 +56,30 @@ _Avoid_: Managed Service (when referring to only one deployed role)
 A shared configuration baseline for instances of the same Service Role within a Managed Service.
 _Avoid_: Host Group, Authorization Group
 
+**Native Snippet**:
+One key and one value entered for one Service Role Instance above the Role Configuration Group's baseline and overrides, validated against the same typed surface a modelled value is, tagged native wherever it is shown and recorded as native in the audit. It carries no file, no path to import and no free-form command: a whole configuration file has no entry point.
+_Avoid_: advanced override (when implying it is unvalidated), custom configuration file, escape hatch
+
+**Desired Configuration State**:
+The digest of each configuration file the recorded version of a Role Configuration Group renders for one Service Role Instance, before anything is placed on a host.
+_Avoid_: Target configuration (when implying the value on the host), current configuration
+
+**Distributed Configuration State**:
+The digest of each configuration file principal A placed on the host for that Service Role Instance, staged under principal A's home and installed from there through the emitted literal entry.
+_Avoid_: Installed configuration (when implying the file is what the process serves), applied configuration
+
+**Effective Configuration State**:
+What the host has: the digest read back from the configuration file, together with the component's own report where the definition declares an `effective_probe`, and `report: none` where it does not. It is never inferred from staleness.
+_Avoid_: Live configuration (when the process has not restarted yet), running configuration
+
+**Configuration Drift**:
+One configuration file of one Service Role Instance whose observed digest differs from the digest that change version distributed. It is recorded per instance and file with the expected and the observed digest, detected by every verification and on demand, and restored only by an explicit action that names the observed digest it approves, carries its own operation and its own audit record. A distribution refuses while drift is open.
+_Avoid_: change (which is a recorded version), out of sync, config error
+
+**Pending Restart**:
+The state of a Service Role Instance whose configuration has been distributed but whose restart has not been observed. It stays true until the Agent's restart intent completes, and a query says so instead of reporting the change as done.
+_Avoid_: Applied (when the process still serves the old configuration), in flight
+
 **Service Adoption**:
 The explicit entry of an existing service into the Data Hub's lifecycle-management responsibility under supported compatibility conditions.
 _Avoid_: Service Connection (when implying adoption rather than access)
@@ -85,7 +109,7 @@ A per-target number that increases only when ownership of a Target Intent moves,
 _Avoid_: Attempt Number (when implying mere counting rather than exclusion of stale authority)
 
 **Observation**:
-A recorded native fact about a target's actual state, attributed to the source that observed it at a recorded time, from which a management outcome is decided.
+A recorded native fact about a target's actual state, attributed to the source that observed it at a recorded time, from which a management outcome is decided. It is one type wherever it appears: the value an Adapter returns, the evidence an Operation Attempt records and the row the operation record carries are the same Observation — operation, probe, observed state, whether the declared success probe is satisfied, and the digest of the evidence — so evidence is never translated between them.
 _Avoid_: Result, Status (when implying the reply to a command rather than observed state)
 
 **Unresolved Outcome**:
@@ -155,6 +179,14 @@ _Avoid_: Superuser (when implying one specific account), administrator
 **Role Manifest**:
 The versioned declaration of role families, the fixed instance vocabulary, variable-count roles, paths, package references and native actions, from which the privilege lists, the unit files, the coverage check, privilege preflight and the handoff packet are all derived. It names artifacts by reference and never pins an artifact identity.
 _Avoid_: Host Contract Manifest (the separate prepared-host evidence document), Role Configuration Group
+
+**Adapter**:
+The compiled Go implementation of the operation contract for one Component Definition at one definition major: install, configure, observe, drain, change, adopt, offboard and the declaration of recovery prerequisites. It receives a typed request and a Target, and returns an Observation or a typed refusal. It never writes terminal state, never retries, never decides and keeps nothing in the management database; it is selected by definition identity and major and is rebuilt with the Manager rather than loaded.
+_Avoid_: Plugin, Driver (when implying dynamic loading or a per-component contract)
+
+**Component Definition**:
+The versioned declarative document that describes one Managed Service at one definition major: its Service Roles, fixed instance vocabulary or variable-count families, packages and their source repository, directories with owner, group and mode, units with their account and dependencies, configuration templates and the typed surface they expose, probes, native actions paired with their actuators, effect classes, declared HA prerequisites and the privilege entries its roles need. It is validated against one published schema at build time and again when a Manager loads it, and a major the Manager does not implement is refused rather than read. It names artifacts by id and pins no identity; the Role Manifest is generated from it and the Distribution Manifest pins which definition at which major pairs with which adapter.
+_Avoid_: Role Manifest (which is generated from definitions), Distribution Manifest (which pins identities), component configuration file
 
 **Instance Vocabulary**:
 The fixed product set of role instance identifiers, so that units and actuator units stay literal in one shared privilege list even though placement is free. A role whose instance count varies with the deployment shape is outside it and is admitted only through a declared family wildcard.

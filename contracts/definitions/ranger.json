@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "id": "ranger",
+  "service": "Apache Ranger Admin",
+  "artifact": "ranger",
+  "adapter": {
+    "id": "ranger",
+    "major": 1
+  },
+  "packages": {
+    "source": "odh-offline",
+    "names": [
+      "ranger"
+    ]
+  },
+  "roles": [
+    {
+      "role": "ranger-admin",
+      "authority": "data_plane",
+      "account": {
+        "name": "odh-ranger",
+        "group": "odh-ranger",
+        "creation": "odh_created",
+        "home_required": false
+      },
+      "instances": {
+        "kind": "fixed",
+        "values": [
+          "rng1",
+          "rng2"
+        ]
+      },
+      "directories": [
+        {
+          "path": "/etc/ranger/ranger-admin/conf",
+          "owner": "root",
+          "group": "root",
+          "mode": "0755",
+          "mount": "local"
+        },
+        {
+          "path": "/var/log/odh-ranger",
+          "owner": "odh-ranger",
+          "group": "odh-ranger",
+          "mode": "0750",
+          "mount": "local"
+        }
+      ],
+      "units": [],
+      "configuration": {
+        "files": [],
+        "surface": [],
+        "constraints": []
+      },
+      "probes": [],
+      "actions": [],
+      "privileges": [],
+      "ha": []
+    }
+  ]
+}

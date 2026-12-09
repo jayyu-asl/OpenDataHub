@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "id": "hive",
+  "service": "Apache Hive Metastore",
+  "artifact": "hive",
+  "adapter": {
+    "id": "hive",
+    "major": 1
+  },
+  "packages": {
+    "source": "odh-offline",
+    "names": [
+      "hive"
+    ]
+  },
+  "roles": [
+    {
+      "role": "hive-metastore",
+      "authority": "data_plane",
+      "account": {
+        "name": "odh-hms",
+        "group": "odh-hms",
+        "creation": "odh_created",
+        "home_required": false
+      },
+      "instances": {
+        "kind": "fixed",
+        "values": [
+          "hms1",
+          "hms2"
+        ]
+      },
+      "directories": [
+        {
+          "path": "/etc/hive/hive-metastore/conf",
+          "owner": "root",
+          "group": "root",
+          "mode": "0755",
+          "mount": "local"
+        },
+        {
+          "path": "/var/log/odh-hms",
+          "owner": "odh-hms",
+          "group": "odh-hms",
+          "mode": "0750",
+          "mount": "local"
+        }
+      ],
+      "units": [],
+      "configuration": {
+        "files": [],
+        "surface": [],
+        "constraints": []
+      },
+      "probes": [],
+      "actions": [],
+      "privileges": [],
+      "ha": []
+    }
+  ]
+}

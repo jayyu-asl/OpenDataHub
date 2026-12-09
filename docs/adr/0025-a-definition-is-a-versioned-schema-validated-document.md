@@ -1,0 +1,30 @@
+# A component definition is a versioned JSON document, validated at build and again at load
+
+- Status: accepted
+- Date: 2026-12-08
+
+One file declares one Managed Service. `contracts/definitions/definition.schema.json` is the JSON Schema 2020-12 document that fixes its shape, `contracts/definitions/<service>.json` is a definition, and `contracts/definitions/templates/<service>/…` holds the configuration templates it names. The document carries `schema_version`, which is the definition major, and `definition.SupportedMajor` is the single major this Manager implements: 1. Everything a Managed Service needs — its Service Roles, the fixed instance vocabulary or the variable-count families, packages and the offline repository they come from, directories with owner, group, mode and mount expectation, units with their account and dependencies, configuration templates with their typed surface, probes, native actions paired with their actuators, effect classes, declared HA prerequisites and the privilege entries the roles need — is declared there. Artifacts appear by id; the distribution manifest pins every identity, as ADR-0007 requires.
+
+The same schema is applied twice. Every shipped definition is validated against the committed schema by a Go test, so a document that does not satisfy its own contract fails the build and the failure names the file and the field. The Manager then validates the whole document again when it loads it, and refuses start-up rather than serve a definition it could not validate. Build-time validation catches a mistake before it is published; load-time validation is the only thing that protects a Manager from a definition directory it was handed at run time. Neither of them partially loads: a directory with one malformed document yields no definitions at all, so no consumer ever reads half a set.
+
+The major decides the schema before any field is interpreted. A document whose `schema_version` is not the supported major is refused with the required major and the present major both named, in structured parameters, and no attempt is made to read the rest of it. A definition format that a later release changes is therefore a new major, not a widened major 1, and a Manager that meets a major it does not implement says so instead of guessing. The compiled schema is held once per content digest and reused for every document and every later load, so the cost of validation does not grow with the number of definitions.
+
+Refusals are typed values in `internal/definition`: a stable snake_case code, the definition, the field and structured parameters. No consumer parses a message, and the prose in `Error()` exists for logs. Shape errors report the failing instance location — `roles[0].units[0].exec_start` — so the operator can open the document at the place that is wrong. The product-level cross-field rules (an actuator that composes a literal `ExecStart`, a path with an owner and a mode, an account created or admitted, template keys bound to the surface) are separate rules with their own codes in the same package, so the schema fixes the shape and the rules fix the meaning.
+
+Decided on [Spec ③ — the definition schema at major 1, validated at build and at load](https://github.com/jayyu-asl/OpenDataHub/issues/134), under [Spec ③ — Component definitions, adapters and declared configuration](https://github.com/jayyu-asl/OpenDataHub/issues/79) and the [R1 implementation tracker](https://github.com/jayyu-asl/OpenDataHub/issues/76).
+
+## Considered options
+
+1. **One versioned JSON Schema at major 1, applied at build and at load.** Chosen: the shape has exactly one home, a definition is reviewable as a document, the build gate and the load gate cannot disagree because they read the same schema, and an unimplemented major is a refusal rather than an undefined parse.
+2. **Go structs only, decoded with `encoding/json`.** Rejected: a struct tag cannot express a mode of four octal digits, a path that must stay literal, an action whose arguments must be an enumerated shape, or a field that must be absent for one instance kind and present for the other. Every such rule would become imperative code in the loader, and the document's contract would be visible only to someone reading that code.
+3. **A YAML or TOML document per component.** Rejected: the repository already validates its contracts as JSON with the standard-library-compatible `jsonschema` package, and a second serialisation would mean a second schema mechanism, a second set of validation messages and a second way to be strict about unknown keys.
+4. **A plugin format — an executable or a dynamically loaded module per component.** Rejected by the product rule that there is no plugin ABI and no uploaded adapter: a definition is data the Manager interprets, and the adapter that acts on it is compiled Go, pinned to the definition's major.
+5. **One schema per component.** Rejected: five schemas drift, and the loader would have to decide which schema a document belongs to before it knows what the document is. One schema at one major also makes "the schema is selected by the major" a statement about the definition, not about the component.
+
+## Consequences
+
+- A shipped definition that does not satisfy the committed schema fails `go test ./internal/definition/...` and names the file and the field; CI runs that test, so a bad definition never reaches a distribution.
+- The Manager validates the directory it is configured with before it opens the management database, so a refused definition is a start-up refusal with a named reason and nothing is served.
+- Nothing is partially loaded: a refused directory yields an empty registry, so no consumer can act on a subset.
+- A new definition major is a new document and a new loader branch; existing documents keep their major and are not rewritten in place.
+- The definition is the declaration, not the authority: it names artifacts and adapters by id, and the distribution manifest pins which document at which major pairs with which adapter.

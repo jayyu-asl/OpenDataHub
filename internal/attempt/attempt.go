@@ -14,6 +14,7 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/observation"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
@@ -55,10 +56,13 @@ const (
 	ReasonStopNotObserved = "stop_not_observed"
 	ReasonEvidenceEvicted = "evidence_evicted"
 
-	KindHostBootstrap       = "host_bootstrap"
-	KindHostRolePreparation = "host_role_preparation"
-	KindOfflineInstall      = "offline_install"
-	HolderManager           = "manager"
+	KindHostBootstrap             = "host_bootstrap"
+	KindHostRolePreparation       = "host_role_preparation"
+	KindOfflineInstall            = "offline_install"
+	KindConfigurationChange       = "configuration_change"
+	KindConfigurationDriftRestore = "configuration_drift_restore"
+	KindComponentOperation        = "component_operation"
+	HolderManager                 = "manager"
 
 	SourceAgent   = "agent"
 	SourceManager = "manager"
@@ -188,6 +192,7 @@ type ResultInput struct {
 	RefusalKind         string
 	Probe               string
 	ObservedState       string
+	Observation         *observation.Observation
 	MissingPrivileges   []string
 	EffectivePrivileges []string
 	Operation           string
@@ -245,11 +250,11 @@ WHERE (t.state = 'not_run'
   AND o.state IN ('approved', 'running', 'unresolved')`
 
 func ManagedKind(kind string) bool {
-	return kind == KindHostBootstrap || kind == KindHostRolePreparation || kind == KindOfflineInstall
+	return kind == KindHostBootstrap || kind == KindHostRolePreparation || kind == KindOfflineInstall || kind == KindComponentOperation || kind == KindConfigurationChange || kind == KindConfigurationDriftRestore
 }
 
 func managedKinds() string {
-	return "'" + KindHostBootstrap + "', '" + KindHostRolePreparation + "', '" + KindOfflineInstall + "'"
+	return "'" + KindHostBootstrap + "', '" + KindHostRolePreparation + "', '" + KindOfflineInstall + "', '" + KindComponentOperation + "', '" + KindConfigurationChange + "', '" + KindConfigurationDriftRestore + "'"
 }
 
 type intentRow struct {
