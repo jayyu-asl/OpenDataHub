@@ -79,11 +79,11 @@ func TestAnUndeclaredRoleIsRefusedBeforeAnyPlanExists(t *testing.T) {
 	}
 }
 
-func TestEveryEntryOnePlacementRequiresIsCarriedByTheEmittedListA(t *testing.T) {
+func TestEveryEntryOnePlacementRequiresIsCarriedByTheManagersList(t *testing.T) {
 	manifest, emitted := deployment(t)
-	list, declared := emitted.List(privilege.PrincipalA)
+	list, declared := emitted.List(rolemanifest.Manager)
 	if !declared {
-		t.Fatal("the emitted lists carry no List A")
+		t.Fatal("the emitted lists carry no manager's list")
 	}
 
 	placements, err := roleprep.Placements(manifest, cluster, []inventory.IntendedRole{
@@ -98,19 +98,19 @@ func TestEveryEntryOnePlacementRequiresIsCarriedByTheEmittedListA(t *testing.T) 
 		for _, directory := range placement.Directories {
 			command := privilege.DirectoryEntry(privilege.DirectoryPlacementOf(directory.Kind, placement.Account, placement.Group), directory.Path)
 			if !list.Admits(command.Text()) {
-				t.Fatalf("the emitted List A does not admit %q", command.Text())
+				t.Fatalf("the manager's list does not admit %q", command.Text())
 			}
 		}
 		home := privilege.HomeEntry(placement.Account, placement.Group, placement.Home)
 		if placement.HomeRequired && !list.Admits(home.Text()) {
-			t.Fatalf("the emitted List A does not admit the home entry %q", home.Text())
+			t.Fatalf("the manager's list does not admit the home entry %q", home.Text())
 		}
 	}
 }
 
 func TestTheConfigurationDirectoryOfAPlacementIsNeverOwnedByARoleAccount(t *testing.T) {
 	manifest, emitted := deployment(t)
-	list, _ := emitted.List(privilege.PrincipalA)
+	list, _ := emitted.List(rolemanifest.Manager)
 
 	placements, err := roleprep.Placements(manifest, cluster, []inventory.IntendedRole{
 		{Role: "namenode", Instance: "nn1"},
@@ -138,7 +138,7 @@ func TestTheConfigurationDirectoryOfAPlacementIsNeverOwnedByARoleAccount(t *test
 				}
 			}
 			if !found {
-				t.Fatalf("the emitted List A carries no entry for the configuration directory %s", directory.Path)
+				t.Fatalf("the manager's list carries no entry for the configuration directory %s", directory.Path)
 			}
 		}
 	}

@@ -5,6 +5,7 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/sudoers"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
 
 const listing = `Matching Defaults entries for odh-manager on node-a:
@@ -85,9 +86,9 @@ func TestAHostThatMayNotRunSudoCoversNothing(t *testing.T) {
 
 func TestAnEmittedListAdmitsOnlyTheCommandLinesItDeclares(t *testing.T) {
 	emitted := emit(t, starterSet(t))
-	list, declared := emitted.List(privilege.PrincipalA)
+	list, declared := emitted.List(rolemanifest.Manager)
 	if !declared {
-		t.Fatal("the emitted lists carry no List A")
+		t.Fatal("the emitted lists carry no manager's list")
 	}
 
 	admitted := []string{
@@ -97,7 +98,7 @@ func TestAnEmittedListAdmitsOnlyTheCommandLinesItDeclares(t *testing.T) {
 	}
 	for _, command := range admitted {
 		if !list.Admits(command) {
-			t.Fatalf("the emitted List A refuses %q", command)
+			t.Fatalf("the manager's list refuses %q", command)
 		}
 	}
 
@@ -108,11 +109,11 @@ func TestAnEmittedListAdmitsOnlyTheCommandLinesItDeclares(t *testing.T) {
 	}
 	for _, command := range refused {
 		if list.Admits(command) {
-			t.Fatalf("the emitted List A admits %q", command)
+			t.Fatalf("the manager's list admits %q", command)
 		}
 	}
 
-	if _, declared := emitted.List("c"); declared {
-		t.Fatal("the emitted lists carry a list for an undeclared principal")
+	if _, declared := emitted.List("operator"); declared {
+		t.Fatal("the emitted lists carry a list for an account key the manifest does not declare")
 	}
 }

@@ -135,9 +135,9 @@ func New(opts Options) (*Service, error) {
 		return nil, ErrNoMediaRoot
 	}
 
-	list, declared := opts.Emitted.List(privilege.PrincipalA)
+	list, declared := opts.Emitted.List(rolemanifest.Manager)
 	if !declared {
-		return nil, fmt.Errorf("delivery: the emitted lists carry no list for principal A")
+		return nil, fmt.Errorf("delivery: the emitted lists carry no manager's list")
 	}
 
 	pinned, err := distribution.Parse(opts.Verification.Source, opts.Verification.SchemaSource)

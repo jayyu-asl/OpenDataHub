@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-05
+- Vocabulary: ADR-0033 — List A is the manager's list, List B the agent's.
 
 Every directory the platform creates is now a literal path. Nothing it creates carries a wildcard, a cluster name or a role-instance id, so the shared List A names the same directories on every host and no entry needs a leaf the caller chooses. This records the layout decision taken for issue #127 ("Spec ② — decide the directory-creation wildcard under the declared role roots") and, with it, the resolution of issue #122 ("the configuration leaf `/etc/odh/roles/<role-instance-id>/conf/` can be created").
 

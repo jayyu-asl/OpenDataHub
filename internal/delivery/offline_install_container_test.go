@@ -142,9 +142,9 @@ func TestTheEmittedOfflineRepositoryEntryInstallsWithOutboundDenied(t *testing.T
 	if err != nil {
 		t.Fatalf("emit the shared lists: %v", err)
 	}
-	list, declared := emitted.List(privilege.PrincipalA)
+	list, declared := emitted.List(rolemanifest.Manager)
 	if !declared {
-		t.Fatal("the emitted lists carry no List A")
+		t.Fatal("the emitted lists carry no manager's list")
 	}
 
 	command := entry.Entry{
@@ -154,7 +154,7 @@ func TestTheEmittedOfflineRepositoryEntryInstallsWithOutboundDenied(t *testing.T
 		},
 	}
 	if !list.Admits(command.Text()) {
-		t.Fatalf("the emitted List A does not admit %q", command.Text())
+		t.Fatalf("the manager's list does not admit %q", command.Text())
 	}
 
 	installs := 0

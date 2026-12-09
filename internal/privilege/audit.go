@@ -20,9 +20,9 @@ func (b *builder) audit() error {
 	if err := b.auditManifest(); err != nil {
 		return err
 	}
-	for _, principal := range []string{PrincipalA, PrincipalB} {
-		for _, item := range b.lists[principal] {
-			if err := b.auditEntry(item); err != nil {
+	for _, key := range []string{rolemanifest.Manager, rolemanifest.Agent} {
+		for _, item := range b.lists[key] {
+			if err := b.auditEntry(key, item); err != nil {
 				return err
 			}
 		}
@@ -55,19 +55,19 @@ func (b *builder) auditManifest() error {
 		return refuse(RuleForbiddenArgument, "the offline repository is not a literal token: %s", b.manifest.OfflineRepository)
 	}
 
-	first, second := b.account(PrincipalA), b.account(PrincipalB)
+	first, second := b.account(rolemanifest.Manager), b.account(rolemanifest.Agent)
 	if !effect.Literal(first) || !effect.Literal(second) || first == second {
-		return refuse(RuleForbiddenPrincipal, "the two principals must be distinct literal accounts: %s, %s", first, second)
+		return refuse(RuleForbiddenAccount, "the manager and the agent must be distinct literal accounts: %s, %s", first, second)
 	}
 
-	principals := map[string]bool{first: true, second: true}
+	hostAccounts := map[string]bool{first: true, second: true}
 	for _, family := range b.manifest.Families {
-		if principals[family.Account] {
-			return refuse(RuleForbiddenPrincipal, "the family account %s is one of the two privileged principals", family.Account)
+		if hostAccounts[family.Account] {
+			return refuse(RuleForbiddenAccount, "the family account %s is one of the two host accounts", family.Account)
 		}
 		for _, role := range family.Roles {
 			if role.Authority != rolemanifest.AuthorityDataPlane && role.Authority != rolemanifest.AuthorityFoundation {
-				return refuse(RuleForbiddenAuthority, "the role %s of family %s carries the authority %q, which never reaches List B", role.Role, family.Family, role.Authority)
+				return refuse(RuleForbiddenAuthority, "the role %s of family %s carries the authority %q, which never reaches the agent's list", role.Role, family.Family, role.Authority)
 			}
 		}
 	}
@@ -77,8 +77,8 @@ func (b *builder) auditManifest() error {
 		}
 	}
 	for _, action := range b.manifest.NativeActions {
-		if principals[action.Account] {
-			return refuse(RuleForbiddenPrincipal, "the native action %s would run as the privileged principal %s", action.ID, action.Account)
+		if hostAccounts[action.Account] {
+			return refuse(RuleForbiddenAccount, "the native action %s would run as the host account %s", action.ID, action.Account)
 		}
 	}
 
@@ -100,12 +100,9 @@ func (b *builder) auditManifest() error {
 	return nil
 }
 
-func (b *builder) auditEntry(item Entry) error {
+func (b *builder) auditEntry(key string, item Entry) error {
 	if !admittedCommands[item.Command.Command] {
 		return refuse(RuleForbiddenCommand, "the entry names an executable outside the admitted installation and unit-control set: %s", item.Command.Command)
-	}
-	if item.Account != b.account(item.Principal) {
-		return refuse(RuleForbiddenPrincipal, "the entry %q is granted to %s, not to principal %s", item.Text(), item.Account, item.Principal)
 	}
 	if item.Note() == "" || strings.ContainsAny(item.Note(), "\n\r") {
 		return refuse(RuleMissingEffectNote, "the entry %q carries no one-line effect note", item.Text())
@@ -113,29 +110,29 @@ func (b *builder) auditEntry(item Entry) error {
 	if len(item.Command.Arguments) == 0 {
 		return refuse(RuleForbiddenArgument, "the entry %q carries no argument", item.Text())
 	}
-	if item.Command.Command == entry.DnfPath && item.Principal != PrincipalA {
-		return refuse(RuleForbiddenPrincipal, "the offline repository install is granted to principal %s", item.Principal)
+	if item.Command.Command == entry.DnfPath && key != rolemanifest.Manager {
+		return refuse(RuleForbiddenAccount, "the offline repository install is granted to the %s account", key)
 	}
-	if item.Principal == PrincipalB {
+	if key == rolemanifest.Agent {
 		if item.Command.Command != entry.SystemctlPath {
-			return refuse(RuleForbiddenCommand, "List B carries an installation command: %q", item.Text())
+			return refuse(RuleForbiddenCommand, "the agent's list carries an installation command: %q", item.Text())
 		}
 		if !contains(controlVerbs, item.Command.Arguments[0]) {
-			return refuse(RuleForbiddenCommand, "List B carries the verb %q: %q", item.Command.Arguments[0], item.Text())
+			return refuse(RuleForbiddenCommand, "the agent's list carries the verb %q: %q", item.Command.Arguments[0], item.Text())
 		}
 		if b.managementUnit(item.Command.Arguments[len(item.Command.Arguments)-1]) {
-			return refuse(RuleForbiddenAuthority, "List B carries the unit of a management role: %q", item.Text())
+			return refuse(RuleForbiddenAuthority, "the agent's list carries the unit of a management role: %q", item.Text())
 		}
 	}
 	for _, argument := range item.Command.Arguments {
-		if err := b.auditArgument(item, argument); err != nil {
+		if err := b.auditArgument(key, item, argument); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (b *builder) auditArgument(item Entry, argument string) error {
+func (b *builder) auditArgument(key string, item Entry, argument string) error {
 	if argument == "" {
 		return refuse(RuleForbiddenArgument, "the entry %q carries an empty argument", item.Text())
 	}
@@ -151,16 +148,16 @@ func (b *builder) auditArgument(item Entry, argument string) error {
 	if !strings.ContainsAny(argument, "*?[]") {
 		return nil
 	}
-	return b.auditWildcard(item, argument)
+	return b.auditWildcard(key, item, argument)
 }
 
-func (b *builder) auditWildcard(item Entry, argument string) error {
+func (b *builder) auditWildcard(key string, item Entry, argument string) error {
 	switch item.Command.Command {
 	case entry.SystemctlPath:
-		if item.Command.Arguments[0] == "enable" && item.Principal == PrincipalA && b.declaredUnitPattern(argument) {
+		if item.Command.Arguments[0] == "enable" && key == rolemanifest.Manager && b.declaredUnitPattern(argument) {
 			return nil
 		}
-		if item.Principal == PrincipalB && contains(controlVerbs, item.Command.Arguments[0]) && b.declaredUnitPattern(argument) {
+		if key == rolemanifest.Agent && contains(controlVerbs, item.Command.Arguments[0]) && b.declaredUnitPattern(argument) {
 			return nil
 		}
 	case entry.InstallPath:
@@ -168,7 +165,7 @@ func (b *builder) auditWildcard(item Entry, argument string) error {
 			return nil
 		}
 	case entry.DnfPath:
-		if item.Principal == PrincipalA && b.declares(rolemanifest.PositionOfflineRepositoryInstall) && (argument == "--disablerepo=*" || argument == "*") {
+		if key == rolemanifest.Manager && b.declares(rolemanifest.PositionOfflineRepositoryInstall) && (argument == "--disablerepo=*" || argument == "*") {
 			return nil
 		}
 	}

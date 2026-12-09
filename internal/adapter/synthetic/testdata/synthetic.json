@@ -107,17 +107,17 @@
       ],
       "privileges": [
         {
-          "principal": "a",
+          "account": "manager",
           "purpose": "Create the odh-synthetic account and group only when absent.",
           "target": "odh-synthetic"
         },
         {
-          "principal": "a",
+          "account": "manager",
           "purpose": "Create the literal worker configuration directory with its declared owner, group and mode.",
           "target": "/etc/synthetic/synthetic-worker/conf"
         },
         {
-          "principal": "b",
+          "account": "agent",
           "purpose": "Start and stop the worker unit of syn1.",
           "target": "odh-synthetic-worker-syn1.service"
         }

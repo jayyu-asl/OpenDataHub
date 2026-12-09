@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-04
+- Vocabulary: ADR-0033 — List A is the manager's list, List B the agent's.
 
 Host installation happens before an Agent exists on the target host, so it cannot be dispatched to one. The Manager therefore performs it itself: it connects to the host as principal A, the installation principal, over the verified SSH route, addressing the host by DNS name and refusing the connection before any effect when the presented SSH host key does not match the fingerprint recorded in inventory. Installation and declared change are executed this way, as A, over that route; routine role actions are not, because they are dispatched to an enrolled Agent running as principal B. There is no standalone installer, no second installation identity and no password authentication path.
 

@@ -54,16 +54,14 @@ func emit(t *testing.T, manifest rolemanifest.Manifest) privilege.Emitted {
 	return emitted
 }
 
-func listFor(t *testing.T, emitted privilege.Emitted, principal string) privilege.List {
+func listFor(t *testing.T, emitted privilege.Emitted, key string) privilege.List {
 	t.Helper()
 
-	for _, list := range emitted.Lists {
-		if list.Principal == principal {
-			return list
-		}
+	list, declared := emitted.List(key)
+	if !declared {
+		t.Fatalf("no %s list was emitted", key)
 	}
-	t.Fatalf("no list for principal %q", principal)
-	return privilege.List{}
+	return list
 }
 
 func requireLines(t *testing.T, body string, lines ...string) {
@@ -80,9 +78,9 @@ func requireLines(t *testing.T, body string, lines ...string) {
 	}
 }
 
-func TestListACarriesTheDeclaredAccountAndDirectoryEntriesOfOneFamily(t *testing.T) {
+func TestTheManagersListCarriesTheDeclaredAccountAndDirectoryEntriesOfOneFamily(t *testing.T) {
 	emitted := emit(t, starterSet(t))
-	list := listFor(t, emitted, "a")
+	list := listFor(t, emitted, rolemanifest.Manager)
 
 	requireLines(t, list.Sudoers,
 		"Defaults:odh-manager !requiretty",
@@ -94,9 +92,9 @@ func TestListACarriesTheDeclaredAccountAndDirectoryEntriesOfOneFamily(t *testing
 	)
 }
 
-func TestListBControlsTheDeclaredRoleUnitsWithTheAdmittedVerbs(t *testing.T) {
+func TestTheAgentsListControlsTheDeclaredRoleUnitsWithTheAdmittedVerbs(t *testing.T) {
 	emitted := emit(t, starterSet(t))
-	list := listFor(t, emitted, "b")
+	list := listFor(t, emitted, rolemanifest.Agent)
 
 	requireLines(t, list.Sudoers,
 		"Defaults:odh-agent !requiretty",
@@ -111,10 +109,10 @@ func TestListBControlsTheDeclaredRoleUnitsWithTheAdmittedVerbs(t *testing.T) {
 	)
 }
 
-func TestManagementRolesAreAbsentFromListB(t *testing.T) {
+func TestManagementRolesAreAbsentFromTheAgentsList(t *testing.T) {
 	manifest := starterSet(t)
 	emitted := emit(t, manifest)
-	list := listFor(t, emitted, "b")
+	list := listFor(t, emitted, rolemanifest.Agent)
 
 	managementUnits := make(map[string]bool, len(manifest.ManagementRoles))
 	for _, management := range manifest.ManagementRoles {
@@ -123,22 +121,22 @@ func TestManagementRolesAreAbsentFromListB(t *testing.T) {
 
 	for _, item := range list.Entries {
 		if item.Command.Command != "/usr/bin/systemctl" {
-			t.Fatalf("List B carries an installation command: %q", item.Text())
+			t.Fatalf("the agent's list carries an installation command: %q", item.Text())
 		}
 		for _, argument := range item.Command.Arguments {
 			if managementUnits[argument] {
-				t.Fatalf("List B carries the unit of a management role: %q", item.Text())
+				t.Fatalf("the agent's list carries the unit of a management role: %q", item.Text())
 			}
 		}
 		if item.Command.Arguments[0] == "enable" || item.Command.Arguments[0] == "daemon-reload" {
-			t.Fatalf("List B carries an installation verb: %q", item.Text())
+			t.Fatalf("the agent's list carries an installation verb: %q", item.Text())
 		}
 	}
 }
 
-func TestListACarriesTheDeclaredPayloadUnitAndPackageEntries(t *testing.T) {
+func TestTheManagersListCarriesTheDeclaredPayloadUnitAndPackageEntries(t *testing.T) {
 	emitted := emit(t, starterSet(t))
-	list := listFor(t, emitted, "a")
+	list := listFor(t, emitted, rolemanifest.Manager)
 
 	requireLines(t, list.Sudoers,
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/namenode/conf/",
@@ -159,7 +157,7 @@ func TestListACarriesTheDeclaredPayloadUnitAndPackageEntries(t *testing.T) {
 
 func TestOneBundleSharedByTwoFamiliesCarriesOneConfigurationInstallPerRoleAndOneUnitInstall(t *testing.T) {
 	emitted := emit(t, starterSet(t))
-	list := listFor(t, emitted, "a")
+	list := listFor(t, emitted, rolemanifest.Manager)
 
 	configuration := strings.Count(list.Sudoers, "/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/")
 	if configuration != 5 {
@@ -171,9 +169,9 @@ func TestOneBundleSharedByTwoFamiliesCarriesOneConfigurationInstallPerRoleAndOne
 	}
 }
 
-func TestListBStartsAndStopsEachActuatorUnitLiterally(t *testing.T) {
+func TestTheAgentsListStartsAndStopsEachActuatorUnitLiterally(t *testing.T) {
 	emitted := emit(t, starterSet(t))
-	list := listFor(t, emitted, "b")
+	list := listFor(t, emitted, rolemanifest.Agent)
 
 	requireLines(t, list.Sudoers,
 		"odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-hdfs-actuator-namenode-transition-to-active@nn1.service",
@@ -287,7 +285,7 @@ func TestEveryEmittedWildcardArgumentIsADeclaredShapeAndNoOtherIsEmitted(t *test
 				}
 				wildcards++
 				if argument == "*" {
-					if item.Command.Command != "/usr/bin/dnf" || list.Principal != "a" {
+					if item.Command.Command != "/usr/bin/dnf" || list.Account != "odh-manager" {
 						t.Fatalf("a bare wildcard is granted outside the offline repository install: %q", item.Text())
 					}
 					continue
@@ -309,7 +307,7 @@ func TestEveryEntryIsOneRootCommandAndArgumentVector(t *testing.T) {
 	for _, list := range emitted.Lists {
 		prefix := list.Account + " ALL=(root) NOPASSWD: "
 		for _, item := range list.Entries {
-			line := item.Line()
+			line := list.Line(item)
 			if !strings.HasPrefix(line, prefix) {
 				t.Fatalf("the entry %q does not run as root for %s", line, list.Account)
 			}
@@ -339,7 +337,7 @@ func TestEveryEntryCarriesOneEffectNoteInTheCompanionFile(t *testing.T) {
 
 	for _, list := range emitted.Lists {
 		if len(list.Entries) == 0 {
-			t.Fatalf("principal %s carries no entry", list.Principal)
+			t.Fatalf("the %s list carries no entry", list.Account)
 		}
 		for _, item := range list.Entries {
 			if item.Note() == "" {
@@ -364,9 +362,9 @@ func TestTheProductBuiltOfflineInstallArgvIsAdmittedByTheEmittedEntry(t *testing
 	if err != nil {
 		t.Fatalf("emit the shared lists: %v", err)
 	}
-	list, declared := emitted.List(privilege.PrincipalA)
+	list, declared := emitted.List(rolemanifest.Manager)
 	if !declared {
-		t.Fatal("the emitted lists carry no List A")
+		t.Fatal("the emitted lists carry no manager's list")
 	}
 
 	packages := []string{"odh-hdfs", "odh-yarn", "odh-zookeeper"}
@@ -377,7 +375,7 @@ func TestTheProductBuiltOfflineInstallArgvIsAdmittedByTheEmittedEntry(t *testing
 		}, packages...),
 	}
 	if !list.Admits(command.Text()) {
-		t.Fatalf("the emitted List A does not admit the argv the product builds: %q", command.Text())
+		t.Fatalf("the manager's list does not admit the argv the product builds: %q", command.Text())
 	}
 }
 

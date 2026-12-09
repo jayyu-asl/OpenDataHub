@@ -2,6 +2,7 @@
 
 - Status: superseded by ADR-0018
 - Date: 2026-12-05
+- Vocabulary: ADR-0033 — List A is the manager's list, List B the agent's.
 
 The spec admits three wildcard positions: the variable-count role unit, the bundle subtree install and the offline repository install. The host contract's own List A carries a fourth shape — `install -d` with a wildcard on the leaf below a literal declared root, `/var/lib/odh/roles/*`, `/var/log/odh/roles/*` and `/etc/odh/roles/*` — from ADR-0013, plus the `/etc/odh/roles/*/conf/` destination the bundle configuration entry installs into. A review found the gap between the two: the shape was emitted and audited but absent from the role manifest's `wildcards[]`, so the declaration did not match the emission and a generator change that added a shape would have been invisible.
 

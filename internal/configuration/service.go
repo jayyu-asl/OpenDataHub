@@ -73,7 +73,7 @@ type Service struct {
 	dial           steprun.Dialer
 	sshKeyPath     string
 	port           int
-	principalA     string
+	managerAccount string
 	observation    ObservationBinder
 	epoch          EpochAuthority
 	now            func() time.Time
@@ -101,7 +101,7 @@ func New(opts Options) (*Service, error) {
 		now:            opts.Now,
 	}
 	if opts.Manifest != nil {
-		service.principalA = opts.Manifest.Principals[privilege.PrincipalA].Account
+		service.managerAccount = opts.Manifest.Accounts[rolemanifest.Manager].Name
 	}
 	service.open = opts.OpenRoute
 	if service.open == nil {
@@ -598,10 +598,6 @@ func refusalOf(err error) error {
 }
 
 func listOf(emitted privilege.Emitted) privilege.List {
-	for _, list := range emitted.Lists {
-		if list.Principal == privilege.PrincipalA {
-			return list
-		}
-	}
-	return privilege.List{}
+	list, _ := emitted.List(rolemanifest.Manager)
+	return list
 }

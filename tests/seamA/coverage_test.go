@@ -53,10 +53,11 @@ func deploymentEmitted(t *testing.T) privilege.Emitted {
 	return emitted
 }
 
-func withoutEntry(emitted privilege.Emitted, principal string, text string) privilege.Emitted {
+func withoutEntry(emitted privilege.Emitted, key string, text string) privilege.Emitted {
+	selected, declared := emitted.List(key)
 	lists := make([]privilege.List, 0, len(emitted.Lists))
 	for _, list := range emitted.Lists {
-		if list.Principal == principal {
+		if declared && list.Account == selected.Account {
 			kept := make([]privilege.Entry, 0, len(list.Entries))
 			for _, item := range list.Entries {
 				if item.Text() == text {
@@ -174,9 +175,9 @@ func listCounts(t *testing.T, report map[string]any) map[string]int {
 	counts := map[string]int{}
 	for _, item := range list {
 		entry := object(t, item)
-		principal, _ := entry["principal"].(string)
+		account, _ := entry["account"].(string)
 		entries, _ := entry["entries"].(float64)
-		counts[principal] = int(entries)
+		counts[account] = int(entries)
 	}
 	return counts
 }
@@ -199,10 +200,10 @@ func TestCoverageIsComputedForEveryIntendedRoleInstance(t *testing.T) {
 		if placements[0]["role"] != "datanode" || placements[0]["instance"] != "dn7" || placements[0]["unit"] != "odh-datanode-dn7.service" {
 			t.Fatalf("the variable-count placement = %v", placements[0])
 		}
-		if placements[1]["role"] != "manager" || placements[1]["principal"] != "a" || placements[1]["unit"] != "odh-manager.service" {
+		if placements[1]["role"] != "manager" || placements[1]["account"] != "odh-manager" || placements[1]["unit"] != "odh-manager.service" {
 			t.Fatalf("the management placement = %v", placements[1])
 		}
-		if placements[2]["role"] != "namenode" || placements[2]["principal"] != "b" || placements[2]["unit"] != "odh-namenode-nn1.service" {
+		if placements[2]["role"] != "namenode" || placements[2]["account"] != "odh-agent" || placements[2]["unit"] != "odh-namenode-nn1.service" {
 			t.Fatalf("the fixed placement = %v", placements[2])
 		}
 		for _, placement := range placements {
@@ -226,7 +227,7 @@ func TestCoverageIsComputedForEveryIntendedRoleInstance(t *testing.T) {
 		}
 
 		counts := listCounts(t, report)
-		if counts["a"] == 0 || counts["b"] == 0 {
+		if counts["odh-manager"] == 0 || counts["odh-agent"] == 0 {
 			t.Fatalf("list entry counts = %v, want both shared lists", counts)
 		}
 	})
@@ -292,7 +293,7 @@ func TestAnUncoveredRoleFailsTheDeploymentAtPlanTime(t *testing.T) {
 func TestARemovedListEntryFailsTheDeploymentAndNamesTheRole(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
-		reduced := withoutEntry(emitted, privilege.PrincipalB, "/usr/bin/systemctl start odh-namenode-nn1.service")
+		reduced := withoutEntry(emitted, rolemanifest.Agent, "/usr/bin/systemctl start odh-namenode-nn1.service")
 
 		f := newCoverageFixture(t, db, reduced)
 		token := operatorToken(t, f)
@@ -307,8 +308,8 @@ func TestARemovedListEntryFailsTheDeploymentAndNamesTheRole(t *testing.T) {
 		if gap["role"] != "namenode" || gap["instance"] != "nn1" || gap["reason"] != coverage.ReasonNoListEntry {
 			t.Fatalf("gap = %v", gap)
 		}
-		if gap["entry"] != "/usr/bin/systemctl start odh-namenode-nn1.service" || gap["principal"] != privilege.PrincipalB {
-			t.Fatalf("gap = %v, want the missing entry on List B", gap)
+		if gap["entry"] != "/usr/bin/systemctl start odh-namenode-nn1.service" || gap["account"] != "odh-agent" {
+			t.Fatalf("gap = %v, want the missing entry on the agent's list", gap)
 		}
 
 		refused := submit(t, f, token, clusterOperationsPath(clusterA), submitBody("key-removed", restartPlan()))
@@ -320,8 +321,8 @@ func TestARemovedListEntryFailsTheDeploymentAndNamesTheRole(t *testing.T) {
 		if got := count(t, db, "SELECT count(*) FROM operation"); got != 0 {
 			t.Fatalf("operations = %d, want none", got)
 		}
-		if got := listCounts(t, coverageReport(t, f, token)); got["b"] != len(reduced.Lists[1].Entries) {
-			t.Fatalf("List B entry count = %d, want %d", got["b"], len(reduced.Lists[1].Entries))
+		if got := listCounts(t, coverageReport(t, f, token)); got["odh-agent"] != len(reduced.Lists[1].Entries) {
+			t.Fatalf("agent's list entry count = %d, want %d", got["odh-agent"], len(reduced.Lists[1].Entries))
 		}
 	})
 }

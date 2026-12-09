@@ -253,7 +253,7 @@ func runDELIVOFF(t *testing.T) {
 	clearRecord(t, t0CaseDELIV)
 
 	_, manifest, _, _ := t0Emitted(t)
-	accountA := manifest.Principals[privilege.PrincipalA].Account
+	accountA := manifest.Accounts[rolemanifest.Manager].Name
 	buildT0Image(t, delivImage, delivDockerfile, delivFiles())
 
 	roleSource, err := os.ReadFile(roleManifestPath)
@@ -288,18 +288,18 @@ func runDELIVOFF(t *testing.T) {
 		if err != nil {
 			t.Fatalf("emit the shared lists of the pinned distribution: %v", err)
 		}
-		listA, declared := emitted.List(privilege.PrincipalA)
+		managersList, declared := emitted.List(rolemanifest.Manager)
 		if !declared {
-			t.Fatal("the emitted lists carry no List A")
+			t.Fatal("the emitted lists carry no manager's list")
 		}
-		listB, declared := emitted.List(privilege.PrincipalB)
+		agentsList, declared := emitted.List(rolemanifest.Agent)
 		if !declared {
-			t.Fatal("the emitted lists carry no List B")
+			t.Fatal("the emitted lists carry no agent's list")
 		}
 
 		container := startT0Container(t, delivImage, accountA)
-		container.installSudoers(listA.Account, listA.Sudoers)
-		container.installSudoers(listB.Account, listB.Sudoers)
+		container.installSudoers(managersList.Account, managersList.Sudoers)
+		container.installSudoers(agentsList.Account, agentsList.Sudoers)
 		if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {
 			t.Fatalf("visudo refused the emitted lists: %d (%s%s)", code, stdout, stderr)
 		}
@@ -413,8 +413,8 @@ func runDELIVOFF(t *testing.T) {
 			Command:   entry.DnfPath,
 			Arguments: []string{"-y", "--disablerepo=*", "--enablerepo=" + delivOSRepo, "install", delivOSPackage},
 		}
-		if listA.Admits(osEntry.Text()) {
-			t.Fatalf("the emitted List A admits the customer repository install %q", osEntry.Text())
+		if managersList.Admits(osEntry.Text()) {
+			t.Fatalf("the manager's list admits the customer repository install %q", osEntry.Text())
 		}
 		result, err := container.Run(context.Background(), osEntry.SudoArgv(), nil)
 		if err != nil {
@@ -497,7 +497,7 @@ func runDELIVOFF(t *testing.T) {
 		Substrate:          "containers on a developer workstation or CI, one management database process per engine and one container with real sudo, a signed stand-in offline repository and a separate customer repository, run with outbound connectivity denied; container behaviour is not the admitted operating system's behaviour",
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
-		WhatItProves:       "With outbound connectivity denied, the emitted offline-repository entry installs the signed ODH closure and its dependency as the principal A account while the customer operating-system package stays out of the closure and every repository file stays byte-identical, the placed role manifest and its schema are verified against the pinned digests before any package entry runs, the placed payload is verified against the pinned content digest before any entry runs and the emitted W2 entries then install the role configuration and the unit files after a role preparation created the destination, the activation states are recorded separately, and damaged media, a subset claiming the full distribution, a mismatched media revision, unpinned material and planted material are each refused and recorded.",
+		WhatItProves:       "With outbound connectivity denied, the emitted offline-repository entry installs the signed ODH closure and its dependency as the manager account while the customer operating-system package stays out of the closure and every repository file stays byte-identical, the placed role manifest and its schema are verified against the pinned digests before any package entry runs, the placed payload is verified against the pinned content digest before any entry runs and the emitted W2 entries then install the role configuration and the unit files after a role preparation created the destination, the activation states are recorded separately, and damaged media, a subset claiming the full distribution, a mismatched media revision, unpinned material and planted material are each refused and recorded.",
 		WhatItDoesNotProve: "The admitted operating system's package manager, repository or sudo behaviour, or any accepted-estate result: the closure, the repositories and the package names are stand-ins built inside the container image, the actual runtime identity of a running unit is not proved because the container carries no systemd as init, the signed distribution is a self-check fixture rather than a release, and no EL8 substrate is exercised here.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),

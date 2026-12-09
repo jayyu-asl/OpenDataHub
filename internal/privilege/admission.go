@@ -9,11 +9,10 @@ import (
 )
 
 type Control struct {
-	Verb      string
-	Unit      string
-	Declared  string
-	Principal string
-	Account   string
+	Verb     string
+	Unit     string
+	Declared string
+	Account  string
 }
 
 func (c Control) Entry() entry.Entry {
@@ -29,14 +28,13 @@ func (c Control) SudoArgv() []string {
 }
 
 type declaredControl struct {
-	verb      string
-	unit      string
-	principal string
-	account   string
+	verb    string
+	unit    string
+	account string
 }
 
 func (d declaredControl) control(unit string) Control {
-	return Control{Verb: d.verb, Unit: unit, Declared: d.unit, Principal: d.principal, Account: d.account}
+	return Control{Verb: d.verb, Unit: unit, Declared: d.unit, Account: d.account}
 }
 
 type Admission struct {
@@ -71,15 +69,14 @@ func Admit(manifest rolemanifest.Manifest) Admission {
 }
 
 func declaredFor(manifest rolemanifest.Manifest, verb, unit, authority string) declaredControl {
-	principal := PrincipalB
+	key := rolemanifest.Agent
 	if authority == rolemanifest.AuthorityManagement {
-		principal = PrincipalA
+		key = rolemanifest.Manager
 	}
 	return declaredControl{
-		verb:      verb,
-		unit:      unit,
-		principal: principal,
-		account:   manifest.Principals[principal].Account,
+		verb:    verb,
+		unit:    unit,
+		account: manifest.Accounts[key].Name,
 	}
 }
 
