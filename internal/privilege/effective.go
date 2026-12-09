@@ -31,9 +31,9 @@ func (l List) Admits(command string) bool {
 	return sudoers.Admits(entryTexts(l), command)
 }
 
-func (e Emitted) List(principal string) (List, bool) {
+func (e Emitted) List(key string) (List, bool) {
 	for _, list := range e.Lists {
-		if list.Principal == principal {
+		if list.key == key {
 			return list, true
 		}
 	}

@@ -65,7 +65,7 @@ The digest of each configuration file the recorded version of a Role Configurati
 _Avoid_: Target configuration (when implying the value on the host), current configuration
 
 **Distributed Configuration State**:
-The digest of each configuration file principal A placed on the host for that Service Role Instance, staged under principal A's home and installed from there through the emitted literal entry.
+The digest of each configuration file the manager placed on the host for that Service Role Instance, staged under the manager's home and installed from there through the emitted literal entry.
 _Avoid_: Installed configuration (when implying the file is what the process serves), applied configuration
 
 **Effective Configuration State**:
@@ -216,24 +216,24 @@ _Avoid_: bundle version, distribution version
 An SPDX inventory, a vulnerability check or a checksum set carried with a Component Bundle. It supports integrity and inventory review and never establishes legal clearance, source fulfilment or a certified path.
 _Avoid_: clearance, certification, compliance evidence
 
-**Principal A**:
-The installation principal on a host: the account the Manager runs as and executes approved installation and declared change with, over the verified SSH route. Its privilege list carries package, account, directory, payload, configuration and unit installation, and the unit control of management roles.
-_Avoid_: root, installer account (when implying a second installation identity)
+**Manager Account**:
+The installation account on a host: the account the Manager process runs as and executes approved installation and declared change with, over the verified SSH route. Its privilege list carries package, account, directory, payload, configuration and unit installation, and the unit control of management roles.
+_Avoid_: root, installer account (when implying a second installation identity), the retired principal word ([ADR-0033](docs/adr/0033-the-two-host-accounts-are-the-manager-and-the-agent.md))
 
-**Principal B**:
-The non-root system account the Agent runs as on every managed host. Its privilege list carries routine unit control of data-plane and foundation roles and of the admitted actuator units, and never inherits Principal A's installation authority or the unit of a management role.
-_Avoid_: Agent root, per-family principal
+**Agent Account**:
+The non-root system account the Agent process runs as on every managed host. Its privilege list carries routine unit control of data-plane and foundation roles and of the admitted actuator units, and never inherits the manager's installation authority or the unit of a management role.
+_Avoid_: Agent root, per-family account, the retired principal word ([ADR-0033](docs/adr/0033-the-two-host-accounts-are-the-manager-and-the-agent.md))
 
-**List A**:
-The single privilege list of Principal A, generated from the role manifest and identical on every host of a Customer Deployment, granting installation, declared change and the unit control of management roles.
-_Avoid_: per-host list, installer sudoers
+**Manager's List**:
+The single privilege list of the manager account, generated from the role manifest and identical on every host of a Customer Deployment, granting installation, declared change and the unit control of management roles.
+_Avoid_: per-host list, installer sudoers, the retired letter names ([ADR-0033](docs/adr/0033-the-two-host-accounts-are-the-manager-and-the-agent.md))
 
-**List B**:
-The single privilege list of Principal B, generated from the role manifest and identical on every host of a Customer Deployment, granting routine unit control of data-plane and foundation roles and of the admitted actuator units.
-_Avoid_: per-host list, agent sudoers
+**Agent's List**:
+The single privilege list of the agent account, generated from the role manifest and identical on every host of a Customer Deployment, granting routine unit control of data-plane and foundation roles and of the admitted actuator units.
+_Avoid_: per-host list, agent sudoers, the retired letter names ([ADR-0033](docs/adr/0033-the-two-host-accounts-are-the-manager-and-the-agent.md))
 
 **Privilege Entry**:
-One literal command and argument vector a principal may run as root without a password, emitted from the role manifest into that principal's list. The command the Agent executes is this entry, character for character.
+One literal command and argument vector a host account may run as root without a password, emitted from the role manifest into that account's list. The command the Agent executes is this entry, character for character.
 _Avoid_: sudo rule, template, privileged helper
 
 **Effect Note**:
@@ -249,11 +249,11 @@ The computed property that every Service Role Instance a Customer Deployment int
 _Avoid_: privilege preflight (which reads what a host actually grants), permission check
 
 **Effective Privileges**:
-What a host's own security policy actually grants one principal at the moment it is read, obtained by listing them without running anything. A listing that cannot be read is a gap, never coverage.
+What a host's own security policy actually grants one account at the moment it is read, obtained by listing them without running anything. A listing that cannot be read is a gap, never coverage.
 _Avoid_: Privilege Coverage (which is computed from the Role Manifest), sudo rights
 
 **Privilege Preflight**:
-The read of a host's Effective Privileges for Principal B and their comparison with the entries the Role Manifest requires for that host's Intended Roles, reported before the first operation runs. A missing entry blocks only the affected role and names the exact line to add; a gap is a report, never a workaround.
+The read of a host's Effective Privileges for the agent account and their comparison with the entries the Role Manifest requires for that host's Intended Roles, reported before the first operation runs. A missing entry blocks only the affected role and names the exact line to add; a gap is a report, never a workaround.
 _Avoid_: Privilege Coverage, Host Contract Manifest check (the separate prepared-host evidence document)
 
 **Offline Repository**:
@@ -273,7 +273,7 @@ A document a Platform Distribution places on a host — today the Role Manifest 
 _Avoid_: staged file, configuration file, host contract manifest
 
 **Bootstrap**:
-The Manager-led preparation of one inventory host over SSH as Principal A with the host key pinned to the inventory fingerprint, ending in an enrolled Agent. It is a Management Operation like any other: an approved plan, per-target intents, observations and audit, and it never mutates a target without an approved record.
+The Manager-led preparation of one inventory host over SSH as the manager account with the host key pinned to the inventory fingerprint, ending in an enrolled Agent. It is a Management Operation like any other: an approved plan, per-target intents, observations and audit, and it never mutates a target without an approved record.
 _Avoid_: installation, provisioning, onboarding
 
 **Role Preparation**:

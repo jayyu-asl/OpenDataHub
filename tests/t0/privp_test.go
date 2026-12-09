@@ -98,7 +98,7 @@ func buildSudoContainer(t *testing.T, account string) *sudoContainer {
 	return &sudoContainer{t: t, image: preflightImage, account: account, staging: artifacts}
 }
 
-func emittedListB(t *testing.T) (privilege.List, rolemanifest.Manifest) {
+func emittedAgentsList(t *testing.T) (privilege.List, rolemanifest.Manifest) {
 	t.Helper()
 
 	manifest, err := rolemanifest.Load(roleManifestPath, roleSchemaPath)
@@ -113,13 +113,11 @@ func emittedListB(t *testing.T) (privilege.List, rolemanifest.Manifest) {
 	if err != nil {
 		t.Fatalf("emit the shared lists: %v", err)
 	}
-	for _, list := range emitted.Lists {
-		if list.Principal == privilege.PrincipalB {
-			return list, manifest
-		}
+	list, declared := emitted.List(rolemanifest.Agent)
+	if !declared {
+		t.Fatal("the emitted lists carry no agent's list")
 	}
-	t.Fatal("the emitted lists carry no List B")
-	return privilege.List{}, manifest
+	return list, manifest
 }
 
 func withoutLine(sudoers string, text string) string {
@@ -239,8 +237,8 @@ func preflightReport(t *testing.T, f *fixture, token string, hostID string) map[
 func runPRIVP(t *testing.T) {
 	clearRecord(t, t0CasePRIVP)
 
-	list, manifest := emittedListB(t)
-	account := manifest.Principals[privilege.PrincipalB].Account
+	list, manifest := emittedAgentsList(t)
+	account := manifest.Accounts[rolemanifest.Agent].Name
 	container := buildSudoContainer(t, account)
 	container.sudoers = list.Sudoers
 

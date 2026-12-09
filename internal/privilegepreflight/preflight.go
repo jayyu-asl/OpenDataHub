@@ -16,7 +16,6 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
-	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/sudoers"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
@@ -25,7 +24,7 @@ import (
 const (
 	ReasonNoListEntry           = coverage.ReasonNoListEntry
 	ReasonUndeclaredRole        = coverage.ReasonUndeclaredRole
-	ReasonPrincipalNotRead      = "principal_not_read"
+	ReasonManagerNotRead        = "manager_not_read"
 	ReasonNoEffectivePrivileges = effect.StateNoEffectivePrivileges
 	ReasonListingUnreadable     = effect.StateListingUnreadable
 
@@ -106,19 +105,18 @@ func Compare(manifest rolemanifest.Manifest, intended []coverage.Intended, read 
 
 		missing := []coverage.Gap{}
 		for _, required := range placement.Entries {
-			reason, present := admission(placement, read, required)
+			reason, present := admission(manifest, placement, read, required)
 			if present {
 				continue
 			}
 			missing = append(missing, coverage.Gap{
-				Role:      placement.Role,
-				Instance:  placement.Instance,
-				Unit:      placement.Unit,
-				Principal: placement.Principal,
-				Account:   placement.Account,
-				Hosts:     coverage.HostsOf(item),
-				Reason:    reason,
-				Entry:     required,
+				Role:     placement.Role,
+				Instance: placement.Instance,
+				Unit:     placement.Unit,
+				Account:  placement.Account,
+				Hosts:    coverage.HostsOf(item),
+				Reason:   reason,
+				Entry:    required,
 			})
 		}
 		if len(missing) == 0 {
@@ -129,9 +127,9 @@ func Compare(manifest rolemanifest.Manifest, intended []coverage.Intended, read 
 	return placements, gaps
 }
 
-func admission(placement coverage.Placement, read Read, required string) (string, bool) {
-	if placement.Principal != privilege.PrincipalB {
-		return ReasonPrincipalNotRead, false
+func admission(manifest rolemanifest.Manifest, placement coverage.Placement, read Read, required string) (string, bool) {
+	if placement.Account != manifest.Accounts[rolemanifest.Agent].Name {
+		return ReasonManagerNotRead, false
 	}
 	switch read.State {
 	case effect.StateNoEffectivePrivileges:
@@ -283,7 +281,7 @@ func (s *Service) Report(ctx context.Context, cluster, hostID string) (Report, e
 }
 
 func (s *Service) account() string {
-	return s.manifest.Principals[privilege.PrincipalB].Account
+	return s.manifest.Accounts[rolemanifest.Agent].Name
 }
 
 func (s *Service) epochValue() int64 {

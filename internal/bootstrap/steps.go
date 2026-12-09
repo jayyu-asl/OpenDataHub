@@ -64,11 +64,11 @@ func (r *runner) place(ctx context.Context, name string) *steprun.Result {
 			Stop:        true,
 		}
 	}
-	owner := ownerOf(r.manifest, placement.Principal)
+	owner := ownerOf(r.manifest, placement.Account)
 	command := entry.Entry{
 		Command: entry.InstallPath,
 		Arguments: []string{
-			"-m", placement.Mode, "-o", owner.Account, "-g", owner.Group,
+			"-m", placement.Mode, "-o", owner.Name, "-g", owner.Group,
 			stagingPath(r.manifest, name), placement.Destination,
 		},
 	}
@@ -77,7 +77,7 @@ func (r *runner) place(ctx context.Context, name string) *steprun.Result {
 	}
 
 	state, present, err := r.PathState(ctx, placement.Destination)
-	if err != nil || !present || state != owner.Account+":"+owner.Group+":"+trimMode(placement.Mode) {
+	if err != nil || !present || state != owner.Name+":"+owner.Group+":"+trimMode(placement.Mode) {
 		return &steprun.Result{
 			Outcome:     effect.OutcomeFailed,
 			RefusalKind: effect.RefusalWrongTargetState,
@@ -104,8 +104,8 @@ func (s *Service) execute(ctx context.Context, session *runner, input RunInput, 
 
 	if !decided {
 		switch claimed.Instance {
-		case StepPrincipals:
-			result = session.principals(ctx)
+		case StepAccounts:
+			result = session.accounts(ctx)
 		case StepDirectories:
 			result = session.directories(ctx)
 		case StepAgentPackage:
@@ -165,11 +165,11 @@ func (s *Service) execute(ctx context.Context, session *runner, input RunInput, 
 	return result
 }
 
-func (r *runner) principals(ctx context.Context) steprun.Result {
-	principalA := ownerOf(r.manifest, privilege.PrincipalA)
-	principalB := ownerOf(r.manifest, privilege.PrincipalB)
+func (r *runner) accounts(ctx context.Context) steprun.Result {
+	manager := ownerOf(r.manifest, rolemanifest.Manager)
+	agent := ownerOf(r.manifest, rolemanifest.Agent)
 
-	present, _, err := r.AccountPresent(ctx, principalA.Account)
+	present, _, err := r.AccountPresent(ctx, manager.Name)
 	if err != nil {
 		return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 	}
@@ -177,18 +177,18 @@ func (r *runner) principals(ctx context.Context) steprun.Result {
 		return steprun.Result{
 			Outcome:     effect.OutcomeFailed,
 			RefusalKind: effect.RefusalWrongTargetState,
-			Reason:      ReasonPrincipalAAbsent,
+			Reason:      ReasonManagerAccountAbsent,
 			Observed:    effect.StateAbsent,
 			Stop:        true,
 		}
 	}
 
-	groupPresent, groupID, err := r.GroupPresent(ctx, principalB.Group)
+	groupPresent, groupID, err := r.GroupPresent(ctx, agent.Group)
 	if err != nil {
 		return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 	}
 
-	accountPresent, fields, err := r.AccountPresent(ctx, principalB.Account)
+	accountPresent, fields, err := r.AccountPresent(ctx, agent.Name)
 	if err != nil {
 		return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 	}
@@ -208,7 +208,7 @@ func (r *runner) principals(ctx context.Context) steprun.Result {
 	if !groupPresent {
 		if _, refusal := r.Privileged(ctx, entry.Entry{
 			Command:   entry.GroupaddPath,
-			Arguments: []string{"--system", principalB.Group},
+			Arguments: []string{"--system", agent.Group},
 		}); refusal != nil {
 			return *refusal
 		}
@@ -216,14 +216,14 @@ func (r *runner) principals(ctx context.Context) steprun.Result {
 	if _, refusal := r.Privileged(ctx, entry.Entry{
 		Command: entry.UseraddPath,
 		Arguments: []string{
-			"--system", "--no-create-home", "--gid", principalB.Group,
-			"--home-dir", principalB.Home, "--shell", entry.NologinShell, principalB.Account,
+			"--system", "--no-create-home", "--gid", agent.Group,
+			"--home-dir", agent.Home, "--shell", entry.NologinShell, agent.Name,
 		},
 	}); refusal != nil {
 		return *refusal
 	}
 
-	present, _, err = r.AccountPresent(ctx, principalB.Account)
+	present, _, err = r.AccountPresent(ctx, agent.Name)
 	if err != nil || !present {
 		return steprun.Result{
 			Outcome:     effect.OutcomeFailed,

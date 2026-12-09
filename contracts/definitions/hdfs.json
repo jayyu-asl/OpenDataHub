@@ -132,7 +132,7 @@
             "nn2"
           ],
           "effect_class": "safely_retransmittable",
-          "effect_note": "Re-reads the DataNode exclude file after principal A writes it.",
+          "effect_note": "Re-reads the DataNode exclude file after the manager writes it.",
           "actuator": {
             "executable": "bin/hdfs",
             "arguments": [

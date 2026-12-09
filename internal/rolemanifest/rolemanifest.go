@@ -11,8 +11,11 @@ import (
 )
 
 const (
-	SchemaVersion       = 1
+	SchemaVersion       = 2
 	InstancePlaceholder = "{instance}"
+
+	Manager = "manager"
+	Agent   = "agent"
 
 	AuthorityDataPlane  = "data_plane"
 	AuthorityFoundation = "foundation"
@@ -51,16 +54,16 @@ const (
 	RuleInstanceScope      = "instance_outside_role"
 	RuleFamilyWildcard     = "family_wildcard_required"
 	RuleForbiddenWildcard  = "forbidden_wildcard_position"
-	RulePrincipalIdentity  = "principal_is_component_identity"
+	RuleAccountIdentity    = "account_is_component_identity"
 	RuleDuplicate          = "duplicate_declaration"
 	RuleActionScope        = "action_outside_its_family"
 	RulePathTraversal      = "path_traversal"
-	RulePrincipalHome      = "principal_home_outside_the_home_root"
+	RuleAccountHome        = "account_home_outside_the_home_root"
 	RuleRootNesting        = "root_nested"
 	RuleBootstrapPath      = "bootstrap_path_undeclared"
 	RuleBootstrapPlacement = "bootstrap_placement_undeclared"
 	RuleBootstrapMode      = "bootstrap_mode_malformed"
-	RuleBootstrapPrincipal = "bootstrap_principal_unknown"
+	RuleBootstrapAccount   = "bootstrap_account_unknown"
 	RuleDefinitionAccount  = "definition_account_split"
 	RuleDefinitionActuator = "actuator_user_is_not_the_role_account"
 )
@@ -78,10 +81,10 @@ func refuse(rule, format string, args ...any) error {
 	return &Refusal{Rule: rule, Detail: fmt.Sprintf(format, args...)}
 }
 
-type Principal struct {
-	Account string `json:"account"`
-	Group   string `json:"group"`
-	Home    string `json:"home"`
+type Account struct {
+	Name  string `json:"name"`
+	Group string `json:"group"`
+	Home  string `json:"home"`
 }
 
 type Roots struct {
@@ -138,9 +141,9 @@ type ConfigurationFile struct {
 }
 
 type Privilege struct {
-	Principal string `json:"principal"`
-	Purpose   string `json:"purpose"`
-	Target    string `json:"target"`
+	Account string `json:"account"`
+	Purpose string `json:"purpose"`
+	Target  string `json:"target"`
 }
 
 type Role struct {
@@ -203,22 +206,22 @@ func (a NativeAction) ArgumentsFor(instance string) []string {
 }
 
 type Wildcard struct {
-	Position  string `json:"position"`
-	Role      string `json:"role,omitempty"`
-	Principal string `json:"principal,omitempty"`
+	Position string `json:"position"`
+	Role     string `json:"role,omitempty"`
+	Account  string `json:"account,omitempty"`
 }
 
 type BootstrapDirectory struct {
-	Path      string `json:"path"`
-	Mode      string `json:"mode"`
-	Principal string `json:"principal"`
+	Path    string `json:"path"`
+	Mode    string `json:"mode"`
+	Account string `json:"account"`
 }
 
 type BootstrapPlacement struct {
 	Name        string `json:"name"`
 	Destination string `json:"destination"`
 	Mode        string `json:"mode"`
-	Principal   string `json:"principal"`
+	Account     string `json:"account"`
 }
 
 type BootstrapAgent struct {
@@ -243,18 +246,18 @@ type Bootstrap struct {
 }
 
 type Manifest struct {
-	SchemaVersion      int                  `json:"schema_version"`
-	Principals         map[string]Principal `json:"principals"`
-	Roots              Roots                `json:"roots"`
-	RoleInstanceID     []string             `json:"role_instance_id"`
-	OfflineRepository  string               `json:"offline_repository"`
-	Artifacts          []Artifact           `json:"artifacts"`
-	InstanceVocabulary []string             `json:"instance_vocabulary"`
-	Families           []Family             `json:"families"`
-	ManagementRoles    []ManagementRole     `json:"management_roles"`
-	NativeActions      []NativeAction       `json:"native_actions"`
-	Wildcards          []Wildcard           `json:"wildcards"`
-	Bootstrap          Bootstrap            `json:"bootstrap"`
+	SchemaVersion      int                `json:"schema_version"`
+	Accounts           map[string]Account `json:"accounts"`
+	Roots              Roots              `json:"roots"`
+	RoleInstanceID     []string           `json:"role_instance_id"`
+	OfflineRepository  string             `json:"offline_repository"`
+	Artifacts          []Artifact         `json:"artifacts"`
+	InstanceVocabulary []string           `json:"instance_vocabulary"`
+	Families           []Family           `json:"families"`
+	ManagementRoles    []ManagementRole   `json:"management_roles"`
+	NativeActions      []NativeAction     `json:"native_actions"`
+	Wildcards          []Wildcard         `json:"wildcards"`
+	Bootstrap          Bootstrap          `json:"bootstrap"`
 }
 
 type Directory struct {
@@ -406,12 +409,12 @@ func (m Manifest) check() error {
 		}
 	}
 
-	for _, principal := range m.Principals {
-		if componentAccounts[principal.Account] {
-			return refuse(RulePrincipalIdentity, "a privileged principal would become a component identity: %s", principal.Account)
+	for _, account := range m.Accounts {
+		if componentAccounts[account.Name] {
+			return refuse(RuleAccountIdentity, "a host account would become a component identity: %s", account.Name)
 		}
 	}
-	if err := m.checkPrincipals(); err != nil {
+	if err := m.checkAccounts(); err != nil {
 		return err
 	}
 	if err := m.checkBootstrap(); err != nil {
@@ -436,8 +439,8 @@ func (m Manifest) check() error {
 		roles[management.Role] = roleEntry{role: Role{Role: management.Role, Authority: management.Authority, Instances: management.Instances}, management: &management}
 	}
 
-	if m.Principals["a"].Account == m.Principals["b"].Account {
-		return refuse(RulePrincipalIdentity, "principal A and principal B share one account: %s", m.Principals["a"].Account)
+	if m.Accounts[Manager].Name == m.Accounts[Agent].Name {
+		return refuse(RuleAccountIdentity, "the manager and the agent share one account: %s", m.Accounts[Manager].Name)
 	}
 
 	actions := make(map[string]bool, len(m.NativeActions))
@@ -486,18 +489,18 @@ func (m Manifest) check() error {
 	return m.checkDirectories()
 }
 
-func (m Manifest) checkPrincipals() error {
-	for _, name := range []string{"a", "b"} {
-		principal := m.Principals[name]
-		if !effect.Literal(principal.Account) || !effect.Literal(principal.Group) {
-			return refuse(RuleSchema, "principal %s carries an account or group that is not a literal token", name)
+func (m Manifest) checkAccounts() error {
+	for _, name := range []string{Manager, Agent} {
+		account := m.Accounts[name]
+		if !effect.Literal(account.Name) || !effect.Literal(account.Group) {
+			return refuse(RuleSchema, "the %s account carries a name or group that is not a literal token", name)
 		}
-		if principal.Home != m.Roots.Home+"/"+principal.Account {
-			return refuse(RulePrincipalHome, "principal %s carries the home %s, not %s/%s", name, principal.Home, m.Roots.Home, principal.Account)
+		if account.Home != m.Roots.Home+"/"+account.Name {
+			return refuse(RuleAccountHome, "the %s account carries the home %s, not %s/%s", name, account.Home, m.Roots.Home, account.Name)
 		}
 	}
-	if m.Principals["a"].Group == m.Principals["b"].Account || m.Principals["b"].Group == m.Principals["a"].Account {
-		return refuse(RulePrincipalIdentity, "one principal would become the group of the other")
+	if m.Accounts[Manager].Group == m.Accounts[Agent].Name || m.Accounts[Agent].Group == m.Accounts[Manager].Name {
+		return refuse(RuleAccountIdentity, "one host account would become the group of the other")
 	}
 	return nil
 }
@@ -530,7 +533,7 @@ func (m Manifest) checkBootstrap() error {
 		}
 		names[placement.Name] = true
 		destinations[placement.Destination] = true
-		if err := m.checkBootstrapPrincipal(placement.Principal); err != nil {
+		if err := m.checkBootstrapAccount(placement.Account); err != nil {
 			return err
 		}
 		if !validMode(placement.Mode) {
@@ -547,20 +550,20 @@ func (m Manifest) checkBootstrap() error {
 			return refuse(RuleBootstrapPlacement, "the agent names the placement %q, which is not declared", reference)
 		}
 	}
-	if owner, declared := directories[agent.StateDirectory]; !declared || owner != "b" {
-		return refuse(RuleBootstrapPath, "the agent state directory %s is not a directory principal B owns", agent.StateDirectory)
+	if owner, declared := directories[agent.StateDirectory]; !declared || owner != Agent {
+		return refuse(RuleBootstrapPath, "the agent state directory %s is not a directory the agent owns", agent.StateDirectory)
 	}
 	if !effect.Literal(agent.Package) || !effect.Literal(agent.EnrollmentUnit) {
 		return refuse(RuleSchema, "the agent package or enrollment unit is not a literal token")
 	}
-	if !m.declaredPrincipalPackage("b", agent.Package) {
-		return refuse(RuleUnknownArtifact, "the agent package %s is not a package of principal B's management role", agent.Package)
+	if !m.declaredAccountPackage(Agent, agent.Package) {
+		return refuse(RuleUnknownArtifact, "the agent package %s is not a package of the agent's management role", agent.Package)
 	}
 	return nil
 }
 
 func (m Manifest) checkBootstrapDirectory(directory BootstrapDirectory, declared map[string]string, staging bool) error {
-	if err := m.checkBootstrapPrincipal(directory.Principal); err != nil {
+	if err := m.checkBootstrapAccount(directory.Account); err != nil {
 		return err
 	}
 	if !validMode(directory.Mode) {
@@ -570,34 +573,34 @@ func (m Manifest) checkBootstrapDirectory(directory BootstrapDirectory, declared
 		return refuse(RuleDuplicate, "a bootstrap directory is declared twice: %s", directory.Path)
 	}
 	if staging {
-		home := m.Principals[directory.Principal].Home
+		home := m.Accounts[directory.Account].Home
 		if !strings.HasPrefix(directory.Path, home+"/") {
-			return refuse(RuleBootstrapPath, "the staging directory %s is not inside the home %s of principal %s", directory.Path, home, directory.Principal)
+			return refuse(RuleBootstrapPath, "the staging directory %s is not inside the home %s of the %s account", directory.Path, home, directory.Account)
 		}
-		declared[directory.Path] = directory.Principal
+		declared[directory.Path] = directory.Account
 		return nil
 	}
-	if directory.Path != m.Principals[directory.Principal].Home {
-		return refuse(RuleBootstrapPath, "the bootstrap directory %s is neither the staging directory nor the home of principal %s", directory.Path, directory.Principal)
+	if directory.Path != m.Accounts[directory.Account].Home {
+		return refuse(RuleBootstrapPath, "the bootstrap directory %s is neither the staging directory nor the home of the %s account", directory.Path, directory.Account)
 	}
-	declared[directory.Path] = directory.Principal
+	declared[directory.Path] = directory.Account
 	return nil
 }
 
-func (m Manifest) checkBootstrapPrincipal(principal string) error {
-	if principal != "a" && principal != "b" {
-		return refuse(RuleBootstrapPrincipal, "a bootstrap declaration names the principal %q", principal)
+func (m Manifest) checkBootstrapAccount(account string) error {
+	if account != Manager && account != Agent {
+		return refuse(RuleBootstrapAccount, "a bootstrap declaration names the account %q", account)
 	}
 	return nil
 }
 
-func (m Manifest) declaredPrincipalPackage(principal, id string) bool {
-	account, declared := m.Principals[principal]
-	if !declared {
+func (m Manifest) declaredAccountPackage(account, id string) bool {
+	declared, found := m.Accounts[account]
+	if !found {
 		return false
 	}
 	for _, management := range m.ManagementRoles {
-		if management.Account != account.Account {
+		if management.Account != declared.Name {
 			continue
 		}
 		for _, packageID := range management.Packages {
@@ -630,13 +633,13 @@ func validMode(mode string) bool {
 	return true
 }
 
-func (m Manifest) PrincipalRole(principal string) (RoleInstance, bool) {
-	account, declared := m.Principals[principal]
+func (m Manifest) AccountRole(name string) (RoleInstance, bool) {
+	account, declared := m.Accounts[name]
 	if !declared {
 		return RoleInstance{}, false
 	}
 	for _, instance := range m.RoleInstances() {
-		if instance.Management && instance.Account == account.Account {
+		if instance.Management && instance.Account == account.Name {
 			return instance, true
 		}
 	}

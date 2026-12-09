@@ -19,7 +19,7 @@ const (
 	BoundaryReviewedWidenings     = "reviewed_widenings_are_visible_in_the_emitted_list"
 	BoundaryNoNativeRollback      = "switching_bundles_establishes_no_rollback"
 	BoundaryPayloadBoundary       = "deployed_data_lives_outside_the_immutable_payload"
-	BoundaryPreconditions         = "principal_a_is_created_only_when_absent"
+	BoundaryPreconditions         = "the_manager_account_is_created_only_when_absent"
 	BoundaryIntegrityAids         = "scans_and_checksums_are_never_legal_clearance"
 
 	RiskWidestAdmission    = "w3_is_the_widest_admission"
@@ -109,7 +109,7 @@ func (s *Service) boundariesSection() Boundaries {
 			},
 			{
 				ID:        BoundaryPreconditions,
-				Statement: "The `odh-manager` package's `systemd-sysusers` declaration creates principal A's account only when it is absent and leaves an existing account untouched; the product never creates it over the verified SSH route, and the operator-prepared role data-path directory remains a precondition the platform does not create.",
+				Statement: "The `odh-manager` package's `systemd-sysusers` declaration creates the manager's account only when it is absent and leaves an existing account untouched; the product never creates it over the verified SSH route, and the operator-prepared role data-path directory remains a precondition the platform does not create.",
 			},
 			{
 				ID:        BoundaryIntegrityAids,

@@ -149,17 +149,17 @@ func TestARoleTheManifestDoesNotDeclareIsReportedRatherThanCovered(t *testing.T)
 	}
 }
 
-func TestAPlacementOnListAIsReportedAsUnreadByTheAgent(t *testing.T) {
+func TestAPlacementOnTheManagersListIsReportedAsUnreadByTheAgent(t *testing.T) {
 	manifest := starterSet(t)
 
 	_, gaps := privilegepreflight.Compare(manifest, []coverage.Intended{intended("manager", "")},
 		privilegepreflight.Read{State: effect.StateListed, Granted: []string{"/usr/bin/systemctl restart odh-manager.service"}})
 
 	if len(gaps) != 3 {
-		t.Fatalf("gaps = %+v, want every entry of the list principal B cannot read", gaps)
+		t.Fatalf("gaps = %+v, want every entry of the list the agent cannot read", gaps)
 	}
 	for _, gap := range gaps {
-		if gap.Reason != privilegepreflight.ReasonPrincipalNotRead || gap.Account != "odh-manager" {
+		if gap.Reason != privilegepreflight.ReasonManagerNotRead || gap.Account != "odh-manager" {
 			t.Fatalf("gap = %+v", gap)
 		}
 	}

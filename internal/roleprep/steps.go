@@ -116,8 +116,8 @@ func (r *runner) declaredGroups() map[string]bool {
 	for _, management := range r.manifest.ManagementRoles {
 		declared[management.Group] = true
 	}
-	for _, principal := range r.manifest.Principals {
-		declared[principal.Group] = true
+	for _, account := range r.manifest.Accounts {
+		declared[account.Group] = true
 	}
 	return declared
 }
@@ -190,8 +190,8 @@ func (r *runner) dataPathOf(placement Placement) (DataPath, bool) {
 }
 
 func (r *runner) accounts(ctx context.Context, placement Placement) steprun.Result {
-	principalA := r.manifest.Principals[privilege.PrincipalA]
-	present, _, err := r.AccountPresent(ctx, principalA.Account)
+	manager := r.manifest.Accounts[rolemanifest.Manager]
+	present, _, err := r.AccountPresent(ctx, manager.Name)
 	if err != nil {
 		return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 	}
@@ -199,7 +199,7 @@ func (r *runner) accounts(ctx context.Context, placement Placement) steprun.Resu
 		return steprun.Result{
 			Outcome:     effect.OutcomeFailed,
 			RefusalKind: effect.RefusalWrongTargetState,
-			Reason:      ReasonPrincipalAAbsent,
+			Reason:      ReasonManagerAccountAbsent,
 			Observed:    effect.StateAbsent,
 			Stop:        true,
 		}

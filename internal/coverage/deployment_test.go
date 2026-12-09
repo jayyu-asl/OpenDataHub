@@ -27,10 +27,11 @@ func deployment(t *testing.T) (rolemanifest.Manifest, privilege.Emitted) {
 	return manifest, emitted
 }
 
-func withoutEntry(emitted privilege.Emitted, principal, text string) privilege.Emitted {
+func withoutEntry(emitted privilege.Emitted, key, text string) privilege.Emitted {
+	selected, declared := emitted.List(key)
 	lists := make([]privilege.List, 0, len(emitted.Lists))
 	for _, list := range emitted.Lists {
-		if list.Principal == principal {
+		if declared && list.Account == selected.Account {
 			kept := make([]privilege.Entry, 0, len(list.Entries))
 			for _, item := range list.Entries {
 				if item.Text() == text {
@@ -57,7 +58,7 @@ func TestEveryRoleInstanceTheManifestCanPlaceIsCoveredByTheEmittedLists(t *testi
 func TestAnUncoveredRoleInstanceIsReportedByName(t *testing.T) {
 	manifest, emitted := deployment(t)
 
-	fixed := withoutEntry(emitted, privilege.PrincipalB, "/usr/bin/systemctl restart odh-namenode-nn1.service")
+	fixed := withoutEntry(emitted, rolemanifest.Agent, "/usr/bin/systemctl restart odh-namenode-nn1.service")
 	gaps := coverage.Deployment(manifest, fixed)
 	if len(gaps) != 1 {
 		t.Fatalf("gaps = %+v, want the one uncovered fixed instance", gaps)
@@ -66,15 +67,15 @@ func TestAnUncoveredRoleInstanceIsReportedByName(t *testing.T) {
 		t.Fatalf("gap = %+v", gaps[0])
 	}
 
-	variable := withoutEntry(emitted, privilege.PrincipalB, "/usr/bin/systemctl stop odh-datanode-*.service")
+	variable := withoutEntry(emitted, rolemanifest.Agent, "/usr/bin/systemctl stop odh-datanode-*.service")
 	gaps = coverage.Deployment(manifest, variable)
 	if len(gaps) != 1 || gaps[0].Role != "datanode" || gaps[0].Instance != "*" {
 		t.Fatalf("gaps = %+v, want the one uncovered variable-count pattern", gaps)
 	}
 
-	management := withoutEntry(emitted, privilege.PrincipalA, "/usr/bin/systemctl start odh-manager.service")
+	management := withoutEntry(emitted, rolemanifest.Manager, "/usr/bin/systemctl start odh-manager.service")
 	gaps = coverage.Deployment(manifest, management)
-	if len(gaps) != 1 || gaps[0].Role != "manager" || gaps[0].Principal != privilege.PrincipalA {
+	if len(gaps) != 1 || gaps[0].Role != "manager" || gaps[0].Account != manifest.Accounts[rolemanifest.Manager].Name {
 		t.Fatalf("gaps = %+v, want the one uncovered management singleton", gaps)
 	}
 }

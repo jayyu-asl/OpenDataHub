@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Vocabulary: ADR-0033 — List A is the manager's list, List B the agent's.
 
 `contracts/roles/starter-set.json` is no longer written by hand. `contracts/roles/platform.json` carries what is platform-wide and names no component role: the two principals, the roots, the role-instance identity segments, the offline repository, the artifacts with their kinds, the two management roles, the W2 and W3 wildcard positions and the bootstrap block. `contracts/definitions/<service>.json` carries the component families — account, group, home expectation, artifact, packages, Service Roles with their authority and their fixed instance vocabulary or variable-count kind, and native actions paired with the actuator that runs them. `internal/rolemanifest.Generate` composes the two into the document the rest of the platform already reads, and `cmd/rolemanifest-gen` writes it. The manifest's types and its published schema gain three optional per-role sections — `units`, `configuration_files`, `privileges` — so a definition's declarations reach the privilege generator, the unit installation, coverage, the handoff packet and the configuration engine through the one document they already share, without any of them reading a definition.
 

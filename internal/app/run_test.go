@@ -909,9 +909,9 @@ func deliveryConfigBody(t *testing.T, fixture hostFixture, dsn string) (string, 
 	if err := os.Mkdir(mediaRoot, 0o755); err != nil {
 		t.Fatalf("mkdir media root: %v", err)
 	}
-	keyPath := filepath.Join(root, "principal-a")
+	keyPath := filepath.Join(root, "manager")
 	if err := os.WriteFile(keyPath, []byte("not read at start-up"), 0o600); err != nil {
-		t.Fatalf("write the principal key: %v", err)
+		t.Fatalf("write the manager key: %v", err)
 	}
 	signed := newSignedManifest(t, checkedInDistribution(t))
 

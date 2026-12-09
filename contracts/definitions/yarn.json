@@ -79,7 +79,7 @@
             "rm2"
           ],
           "effect_class": "safely_retransmittable",
-          "effect_note": "Reloads YARN queue definitions after principal A writes the configuration.",
+          "effect_note": "Reloads YARN queue definitions after the manager writes the configuration.",
           "actuator": {
             "executable": "bin/yarn",
             "arguments": [

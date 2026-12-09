@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": [
     "schema_version",
-    "principals",
+    "accounts",
     "roots",
     "role_instance_id",
     "offline_repository",
@@ -21,21 +21,21 @@
   ],
   "properties": {
     "schema_version": {
-      "const": 1
+      "const": 2
     },
-    "principals": {
+    "accounts": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "a",
-        "b"
+        "manager",
+        "agent"
       ],
       "properties": {
-        "a": {
-          "$ref": "#/$defs/principal"
+        "manager": {
+          "$ref": "#/$defs/account"
         },
-        "b": {
-          "$ref": "#/$defs/principal"
+        "agent": {
+          "$ref": "#/$defs/account"
         }
       }
     },
@@ -123,7 +123,7 @@
       }
     },
     "bootstrap": {
-      "description": "What principal A places on a host so that an Agent can run and enroll: the staging directory inside A's own home, the declared directories of the management roles, the literal placements of the per-host material, and the Agent's own installation facts. The privilege list, the coverage check, privilege preflight and the handoff packet are functions of this section.",
+      "description": "What the manager places on a host so that an Agent can run and enroll: the staging directory inside the manager's own home, the declared directories of the management roles, the literal placements of the per-host material, and the Agent's own installation facts. The privilege list, the coverage check, privilege preflight and the handoff packet are functions of this section.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -182,16 +182,16 @@
         "pattern": "keytab"
       }
     },
-    "principal": {
+    "account": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "account",
+        "name",
         "group",
         "home"
       ],
       "properties": {
-        "account": {
+        "name": {
           "$ref": "#/$defs/token"
         },
         "group": {
@@ -509,11 +509,8 @@
         "role": {
           "$ref": "#/$defs/token"
         },
-        "principal": {
-          "enum": [
-            "a",
-            "b"
-          ]
+        "account": {
+          "$ref": "#/$defs/host_account"
         }
       },
       "allOf": [
@@ -533,7 +530,7 @@
               "role"
             ],
             "properties": {
-              "principal": false
+              "account": false
             }
           }
         },
@@ -551,7 +548,7 @@
           "then": {
             "properties": {
               "role": false,
-              "principal": false
+              "account": false
             }
           }
         },
@@ -568,12 +565,12 @@
           },
           "then": {
             "required": [
-              "principal"
+              "account"
             ],
             "properties": {
               "role": false,
-              "principal": {
-                "const": "a"
+              "account": {
+                "const": "manager"
               }
             }
           }
@@ -584,10 +581,10 @@
       "type": "string",
       "pattern": "^[0-7]{4}$"
     },
-    "bootstrap_principal": {
+    "host_account": {
       "enum": [
-        "a",
-        "b"
+        "manager",
+        "agent"
       ]
     },
     "bootstrap_directory": {
@@ -596,7 +593,7 @@
       "required": [
         "path",
         "mode",
-        "principal"
+        "account"
       ],
       "properties": {
         "path": {
@@ -605,8 +602,8 @@
         "mode": {
           "$ref": "#/$defs/mode"
         },
-        "principal": {
-          "$ref": "#/$defs/bootstrap_principal"
+        "account": {
+          "$ref": "#/$defs/host_account"
         }
       }
     },
@@ -617,7 +614,7 @@
         "name",
         "destination",
         "mode",
-        "principal"
+        "account"
       ],
       "properties": {
         "name": {
@@ -629,8 +626,8 @@
         "mode": {
           "$ref": "#/$defs/mode"
         },
-        "principal": {
-          "$ref": "#/$defs/bootstrap_principal"
+        "account": {
+          "$ref": "#/$defs/host_account"
         }
       }
     },
@@ -799,16 +796,13 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "principal",
+        "account",
         "purpose",
         "target"
       ],
       "properties": {
-        "principal": {
-          "enum": [
-            "a",
-            "b"
-          ]
+        "account": {
+          "$ref": "#/$defs/host_account"
         },
         "purpose": {
           "type": "string",

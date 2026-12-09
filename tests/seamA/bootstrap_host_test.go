@@ -309,17 +309,17 @@ func listingOf(emitted privilege.Emitted, omit ...string) string {
 		omitted[text] = true
 	}
 
+	manager, declared := emitted.List(rolemanifest.Manager)
+	if !declared {
+		return ""
+	}
+
 	lines := []string{"User odh-manager may run the following commands on node-a.example.test:"}
-	for _, list := range emitted.Lists {
-		if list.Principal != privilege.PrincipalA {
+	for _, item := range manager.Entries {
+		if omitted[item.Text()] {
 			continue
 		}
-		for _, item := range list.Entries {
-			if omitted[item.Text()] {
-				continue
-			}
-			lines = append(lines, "    (root) NOPASSWD: "+item.Text())
-		}
+		lines = append(lines, "    (root) NOPASSWD: "+item.Text())
 	}
 	return strings.Join(lines, "\n") + "\n"
 }
@@ -556,15 +556,15 @@ func TestBootstrapPreparesAHostAndEnrollsItsAgentThroughTheApi(t *testing.T) {
 		}
 
 		privileged := host.privilegedCommands()
-		list, declared := emitted.List(privilege.PrincipalA)
+		list, declared := emitted.List(rolemanifest.Manager)
 		if !declared {
-			t.Fatal("the emitted lists carry no List A")
+			t.Fatal("the emitted lists carry no manager's list")
 		}
 		for _, command := range privileged {
 			argv := strings.Fields(command)
 			text := strings.Join(argv[2:], " ")
 			if !list.Admits(text) {
-				t.Fatalf("the executed command %q is not an emitted List A entry", command)
+				t.Fatalf("the executed command %q is not an entry of the manager's list", command)
 			}
 		}
 
@@ -746,7 +746,7 @@ func TestAHostWhoseListLosesAnEntryBetweenTwoStepsIsRefusedBeforeTheSecondStepRu
 		if len(steps) != 2 {
 			t.Fatalf("steps = %v, want the applied principals step and the refused directories step", steps)
 		}
-		if steps[0]["step"] != bootstrap.StepPrincipals || steps[0]["outcome"] != "observed" {
+		if steps[0]["step"] != bootstrap.StepAccounts || steps[0]["outcome"] != "observed" {
 			t.Fatalf("the first step = %v, want the applied principals step", steps[0])
 		}
 		if steps[1]["step"] != bootstrap.StepDirectories || steps[1]["outcome"] != "failed" || steps[1]["refusal_kind"] != "policy_refused" {
@@ -963,9 +963,9 @@ func TestACallerCannotShapeThePlanOfABootstrapOperation(t *testing.T) {
 		plan := map[string]any{
 			"steps": []any{
 				map[string]any{
-					"name": "principals",
+					"name": "accounts",
 					"targets": []any{map[string]any{
-						"ref":           "agent/localhost/principals",
+						"ref":           "agent/localhost/accounts",
 						"desired_state": "present",
 						"probe":         "account_present",
 						"effect_class":  "non_retryable",

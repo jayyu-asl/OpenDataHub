@@ -122,7 +122,7 @@ func zookeeperDefinition(t *testing.T) (definition.Definition, rolemanifest.Mani
 	return found, manifest
 }
 
-func TestANativeActionDrivesThePrincipalBActuatorUnit(t *testing.T) {
+func TestANativeActionDrivesTheAgentsActuatorUnit(t *testing.T) {
 	found, manifest := zookeeperDefinition(t)
 
 	plan, err := component.ActionPlan(found, operationHost, zookeeper.Role, "zk1", "zookeeper-setquota")
@@ -146,8 +146,8 @@ func TestANativeActionDrivesThePrincipalBActuatorUnit(t *testing.T) {
 		t.Fatalf("derived unit = %q, want the literal actuator unit", derived.Unit)
 	}
 	control, ok := privilege.Admit(manifest).ActuatorControl("start", derived.Unit)
-	if !ok || control.Principal != privilege.PrincipalB {
-		t.Fatalf("the actuator unit admission = %+v, want principal B and nothing else", control)
+	if !ok {
+		t.Fatal("the actuator unit is not admitted")
 	}
 	if control.Account != "odh-agent" {
 		t.Fatalf("the actuator unit is controlled by %q, want the agent account", control.Account)

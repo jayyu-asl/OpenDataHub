@@ -373,7 +373,7 @@
         "id": "hdfs",
         "major": 1
       },
-      "document": "sha256:0d16d19ee0407047c9b57378a8557b637d57f958aa01f1a1a5746ef3114d4cae"
+      "document": "sha256:6fbbcd39c88e0bfc8ca4568e1c8b87fc73a13fba7022de5c4cd92e55f67e3c9d"
     },
     {
       "id": "hive",
@@ -409,7 +409,7 @@
         "id": "yarn",
         "major": 1
       },
-      "document": "sha256:94793915b23abccc5c9782e504db0f8511dc8b9237362c9b352b14688b8114c2"
+      "document": "sha256:f693abb978760959063b1dffc7a98e280835468acdad81b474ced14c17462a10"
     },
     {
       "id": "zookeeper",
@@ -418,17 +418,17 @@
         "id": "zookeeper",
         "major": 1
       },
-      "document": "sha256:a6a124f887034edd68c3aa58cb4661e501af17ebbb833d8a0486fa0398974e77"
+      "document": "sha256:5d5972a4f51407bd1e62a3f1975a72138a934631c552324049eec28f29b6253e"
     }
   ],
   "placed_documents": [
     {
       "id": "role-manifest",
-      "digest": "sha256:9fdae12b0605c68950ae89ffe20faed4206a3bff3d470f626c4abd97c76b33f9"
+      "digest": "sha256:58fd13b55ed2bbfc4621c875711e443f30c5cf98d1ef9c45afaadb73baec2e51"
     },
     {
       "id": "role-manifest-schema",
-      "digest": "sha256:6e05b154a0d8f113174a6a93dcd0ef6919fc91256be1c67ebbc0e56f4c3bde9d"
+      "digest": "sha256:39304cf9892936d71bd1dbc4c0b10d142e2c1b85076d3dbc028417581eb71bd7"
     }
   ]
 }

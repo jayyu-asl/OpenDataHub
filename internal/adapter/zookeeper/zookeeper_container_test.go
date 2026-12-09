@@ -247,8 +247,8 @@ func TestTheAgentIdentityHoldsNoZooKeeperPrincipalKeytabOrCertificate(t *testing
 	if err != nil {
 		t.Fatalf("load the role manifest: %v", err)
 	}
-	if agent := manifest.Principals[privilege.PrincipalB]; agent.Account != "odh-agent" {
-		t.Fatalf("principal B = %+v, want the agent account", agent)
+	if agent := manifest.Accounts[rolemanifest.Agent]; agent.Name != "odh-agent" {
+		t.Fatalf("the agent's account = %+v, want odh-agent", agent)
 	}
 	action, declared := manifest.NativeAction("zookeeper-setquota")
 	if !declared || action.Account != "odh-zookeeper" {
@@ -260,8 +260,8 @@ func TestTheAgentIdentityHoldsNoZooKeeperPrincipalKeytabOrCertificate(t *testing
 		}
 	}
 	control, admitted := privilege.Admit(manifest).ActuatorControl("start", action.ActuatorUnitName("zk1"))
-	if !admitted || control.Principal != privilege.PrincipalB || control.Account != "odh-agent" {
-		t.Fatalf("the actuator control = %+v, want principal B starting the unit and nothing else", control)
+	if !admitted || control.Account != "odh-agent" {
+		t.Fatalf("the actuator control = %+v, want the agent's account starting the unit and nothing else", control)
 	}
 
 	source, err := os.ReadFile("../../../contracts/roles/starter-set.json")

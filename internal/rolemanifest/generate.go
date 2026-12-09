@@ -22,15 +22,15 @@ const (
 )
 
 type Platform struct {
-	SchemaVersion     int                  `json:"schema_version"`
-	Principals        map[string]Principal `json:"principals"`
-	Roots             Roots                `json:"roots"`
-	RoleInstanceID    []string             `json:"role_instance_id"`
-	OfflineRepository string               `json:"offline_repository"`
-	Artifacts         []Artifact           `json:"artifacts"`
-	ManagementRoles   []ManagementRole     `json:"management_roles"`
-	Wildcards         []Wildcard           `json:"wildcards"`
-	Bootstrap         Bootstrap            `json:"bootstrap"`
+	SchemaVersion     int                `json:"schema_version"`
+	Accounts          map[string]Account `json:"accounts"`
+	Roots             Roots              `json:"roots"`
+	RoleInstanceID    []string           `json:"role_instance_id"`
+	OfflineRepository string             `json:"offline_repository"`
+	Artifacts         []Artifact         `json:"artifacts"`
+	ManagementRoles   []ManagementRole   `json:"management_roles"`
+	Wildcards         []Wildcard         `json:"wildcards"`
+	Bootstrap         Bootstrap          `json:"bootstrap"`
 }
 
 type Drift struct {
@@ -70,7 +70,7 @@ func PlatformOf(manifest Manifest) Platform {
 	}
 	return Platform{
 		SchemaVersion:     manifest.SchemaVersion,
-		Principals:        manifest.Principals,
+		Accounts:          manifest.Accounts,
 		Roots:             manifest.Roots,
 		RoleInstanceID:    manifest.RoleInstanceID,
 		OfflineRepository: manifest.OfflineRepository,
@@ -87,7 +87,7 @@ func Generate(definitions []definition.Definition, platform Platform) (Manifest,
 
 	manifest := Manifest{
 		SchemaVersion:      platform.SchemaVersion,
-		Principals:         platform.Principals,
+		Accounts:           platform.Accounts,
 		Roots:              platform.Roots,
 		RoleInstanceID:     platform.RoleInstanceID,
 		OfflineRepository:  platform.OfflineRepository,
@@ -208,9 +208,9 @@ func roleOf(declared definition.Role) Role {
 	}
 	for _, privilege := range declared.Privileges {
 		role.Privileges = append(role.Privileges, Privilege{
-			Principal: privilege.Principal,
-			Purpose:   privilege.Purpose,
-			Target:    privilege.Target,
+			Account: privilege.Account,
+			Purpose: privilege.Purpose,
+			Target:  privilege.Target,
 		})
 	}
 	return role

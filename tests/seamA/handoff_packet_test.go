@@ -586,7 +586,7 @@ func TestThePrivilegeSectionIsTheEmittedFileThatIsInstalled(t *testing.T) {
 
 		lists := items(t, privilegeSection["lists"])
 		if len(lists) != 2 {
-			t.Fatalf("the packet carries %d lists, want List A and List B: %v", len(lists), privilegeSection["lists"])
+			t.Fatalf("the packet carries %d lists, want the manager's and the agent's: %v", len(lists), privilegeSection["lists"])
 		}
 		for _, item := range lists {
 			list := object(t, item)
@@ -604,6 +604,34 @@ func TestThePrivilegeSectionIsTheEmittedFileThatIsInstalled(t *testing.T) {
 	})
 }
 
+func TestThePacketNamesTheTwoAccountsAndNeverAPrincipal(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		env := newHandoffEnvironment(t, db)
+		token := operatorToken(t, env.fixture)
+		seedHandoffHost(t, env, token, "localhost", roleReference("namenode", "nn1"))
+
+		packet := readPacket(t, env, token)
+		body, err := json.Marshal(packet)
+		if err != nil {
+			t.Fatalf("marshal the handoff packet: %v", err)
+		}
+		if strings.Contains(string(body), `"principal"`) {
+			t.Fatalf("the handoff packet carries a principal key: %s", body)
+		}
+
+		accounts := map[string]bool{}
+		for _, item := range items(t, object(t, packet["privilege"])["lists"]) {
+			account, _ := object(t, item)["account"].(string)
+			accounts[account] = true
+		}
+		for _, want := range []string{"odh-manager", "odh-agent"} {
+			if !accounts[want] {
+				t.Fatalf("the packet's list summaries name %v, want %s", accounts, want)
+			}
+		}
+	})
+}
+
 func TestThePacketShowsWhereTheRecordedDeploymentDivergesFromTheManifest(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
@@ -612,7 +640,7 @@ func TestThePacketShowsWhereTheRecordedDeploymentDivergesFromTheManifest(t *test
 		seedHandoffHost(t, env, token, "node-b.example.test", roleReference("namenode", "nn1"))
 
 		missing := "/usr/bin/systemctl start odh-namenode-nn1.service"
-		recordEffectivePrivileges(t, env.fixture, db, token, "localhost", effect.StateListed, withoutText(grantedListB(t), missing))
+		recordEffectivePrivileges(t, env.fixture, db, token, "localhost", effect.StateListed, withoutText(grantedAgentsList(t), missing))
 
 		control := reviewedEntry(t, "start", "odh-namenode-nn1.service")
 		submitted := submit(t, env.fixture, token, clusterOperationsPath(clusterA), submitBody("handoff-refusal", map[string]any{

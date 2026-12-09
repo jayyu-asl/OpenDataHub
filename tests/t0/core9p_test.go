@@ -386,13 +386,13 @@ func zkT0AgentCredentials(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("emit the shared lists: %v", err)
 	}
-	list, declared := emitted.List(privilege.PrincipalB)
+	list, declared := emitted.List(rolemanifest.Agent)
 	if !declared {
-		t.Fatalf("the emitted lists carry no list for principal B")
+		t.Fatalf("the emitted lists carry no agent's list")
 	}
 	for _, item := range list.Entries {
 		if item.Command.Command != entry.SystemctlPath {
-			t.Fatalf("the Agent's list admits %q, want only the unit control principal B is granted", item.Text())
+			t.Fatalf("the Agent's list admits %q, want only the unit control the agent is granted", item.Text())
 		}
 	}
 	document, err := os.ReadFile(filepath.Join(t0Definitions, t0DefinitionID+".json"))
@@ -539,7 +539,7 @@ func runCORE9P(t *testing.T) {
 			engine+": the drain route stopped the voter, reported "+effect.StateDrained+" and the state route then read "+state.State+" with that observation's digest",
 			engine+": after the drain zk1 no longer answered srvr while zk2 and zk3 still did, so the two remaining voters kept the quorum",
 			engine+": "+zkT0AgentCredentials(t),
-			engine+": the docker-exec target stands in for the verified SSH route; the container has no systemd, so the drain stopped the payload's zkServer.sh rather than the unit through principal B, and the production target that dials the verified route is exercised by internal/component's own test and not from here",
+			engine+": the docker-exec target stands in for the verified SSH route; the container has no systemd, so the drain stopped the payload's zkServer.sh rather than the unit through the agent, and the production target that dials the verified route is exercised by internal/component's own test and not from here",
 		)
 	})
 
@@ -552,7 +552,7 @@ func runCORE9P(t *testing.T) {
 		Engines:            "postgres, mysql",
 		AgentCredentials:   zkT0AgentCredentials(t),
 		WhatItProves:       "In the Manager's in-process T0 fixture on both management engines a document whose account carried no creation value is refused whole at load while naming the definition and the field, and a document at an unimplemented major is refused before any field is parsed while naming the required and the present major; through the authenticated Manager API on both management engines the shipped zookeeper definition and adapter placed the zookeeper-voter/zk1 role instance on a container host, installed the component (installed, then unchanged on a second run), observed it as serving only while it answered the client protocol, ran the zookeeper-setquota native action as odh-zookeeper through the literal actuator unit's ExecStart and recorded the ensemble's own listquota answer as the outcome, with the literal command behind a digest the operation record carries and an authorized route reveals, drained the instance after requiring the remaining voters to keep a quorum, reported drained only once the stopped instance no longer answered, and recorded the role-instance state as maintenance rather than failed while the two remaining voters kept the quorum.",
-		WhatItDoesNotProve: "Container behaviour is not the admitted operating system's behaviour: the container has no systemd, so the action ran the actuator unit's literal ExecStart as the odh-zookeeper account through runuser rather than starting the unit under systemd, and the Agent that would start it through principal B was admitted by the privilege derivation and the emitted list only, never by a live systemctl; the drain likewise stopped the payload's zkServer.sh rather than the unit; the docker-exec target stands in for the verified SSH route, so this run dials no host over SSH, and the production target that would refuse a command its principal A list does not admit is exercised by the component's own test rather than from here. No verified SSH route, offline-repository package installation, account creation, systemd unit, live principal-B systemctl call, T1 guest or evidence-ledger row is exercised.",
+		WhatItDoesNotProve: "Container behaviour is not the admitted operating system's behaviour: the container has no systemd, so the action ran the actuator unit's literal ExecStart as the odh-zookeeper account through runuser rather than starting the unit under systemd, and the Agent that would start it through the agent was admitted by the privilege derivation and the emitted list only, never by a live systemctl; the drain likewise stopped the payload's zkServer.sh rather than the unit; the docker-exec target stands in for the verified SSH route, so this run dials no host over SSH, and the production target that would refuse a command its manager's list does not admit is exercised by the component's own test rather than from here. No verified SSH route, offline-repository package installation, account creation, systemd unit, live agent systemctl call, T1 guest or evidence-ledger row is exercised.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),
 		Run:                "go test -count=1 -run TestT0SelfChecks/CORE-9P ./tests/t0",

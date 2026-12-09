@@ -318,15 +318,15 @@ func writeT0PrincipalKey(t *testing.T) string {
 
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
-		t.Fatalf("generate the principal A key: %v", err)
+		t.Fatalf("generate the manager key: %v", err)
 	}
 	block, err := ssh.MarshalPrivateKey(private, "odh-manager")
 	if err != nil {
-		t.Fatalf("marshal the principal A key: %v", err)
+		t.Fatalf("marshal the manager key: %v", err)
 	}
 	path := filepath.Join(t.TempDir(), "id_ed25519")
 	if err := os.WriteFile(path, pem.EncodeToMemory(block), 0o600); err != nil {
-		t.Fatalf("write the principal A key: %v", err)
+		t.Fatalf("write the manager key: %v", err)
 	}
 	return path
 }
@@ -346,15 +346,15 @@ func t0Emitted(t *testing.T) (privilege.Emitted, rolemanifest.Manifest, privileg
 	if err != nil {
 		t.Fatalf("emit the shared lists: %v", err)
 	}
-	listA, declared := emitted.List(privilege.PrincipalA)
+	managersList, declared := emitted.List(rolemanifest.Manager)
 	if !declared {
-		t.Fatal("the emitted lists carry no List A")
+		t.Fatal("the emitted lists carry no manager's list")
 	}
-	listB, declared := emitted.List(privilege.PrincipalB)
+	agentsList, declared := emitted.List(rolemanifest.Agent)
 	if !declared {
-		t.Fatal("the emitted lists carry no List B")
+		t.Fatal("the emitted lists carry no agent's list")
 	}
-	return emitted, manifest, listA, listB
+	return emitted, manifest, managersList, agentsList
 }
 
 func t0EmittedLists(t *testing.T) privilege.Emitted {

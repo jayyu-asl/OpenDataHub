@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-04
+- Vocabulary: ADR-0033 — List A is the manager's list, List B the agent's.
 
 A host that runs an Agent reads a role manifest and its published schema that principal A placed there. Until this decision the distribution manifest pinned artifacts, the media revision, the payload root and the admitted cells, and nothing pinned those two documents, so the Agent trusted whatever the route had written (ADR-0010 recorded that as a consequence). The distribution manifest now carries a required `placed_documents` list: every document the distribution places on a host is pinned there by id and by the sha256 digest of its bytes, and a document the distribution does not pin, a document that carries no content and a document that does not reproduce its pinned digest are refused. The pinned R1 distribution pins the declared role manifest and its published schema; changing either file is a reviewed change to this manifest.
 

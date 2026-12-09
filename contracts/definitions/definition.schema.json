@@ -592,15 +592,15 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "principal",
+        "account",
         "purpose",
         "target"
       ],
       "properties": {
-        "principal": {
+        "account": {
           "enum": [
-            "a",
-            "b"
+            "manager",
+            "agent"
           ]
         },
         "purpose": {
