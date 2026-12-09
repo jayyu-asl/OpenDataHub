@@ -35,3 +35,7 @@ run: go test -count=1 -run TestT0SelfChecks/CORE-9P ./tests/t0
 - mysql: after the drain zk1 no longer answered srvr while zk2 and zk3 still did, so the two remaining voters kept the quorum
 - mysql: the Agent (odh-agent) holds no ZooKeeper principal, keytab or certificate: its emitted list carries 91 entries and every one is /usr/bin/systemctl on a unit, and the shipped definition declares no keytab, certificate, passphrase or Kerberos identity
 - mysql: the docker-exec target stands in for the verified SSH route; the container has no systemd, so the drain stopped the payload's zkServer.sh rather than the unit through principal B, and the production target that dials the verified route is exercised by internal/component's own test and not from here
+
+## Superseding plan
+
+- The run above stays as the observed evidence at ZooKeeper 3.9.3. The planned matrix now pins ZooKeeper 3.10.0 ([#149](https://github.com/jayyu-asl/OpenDataHub/issues/149), [ADR-0032](../../adr/0032-the-planned-version-matrix-is-the-verification-baseline.md), [ADR-0035](../../adr/0035-a-plan-manifest-carries-planned-versions-and-a-deviation-record-is-the-only-way-a-version-moves.md)); the CORE-9P lane re-runs against the planned 3.10.0 under [#80](https://github.com/jayyu-asl/OpenDataHub/issues/80), and that re-run supersedes this record rather than editing it.

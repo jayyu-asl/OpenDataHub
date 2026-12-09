@@ -276,7 +276,7 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 			name: "a role manifest its definitions do not generate",
 			config: func(t *testing.T, fixture hostFixture) (string, distribution.Trust) {
 				dir, schema := shippedDefinitions(t)
-				signed := newSignedManifest(t, checkedInDistribution(t))
+				signed := newSignedManifest(t, verifiableDistribution(t))
 				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")+definitionsBlock(dir, schema)+fmt.Sprintf("role_manifest:\n  path: %q\n  schema_path: %q\n", tamperedStarterSet(t), contractPath(t, "roles", "role-manifest.schema.json"))+distributionBlock(t, signed.path)), signed.trust
 			},
 			expected: "definition airflow: families[0].account",
@@ -287,6 +287,15 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 				return writeConfig(t, configBody(fixture, "sqlite3:///var/lib/odh/odh.db")), distribution.Trust{}
 			},
 			expected: "store: unknown dsn shape",
+		},
+		{
+			name: "a signed manifest that is still a plan",
+			config: func(t *testing.T, fixture hostFixture) (string, distribution.Trust) {
+				signed := newSignedSource(t, checkedInDistribution(t))
+				roleManifest := fmt.Sprintf("role_manifest:\n  path: %q\n  schema_path: %q\n", contractPath(t, "roles", "starter-set.json"), contractPath(t, "roles", "role-manifest.schema.json"))
+				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")+roleManifest+distributionBlock(t, signed.path)), signed.trust
+			},
+			expected: "distribution: plan_only",
 		},
 	}
 
@@ -359,7 +368,7 @@ func pinnedDistributionDocument(t *testing.T) map[string]any {
 	t.Helper()
 
 	var document map[string]any
-	if err := json.Unmarshal(checkedInDistribution(t), &document); err != nil {
+	if err := json.Unmarshal(verifiableDistribution(t), &document); err != nil {
 		t.Fatalf("decode the checked-in distribution: %v", err)
 	}
 	return document
@@ -471,7 +480,7 @@ func TestRunLoadsTheShippedDefinitions(t *testing.T) {
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		fixture := newHostFixture(t)
 		dir, schema := shippedDefinitions(t)
-		signed := newSignedManifest(t, checkedInDistribution(t))
+		signed := newSignedManifest(t, verifiableDistribution(t))
 		body := configBody(fixture, database.DSN) +
 			fmt.Sprintf("role_manifest:\n  path: %q\n  schema_path: %q\n", contractPath(t, "roles", "starter-set.json"), contractPath(t, "roles", "role-manifest.schema.json")) +
 			definitionsBlock(dir, schema) + distributionBlock(t, signed.path)
@@ -913,7 +922,7 @@ func deliveryConfigBody(t *testing.T, fixture hostFixture, dsn string) (string, 
 	if err := os.WriteFile(keyPath, []byte("not read at start-up"), 0o600); err != nil {
 		t.Fatalf("write the manager key: %v", err)
 	}
-	signed := newSignedManifest(t, checkedInDistribution(t))
+	signed := newSignedManifest(t, verifiableDistribution(t))
 
 	return configBody(fixture, dsn) + fmt.Sprintf(`role_manifest:
   path: %q
@@ -969,6 +978,34 @@ func checkedInDistribution(t *testing.T) []byte {
 	return source
 }
 
+func verifiableDistribution(t *testing.T) []byte {
+	t.Helper()
+
+	var document map[string]any
+	if err := json.Unmarshal(checkedInDistribution(t), &document); err != nil {
+		t.Fatalf("decode the checked-in distribution: %v", err)
+	}
+	document["plan_only"] = false
+	for _, entry := range document["artifacts"].([]any) {
+		artifact := entry.(map[string]any)
+		if len(artifact["evidence"].([]any)) > 0 {
+			continue
+		}
+		artifact["evidence"] = []any{map[string]any{
+			"id":     artifact["id"].(string) + "-checksum",
+			"kind":   "checksum",
+			"tool":   "sha256sum",
+			"scope":  "integrity_aid",
+			"digest": "sha256:" + strings.Repeat("0", 64),
+		}}
+	}
+	body, err := json.Marshal(document)
+	if err != nil {
+		t.Fatalf("encode the verifiable distribution: %v", err)
+	}
+	return body
+}
+
 type signedManifest struct {
 	path  string
 	trust distribution.Trust
@@ -977,7 +1014,7 @@ type signedManifest struct {
 func newSignedManifest(t *testing.T, signed []byte) signedManifest {
 	t.Helper()
 
-	return newSignedSource(t, checkedInDistribution(t), signed)
+	return newSignedSource(t, verifiableDistribution(t), signed)
 }
 
 func newSignedSource(t *testing.T, source []byte, signed ...[]byte) signedManifest {
@@ -1088,7 +1125,7 @@ func TestRunRefusesADistributionManifestItCannotVerify(t *testing.T) {
 func TestRunStartsWithAnInjectedTrustAndASignedDistribution(t *testing.T) {
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		fixture := newHostFixture(t)
-		signed := newSignedManifest(t, checkedInDistribution(t))
+		signed := newSignedManifest(t, verifiableDistribution(t))
 		configPath := writeConfig(t, distributionConfigBody(t, fixture, database.DSN, signed.path))
 
 		running := startManager(t, configPath, app.Options{Trust: signed.trust})

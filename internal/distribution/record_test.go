@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -316,6 +317,32 @@ func TestTheRuntimeOfAVerifiedBundleRecordsNoRefusal(t *testing.T) {
 		}
 		if rows := refusals(t, db); rows != 0 {
 			t.Fatalf("recorded refusals = %d, want none", rows)
+		}
+	})
+}
+
+func TestAPlanManifestIsRefusedByTheRecordedMediaVerification(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		source, err := os.ReadFile(manifestPath)
+		if err != nil {
+			t.Fatalf("read the pinned distribution: %v", err)
+		}
+		signature, trust := signedSource(t, "test-release", source)
+		verification := distribution.Verification{
+			Distribution: "odh",
+			Source:       source,
+			SchemaSource: schemaSource(t),
+			Signature:    signature,
+			Trust:        trust,
+			Media:        distribution.Media{Revision: "0.1.0-r1", Claim: distribution.ClaimSubset},
+		}
+
+		_, err = distribution.VerifyRecorded(context.Background(), db, testAttribution(), verification)
+		requireRefusal(t, err, distribution.CodePlanOnly)
+
+		recorded := recordedCodes(t, db)
+		if len(recorded) != 1 || !strings.Contains(recorded[0], distribution.CodePlanOnly) {
+			t.Fatalf("recorded refusals = %v, want the plan refusal", recorded)
 		}
 	})
 }

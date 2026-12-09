@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -116,10 +117,38 @@ func newFixture(t *testing.T, dsn string) *fixture {
 	}
 }
 
-func signedDistribution(t *testing.T, root string) (string, string) {
+func verifiableDistribution(t *testing.T) ([]byte, error) {
 	t.Helper()
 
 	source, err := os.ReadFile(filepath.Join(repositoryRoot(t), "contracts", "distribution", "distribution-manifest.json"))
+	if err != nil {
+		return nil, err
+	}
+	var document map[string]any
+	if err := json.Unmarshal(source, &document); err != nil {
+		return nil, err
+	}
+	document["plan_only"] = false
+	for _, entry := range document["artifacts"].([]any) {
+		artifact := entry.(map[string]any)
+		if len(artifact["evidence"].([]any)) > 0 {
+			continue
+		}
+		artifact["evidence"] = []any{map[string]any{
+			"id":     artifact["id"].(string) + "-checksum",
+			"kind":   "checksum",
+			"tool":   "sha256sum",
+			"scope":  "integrity_aid",
+			"digest": "sha256:" + strings.Repeat("0", 64),
+		}}
+	}
+	return json.Marshal(document)
+}
+
+func signedDistribution(t *testing.T, root string) (string, string) {
+	t.Helper()
+
+	source, err := verifiableDistribution(t)
 	if err != nil {
 		t.Fatalf("read the checked-in distribution: %v", err)
 	}

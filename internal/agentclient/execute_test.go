@@ -82,13 +82,13 @@ func emitted(t *testing.T) privilege.Emitted {
 
 	bundles := map[string]privilege.Bundle{
 		"hadoop":      {Identity: "hadoop-3.5.0", PayloadRoot: "/opt/odh/bundles"},
-		"zookeeper":   {Identity: "zookeeper-3.9.3", PayloadRoot: "/opt/odh/bundles"},
-		"hive":        {Identity: "hive-4.1.0", PayloadRoot: "/opt/odh/bundles"},
-		"ranger":      {Identity: "ranger-2.6.0", PayloadRoot: "/opt/odh/bundles"},
-		"trino":       {Identity: "trino-447", PayloadRoot: "/opt/odh/bundles"},
-		"airflow":     {Identity: "airflow-2.10.5", PayloadRoot: "/opt/odh/bundles"},
-		"odh-manager": {Identity: "odh-manager-2.0.0", PayloadRoot: "/opt/odh/bundles"},
-		"odh-agent":   {Identity: "odh-agent-2.0.0", PayloadRoot: "/opt/odh/bundles"},
+		"zookeeper":   {Identity: "zookeeper-3.10.0", PayloadRoot: "/opt/odh/bundles"},
+		"hive":        {Identity: "hive-4.2.1", PayloadRoot: "/opt/odh/bundles"},
+		"ranger":      {Identity: "ranger-2.9.0", PayloadRoot: "/opt/odh/bundles"},
+		"trino":       {Identity: "trino-484", PayloadRoot: "/opt/odh/bundles"},
+		"airflow":     {Identity: "airflow-3.4.0", PayloadRoot: "/opt/odh/bundles"},
+		"odh-manager": {Identity: "odh-manager-0.1.0", PayloadRoot: "/opt/odh/bundles"},
+		"odh-agent":   {Identity: "odh-agent-0.1.0", PayloadRoot: "/opt/odh/bundles"},
 	}
 	produced, err := privilege.Emit(manifest(t), func(artifact string) (privilege.Bundle, error) {
 		bundle, declared := bundles[artifact]

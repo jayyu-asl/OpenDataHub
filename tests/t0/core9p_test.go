@@ -52,9 +52,9 @@ const (
 
 const zkT0Dockerfile = `FROM rockylinux:9
 RUN dnf install -y -q java-17-openjdk-headless nmap-ncat tar gzip && dnf clean all
-RUN curl -fsSL https://archive.apache.org/dist/zookeeper/zookeeper-3.9.3/apache-zookeeper-3.9.3-bin.tar.gz -o /tmp/zookeeper.tar.gz \
+RUN curl -fsSL https://archive.apache.org/dist/zookeeper/zookeeper-3.10.0/apache-zookeeper-3.10.0-bin.tar.gz -o /tmp/zookeeper.tar.gz \
  && tar -xzf /tmp/zookeeper.tar.gz -C /opt \
- && mv /opt/apache-zookeeper-3.9.3-bin /opt/zookeeper \
+ && mv /opt/apache-zookeeper-3.10.0-bin /opt/zookeeper \
  && rm -f /tmp/zookeeper.tar.gz
 RUN groupadd -r odh-zookeeper && useradd -r -g odh-zookeeper -M -s /sbin/nologin odh-zookeeper
 `
@@ -547,7 +547,7 @@ func runCORE9P(t *testing.T) {
 		started:            time.Now().UTC(),
 		Case:               t0CaseCORE9P,
 		Tier:               "T0",
-		Substrate:          "a rockylinux:9 container running Apache ZooKeeper 3.9.3 as a three-server loopback ensemble, driven by the Manager's in-process T0 fixture over its authenticated API on one management database process per engine, with a docker-exec target bound in place of the verified SSH route; container behaviour is not the admitted operating system's behaviour",
+		Substrate:          "a rockylinux:9 container running Apache ZooKeeper 3.10.0 as a three-server loopback ensemble, driven by the Manager's in-process T0 fixture over its authenticated API on one management database process per engine, with a docker-exec target bound in place of the verified SSH route; container behaviour is not the admitted operating system's behaviour",
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
 		AgentCredentials:   zkT0AgentCredentials(t),

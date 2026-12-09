@@ -91,9 +91,9 @@ func startContainer(t *testing.T) *container {
 	build := filepath.Join(t.TempDir(), "Dockerfile")
 	body := `FROM rockylinux:9
 RUN dnf install -y -q java-17-openjdk-headless nmap-ncat tar gzip && dnf clean all
-RUN curl -fsSL https://archive.apache.org/dist/zookeeper/zookeeper-3.9.3/apache-zookeeper-3.9.3-bin.tar.gz -o /tmp/zookeeper.tar.gz \
+RUN curl -fsSL https://archive.apache.org/dist/zookeeper/zookeeper-3.10.0/apache-zookeeper-3.10.0-bin.tar.gz -o /tmp/zookeeper.tar.gz \
  && tar -xzf /tmp/zookeeper.tar.gz -C /opt \
- && mv /opt/apache-zookeeper-3.9.3-bin /opt/zookeeper \
+ && mv /opt/apache-zookeeper-3.10.0-bin /opt/zookeeper \
  && rm -f /tmp/zookeeper.tar.gz
 RUN groupadd -r odh-zookeeper && useradd -r -g odh-zookeeper -M -s /sbin/nologin odh-zookeeper
 `

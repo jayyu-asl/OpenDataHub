@@ -204,6 +204,18 @@ _Avoid_: privileged helper binary, sudo entry for a component command
 The versioned declaration of one Platform Distribution release: the pinned identity, kind and version of every artifact it carries, the admitted operating-system and architecture cells, the payload root and the media revision. It is the only document that pins an artifact identity; every other document names an artifact by id and resolves it through this one.
 _Avoid_: Role Manifest (which names artifacts by reference and never pins an identity), version lock file
 
+**Planned Version**:
+The version the release plan chose for an externally versioned artifact, carried beside the shipping version in the Distribution Manifest and compared exactly with it. It is a hypothesis the build and T0 lanes verify, not evidence; it moves only when a new release map supersedes the plan.
+_Avoid_: expected version, desired version, verified version
+
+**Deviation Record**:
+The seven-part record in the Distribution Manifest that lets one artifact's shipping version differ from its Planned Version: the planned version, what the verification showed, the replacement, why it is compatible with the rest of the matrix, the decision, the date and the artifacts that moved with it. Without it the planned value stays.
+_Avoid_: exception, override, waiver
+
+**Plan-Only Manifest**:
+A Distribution Manifest that declares itself a plan, whose artifacts are deterministic stand-ins without attestation rather than built content. The signed install path and the media verification refuse it; the plain load and parse that generators and tooling use admit it.
+_Avoid_: draft manifest, unsigned manifest
+
 **Bundle Identity**:
 The content digest of a Component Bundle's payload, recorded once in the distribution manifest. A published identity is immutable: payload that does not reproduce it is different content and is refused.
 _Avoid_: version string, artifact file name, install path

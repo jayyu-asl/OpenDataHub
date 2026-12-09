@@ -3,6 +3,7 @@ package distribution_test
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -73,6 +74,16 @@ func TestThePinnedDistributionSatisfiesThePublishedSchema(t *testing.T) {
 	}
 }
 
+func TestTheSchemaAdmitsAPlanOnlyArtifactWithNoEvidence(t *testing.T) {
+	document := pinnedDistribution(t)
+	document["plan_only"] = true
+	pinnedArtifact(t, document, "hadoop")["evidence"] = []any{}
+
+	if err := validate(t, document); err != nil {
+		t.Fatalf("the published schema refused a plan artifact with no evidence: %v", err)
+	}
+}
+
 func TestTheSchemaRefusesAShapeItCannotAdmit(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -82,6 +93,12 @@ func TestTheSchemaRefusesAShapeItCannotAdmit(t *testing.T) {
 			name: "unknown key",
 			mutate: func(t *testing.T, document map[string]any) {
 				document["kernel"] = "5.14"
+			},
+		},
+		{
+			name: "no plan state",
+			mutate: func(t *testing.T, document map[string]any) {
+				delete(document, "plan_only")
 			},
 		},
 		{
@@ -157,9 +174,80 @@ func TestTheSchemaRefusesAShapeItCannotAdmit(t *testing.T) {
 			},
 		},
 		{
+			name: "a built artifact with an empty evidence array",
+			mutate: func(t *testing.T, document map[string]any) {
+				document["plan_only"] = false
+			},
+		},
+		{
+			name: "a component bundle without a planned version",
+			mutate: func(t *testing.T, document map[string]any) {
+				delete(pinnedArtifact(t, document, "hadoop"), "planned_version")
+			},
+		},
+		{
+			name: "a runtime without a planned version",
+			mutate: func(t *testing.T, document map[string]any) {
+				delete(pinnedArtifact(t, document, "spark"), "planned_version")
+			},
+		},
+		{
+			name: "an application carrying a planned version",
+			mutate: func(t *testing.T, document map[string]any) {
+				pinnedArtifact(t, document, "odh-manager")["planned_version"] = "0.1.0"
+			},
+		},
+		{
+			name: "a deviation missing a part",
+			mutate: func(t *testing.T, document map[string]any) {
+				pinnedArtifact(t, document, "hadoop")["deviation"] = map[string]any{
+					"planned_version": "3.5.0",
+					"verification":    "the planned bundle failed",
+					"version":         "3.4.0",
+					"decision":        "ADR-0032",
+					"date":            "2026-12-09",
+					"artifacts":       []any{"hadoop"},
+				}
+			},
+		},
+		{
+			name: "a deviation date outside the calendar shape",
+			mutate: func(t *testing.T, document map[string]any) {
+				pinnedArtifact(t, document, "hadoop")["deviation"] = map[string]any{
+					"planned_version": "3.5.0",
+					"verification":    "the planned bundle failed",
+					"version":         "3.4.0",
+					"compatibility":   "the same client and server band",
+					"decision":        "ADR-0032",
+					"date":            "9 December 2026",
+					"artifacts":       []any{"hadoop"},
+				}
+			},
+		},
+		{
+			name: "a deviation naming no artifact that moved with it",
+			mutate: func(t *testing.T, document map[string]any) {
+				pinnedArtifact(t, document, "hadoop")["deviation"] = map[string]any{
+					"planned_version": "3.5.0",
+					"verification":    "the planned bundle failed",
+					"version":         "3.4.0",
+					"compatibility":   "the same client and server band",
+					"decision":        "ADR-0032",
+					"date":            "2026-12-09",
+					"artifacts":       []any{},
+				}
+			},
+		},
+		{
 			name: "evidence kind outside the three aids",
 			mutate: func(t *testing.T, document map[string]any) {
-				pinnedArtifact(t, document, "hadoop")["evidence"].([]any)[0].(map[string]any)["kind"] = "legal_opinion"
+				pinnedArtifact(t, document, "hadoop")["evidence"] = []any{map[string]any{
+					"id":     "hadoop-inventory",
+					"kind":   "legal_opinion",
+					"tool":   "syft",
+					"scope":  "integrity_aid",
+					"digest": "sha256:" + strings.Repeat("0", 64),
+				}}
 			},
 		},
 		{

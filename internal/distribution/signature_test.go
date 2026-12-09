@@ -53,15 +53,15 @@ func signedDistribution(t *testing.T, keyID string, source, signed []byte) (stri
 }
 
 func TestAVerifiedLoadReadsTheSiblingSignatureAndParsesTheBytes(t *testing.T) {
-	source := pinnedSource(t)
+	source := nonPlanSource(t)
 	manifestFile, trust := signedDistribution(t, "test-release", source, source)
 
 	loaded, err := distribution.LoadVerified(manifestFile, schemaPath, trust)
 	if err != nil {
 		t.Fatalf("load the signed distribution: %v", err)
 	}
-	if len(loaded.Manifest.Artifacts) != 8 {
-		t.Fatalf("artifacts = %d, want 8", len(loaded.Manifest.Artifacts))
+	if len(loaded.Manifest.Artifacts) != 2 {
+		t.Fatalf("artifacts = %d, want 2", len(loaded.Manifest.Artifacts))
 	}
 	if !bytes.Equal(loaded.Source, source) {
 		t.Fatal("the loaded source is not the bytes the signature covers")
@@ -119,4 +119,25 @@ func TestTheSignatureIsCheckedBeforeTheDocumentIsParsed(t *testing.T) {
 
 	_, err := distribution.LoadVerified(manifestFile, schemaPath, other)
 	requireRefusal(t, err, distribution.CodeUntrustedKey)
+}
+
+func TestAVerifiedLoadRefusesAPlanManifest(t *testing.T) {
+	source := pinnedSource(t)
+	manifestFile, trust := signedDistribution(t, "test-release", source, source)
+
+	_, err := distribution.LoadVerified(manifestFile, schemaPath, trust)
+	requireRefusal(t, err, distribution.CodePlanOnly)
+}
+
+func TestAPlanManifestIsRefusedOnlyAfterItsSignatureVerifies(t *testing.T) {
+	source := pinnedSource(t)
+	manifestFile, _ := signedDistribution(t, "test-release", source, source)
+	_, other := signedDistribution(t, "other-release", source, source)
+
+	_, err := distribution.LoadVerified(manifestFile, schemaPath, other)
+	requireRefusal(t, err, distribution.CodeUntrustedKey)
+
+	tamperedFile, trust := signedDistribution(t, "test-release", source, []byte(`{"schema_version":1}`))
+	_, err = distribution.LoadVerified(tamperedFile, schemaPath, trust)
+	requireRefusal(t, err, distribution.CodeSignatureInvalid)
 }

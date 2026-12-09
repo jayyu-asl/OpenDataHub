@@ -79,5 +79,12 @@ func Verified(source, schemaSource []byte, signature Signature, trust Trust) (Ma
 	if err := VerifySignature(source, signature, trust); err != nil {
 		return Manifest{}, err
 	}
-	return Parse(source, schemaSource)
+	manifest, err := Parse(source, schemaSource)
+	if err != nil {
+		return Manifest{}, err
+	}
+	if manifest.PlanOnly {
+		return Manifest{}, refuse(CodePlanOnly, "the signed manifest is a plan and pins no built artifact: %s %s", manifest.Distribution.ID, manifest.Distribution.Version)
+	}
+	return manifest, nil
 }
