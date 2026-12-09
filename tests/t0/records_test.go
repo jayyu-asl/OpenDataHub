@@ -16,15 +16,16 @@ const (
 	t0RecordDir = "../../docs/r1/t0"
 	t0RecordEnv = "ODH_T0_RECORD"
 
-	t0CaseRECM  = "REC-M"
-	t0CaseUPGA  = "UPG-A"
-	t0CaseTWOCL = "TWO-CL"
-	t0CaseAUDM  = "AUD-M"
-	t0CasePRIVP = "PRIV-P"
-	t0CasePRIVA = "PRIV-A"
-	t0CasePRIVB = "PRIV-B"
-	t0CaseACCT  = "ACCT"
-	t0CaseDELIV = "DELIV-OFF"
+	t0CaseRECM   = "REC-M"
+	t0CaseUPGA   = "UPG-A"
+	t0CaseTWOCL  = "TWO-CL"
+	t0CaseAUDM   = "AUD-M"
+	t0CasePRIVP  = "PRIV-P"
+	t0CasePRIVA  = "PRIV-A"
+	t0CasePRIVB  = "PRIV-B"
+	t0CaseACCT   = "ACCT"
+	t0CaseDELIV  = "DELIV-OFF"
+	t0CaseCORE9P = "CORE-9P"
 
 	faultNone    = "none"
 	faultInGuest = "in-guest"
@@ -47,6 +48,7 @@ type t0Record struct {
 	Engines            string
 	WhatItProves       string
 	WhatItDoesNotProve string
+	AgentCredentials   string
 	NotALedgerRow      string
 	RecordedAt         time.Time
 	Commit             string
@@ -73,6 +75,7 @@ func TestT0SelfChecks(t *testing.T) {
 		{caseID: t0CasePRIVB, run: runPRIVB},
 		{caseID: t0CaseACCT, run: runACCT},
 		{caseID: t0CaseDELIV, run: runDELIVOFF},
+		{caseID: t0CaseCORE9P, run: runCORE9P},
 	} {
 		t.Run(scenario.caseID, scenario.run)
 	}
@@ -95,7 +98,7 @@ func TestT0SelfChecks(t *testing.T) {
 		}
 	}
 
-	for _, caseID := range []string{t0CaseRECM, t0CaseUPGA, t0CaseTWOCL, t0CaseAUDM, t0CasePRIVP, t0CasePRIVA, t0CasePRIVB, t0CaseACCT, t0CaseDELIV} {
+	for _, caseID := range []string{t0CaseRECM, t0CaseUPGA, t0CaseTWOCL, t0CaseAUDM, t0CasePRIVP, t0CasePRIVA, t0CasePRIVB, t0CaseACCT, t0CaseDELIV, t0CaseCORE9P} {
 		notBefore, ran := t0ScenarioStart[caseID]
 		if !ran {
 			continue
@@ -131,6 +134,13 @@ func writeRecord(t *testing.T, record t0Record) {
 		{"engines", record.Engines},
 		{"what_it_proves", record.WhatItProves},
 		{"what_it_does_not_prove", record.WhatItDoesNotProve},
+	} {
+		body.WriteString(field[0] + ": " + field[1] + "\n")
+	}
+	if record.AgentCredentials != "" {
+		body.WriteString("agent_credentials: " + record.AgentCredentials + "\n")
+	}
+	for _, field := range [][2]string{
 		{"not_a_ledger_row", "true"},
 		{"recorded_at", record.RecordedAt.UTC().Format(time.RFC3339)},
 		{"commit", record.Commit},
@@ -193,6 +203,8 @@ func readRecord(t *testing.T, caseID string) t0Record {
 			record.WhatItProves = value
 		case "what_it_does_not_prove":
 			record.WhatItDoesNotProve = value
+		case "agent_credentials":
+			record.AgentCredentials = value
 		case "not_a_ledger_row":
 			record.NotALedgerRow = value
 		case "recorded_at":
@@ -241,6 +253,9 @@ func validateRecord(t *testing.T, record t0Record, caseID string, started time.T
 	}
 	if len(record.WhatItDoesNotProve) < 20 {
 		t.Fatalf("%s states nothing it does not prove", caseID)
+	}
+	if caseID == t0CaseCORE9P && record.AgentCredentials == "" {
+		t.Fatalf("%s states no agent_credentials line", caseID)
 	}
 	if record.NotALedgerRow != "true" {
 		t.Fatalf("%s not_a_ledger_row = %q, want true", caseID, record.NotALedgerRow)

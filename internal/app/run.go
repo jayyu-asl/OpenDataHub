@@ -12,13 +12,18 @@ import (
 
 	"google.golang.org/grpc"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter/zookeeper"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentchannel"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
 	"github.com/jayyu-asl/OpenDataHub/internal/compat"
+	"github.com/jayyu-asl/OpenDataHub/internal/component"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
+	"github.com/jayyu-asl/OpenDataHub/internal/configuration"
 	"github.com/jayyu-asl/OpenDataHub/internal/coverage"
+	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/epoch"
@@ -77,6 +82,30 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: err.Error()}
 	}
 
+	trust := opts.Trust
+	if trust.IsZero() {
+		trust = distribution.PinnedTrust()
+	}
+	signed, distributed, err := distributionManifest(cfg, trust)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+	definitions, err := definitionRegistry(cfg, signed, distributed)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+	slog.Info("component definitions loaded", "count", definitions.Len())
+	adapters, err := adapter.NewRegistry()
+	if err != nil {
+		return Refusal{Reason: "adapter: " + err.Error()}
+	}
+
+	manifest, declared, err := roleManifest(cfg, definitions)
+	if err != nil {
+		return Refusal{Reason: err.Error()}
+	}
+	derivation := privilege.NewDerivation(manifest)
+
 	identity, err := loadIdentity(ctx, cfg)
 	if err != nil {
 		return Refusal{Reason: err.Error()}
@@ -130,12 +159,6 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "auth: " + err.Error()}
 	}
 
-	manifest, declared, err := roleManifest(cfg)
-	if err != nil {
-		return Refusal{Reason: err.Error()}
-	}
-	derivation := privilege.NewDerivation(manifest)
-
 	var privilegePreflight *privilegepreflight.Service
 	var recorder attempt.PrivilegeRecorder
 	var privilegeGate operation.PrivilegeGate
@@ -154,11 +177,7 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "attempt: " + err.Error()}
 	}
 
-	trust := opts.Trust
-	if trust.IsZero() {
-		trust = distribution.PinnedTrust()
-	}
-	privilegeSource, err := loadPrivilegeSource(cfg, manifest, declared, trust)
+	privilegeSource, err := loadPrivilegeSource(cfg, manifest, declared, trust, signed, distributed)
 	if err != nil {
 		return Refusal{Reason: err.Error()}
 	}
@@ -215,6 +234,27 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "delivery: " + err.Error()}
 	}
 
+	payloadRoot := ""
+	if distributed {
+		if reference, err := signed.Manifest.Resolve(zookeeper.Artifact); err == nil {
+			payloadRoot = reference.PayloadRoot
+		}
+	}
+	configurationService, err := configuration.New(configurationOptions(database, authority, cfg, definitions, manifest, declared, privilegeSource, inventoryService, attempts, operations))
+	if err != nil {
+		return Refusal{Reason: "configuration: " + err.Error()}
+	}
+
+	componentService, err := componentSource(database, definitions, inventoryService, attempts, operations, payloadRoot, configurationService, cfg, privilegeSource)
+	if err != nil {
+		return Refusal{Reason: "component: " + err.Error()}
+	}
+	if componentService.Bound() {
+		configurationService.BindObservation(func(ctx context.Context, identity definition.Identity, service, role, instance string, host inventory.Host) (adapter.Observation, error) {
+			return componentService.Observe(ctx, component.Locator{Cluster: host.Cluster, HostID: host.HostID, Service: service, Role: role, Instance: instance})
+		})
+	}
+
 	handoffService, err := handoffSource(database, privilegeSource, inventoryService, privilegePreflight, rolePreparationService, deliveryService)
 	if err != nil {
 		return Refusal{Reason: "handoff: " + err.Error()}
@@ -251,7 +291,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 
-	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Bootstrap: bootstrapService, RolePrep: rolePreparationService, Delivery: deliveryService, Handoff: handoffService, Compat: compatibility}
+	deps := Dependencies{Store: database, Auth: service, Identity: identity, UI: shell, Epoch: authority, Inventory: inventoryService, Operation: operations, Coverage: privilegeCoverage, Preflight: privilegePreflight, Bootstrap: bootstrapService, RolePrep: rolePreparationService, Delivery: deliveryService, Component: componentService, Configuration: configurationService, Handoff: handoffService, Compat: compatibility, Definitions: definitionPins(cfg, definitions, adapters, signed, distributed)}
 	server := &http.Server{
 		Handler:           Registry(deps).Handler(deps.Authorizer()),
 		ReadHeaderTimeout: readHeaderTimeout,
@@ -261,12 +301,120 @@ func Run(ctx context.Context, opts Options) error {
 	return serve(ctx, server, listener, channel.GRPCServer(channelTLS), agentListener)
 }
 
-func roleManifest(cfg config.Config) (rolemanifest.Manifest, bool, error) {
+func configurationOptions(database *store.DB, authority *epoch.Service, cfg config.Config, definitions definition.Registry, manifest rolemanifest.Manifest, declared bool, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service) configuration.Options {
+	options := configuration.Options{
+		DB:             database,
+		Definitions:    definitions,
+		DefinitionRoot: cfg.Definitions.Path,
+		Operations:     operations,
+		Attempts:       attempts,
+		Inventory:      hosts,
+		Epoch:          authority,
+	}
+	if !declared || source == nil || cfg.Bootstrap.SSHKeyPath == "" {
+		return options
+	}
+	placed := manifest
+	options.Manifest = &placed
+	options.Emitted = source.emitted
+	options.SSHKeyPath = cfg.Bootstrap.SSHKeyPath
+	options.Port = portOfBootstrap(cfg)
+	return options
+}
+
+func distributionManifest(cfg config.Config, trust distribution.Trust) (distribution.SignedManifest, bool, error) {
+	if cfg.DistributionManifest.Path == "" {
+		return distribution.SignedManifest{}, false, nil
+	}
+	signed, err := distribution.LoadVerified(cfg.DistributionManifest.Path, cfg.DistributionManifest.SchemaPath, trust)
+	if err != nil {
+		return distribution.SignedManifest{}, false, err
+	}
+	return signed, true, nil
+}
+
+func componentSource(database *store.DB, definitions definition.Registry, inventoryService *inventory.Service, attempts *attempt.Manager, operations *operation.Service, payloadRoot string, rendered component.RenderedValues, cfg config.Config, source *privilegeSources) (*component.Service, error) {
+	adapters, err := componentAdapters(definitions, payloadRoot)
+	if err != nil {
+		return nil, err
+	}
+	options := component.Options{
+		Inventory:   inventoryService,
+		Attempts:    attempts,
+		Operations:  operations,
+		Definitions: definitions,
+		Adapters:    adapters,
+		Rendered:    rendered,
+		DB:          database,
+	}
+	if source != nil && cfg.Bootstrap.SSHKeyPath != "" {
+		list, declared := source.emitted.List(privilege.PrincipalA)
+		if !declared {
+			return nil, fmt.Errorf("the emitted lists carry no list for principal A")
+		}
+		options.Target = component.RouteTarget(component.RouteOptions{
+			List:    list,
+			KeyPath: cfg.Bootstrap.SSHKeyPath,
+			Port:    portOfBootstrap(cfg),
+		})
+	}
+	return component.New(options)
+}
+
+func componentAdapters(definitions definition.Registry, payloadRoot string) (*adapter.Registry, error) {
+	identity := definition.Identity{ID: zookeeper.ID, Major: zookeeper.Version}
+	declaration, declared := definitions.Lookup(identity)
+	if !declared {
+		return adapter.NewRegistry()
+	}
+	selected, err := zookeeper.New(declaration, zookeeper.Options{PayloadRoot: payloadRoot})
+	if err != nil {
+		return nil, err
+	}
+	return adapter.NewRegistry(selected)
+}
+
+func definitionRegistry(cfg config.Config, signed distribution.SignedManifest, distributed bool) (definition.Registry, error) {
+	if cfg.Definitions.Path == "" {
+		return definition.Registry{}, nil
+	}
+	if !distributed {
+		return definition.Registry{}, Refusal{Reason: "definitions: a definition is loaded only through its pin in the distribution manifest, and distribution_manifest is not configured"}
+	}
+	return definition.LoadPinned(cfg.Definitions.Path, cfg.Definitions.SchemaPath, signed.Manifest)
+}
+
+func definitionPins(cfg config.Config, definitions definition.Registry, adapters *adapter.Registry, signed distribution.SignedManifest, distributed bool) *DefinitionPins {
+	if cfg.Definitions.Path == "" || !distributed {
+		return nil
+	}
+	return NewDefinitionPins(definitions, adapters, signed.Manifest)
+}
+
+func roleManifest(cfg config.Config, definitions definition.Registry) (rolemanifest.Manifest, bool, error) {
 	if cfg.RoleManifest.Path == "" {
 		return rolemanifest.Manifest{}, false, nil
 	}
-	manifest, err := rolemanifest.Load(cfg.RoleManifest.Path, cfg.RoleManifest.SchemaPath)
+	source, err := os.ReadFile(cfg.RoleManifest.Path)
 	if err != nil {
+		return rolemanifest.Manifest{}, false, fmt.Errorf("rolemanifest: unreadable: %s", cfg.RoleManifest.Path)
+	}
+	schemaSource, err := os.ReadFile(cfg.RoleManifest.SchemaPath)
+	if err != nil {
+		return rolemanifest.Manifest{}, false, fmt.Errorf("rolemanifest: unreadable: %s", cfg.RoleManifest.SchemaPath)
+	}
+	manifest, err := rolemanifest.Parse(source, schemaSource)
+	if err != nil {
+		return rolemanifest.Manifest{}, false, err
+	}
+	if definitions.Len() == 0 {
+		return manifest, true, nil
+	}
+	generated, err := rolemanifest.Generate(definitions.All(), rolemanifest.PlatformOf(manifest))
+	if err != nil {
+		return rolemanifest.Manifest{}, false, err
+	}
+	if err := rolemanifest.Verify(source, generated); err != nil {
 		return rolemanifest.Manifest{}, false, err
 	}
 	return manifest, true, nil
@@ -283,15 +431,14 @@ type privilegeSources struct {
 	schemaSource   []byte
 }
 
-func loadPrivilegeSource(cfg config.Config, manifest rolemanifest.Manifest, declared bool, trust distribution.Trust) (*privilegeSources, error) {
+func loadPrivilegeSource(cfg config.Config, manifest rolemanifest.Manifest, declared bool, trust distribution.Trust, signed distribution.SignedManifest, distributed bool) (*privilegeSources, error) {
 	if !declared {
 		return nil, nil
 	}
-
-	signed, err := distribution.LoadVerified(cfg.DistributionManifest.Path, cfg.DistributionManifest.SchemaPath, trust)
-	if err != nil {
-		return nil, err
+	if !distributed {
+		return nil, Refusal{Reason: "role_manifest: the distribution manifest is not configured"}
 	}
+
 	pinned := signed.Manifest
 	emitted, err := privilege.Emit(manifest, privilege.DistributionResolver(pinned))
 	if err != nil {

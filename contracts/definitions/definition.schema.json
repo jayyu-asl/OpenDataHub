@@ -1,0 +1,708 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jayyu-asl/OpenDataHub/contracts/definitions/definition.schema.json",
+  "title": "Component definition",
+  "description": "One Managed Service at definition major 1. It declares the service identity, its Service Roles, the fixed instance vocabulary or the variable-count families, packages and the offline repository they come from, directories with owner, group, mode and mount expectation, units with their account and dependencies, configuration templates with their typed surface, probes, native actions paired with their actuators, effect classes, declared HA prerequisites and the privilege entries the roles need. Artifacts appear by id only; the distribution manifest pins every identity. Paths are the ADR-0018 layout, and a directory the platform creates is literal.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "service",
+    "artifact",
+    "adapter",
+    "packages",
+    "roles"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "$ref": "#/$defs/token"
+    },
+    "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "artifact": {
+      "$ref": "#/$defs/token"
+    },
+    "adapter": {
+      "$ref": "#/$defs/adapter"
+    },
+    "packages": {
+      "$ref": "#/$defs/packages"
+    },
+    "roles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/role"
+      }
+    }
+  },
+  "$defs": {
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "absolute_path": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 255,
+      "pattern": "^/[A-Za-z0-9._/-]*$"
+    },
+    "relative_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+    },
+    "template_reference": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^templates/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+    },
+    "mode": {
+      "type": "string",
+      "pattern": "^0[0-7]{3}$"
+    },
+    "unit_name": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 255,
+      "pattern": "^odh-[A-Za-z0-9][A-Za-z0-9._@{}~-]*\\.service$"
+    },
+    "argument": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^(\\{payload\\}(/[A-Za-z0-9._-]+)*|\\{instance\\}|(/[A-Za-z0-9._-]+)+|-{0,2}[A-Za-z0-9][A-Za-z0-9._:=@-]*)$",
+      "not": {
+        "pattern": "keytab"
+      }
+    },
+    "exec_start": {
+      "description": "A literal command line. {payload} is the resolved payload directory of the definition's artifact, and {instance} is the role instance of a variable-count role.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^\\{payload\\}(/[A-Za-z0-9._-]+)+( [A-Za-z0-9._:@{}=/-]+)*$"
+    },
+    "privilege_target": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^(/[A-Za-z0-9._-]+)+$|^[A-Za-z0-9][A-Za-z0-9._@-]*$"
+    },
+    "adapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "major"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "major": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "packages": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "names"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/token"
+        },
+        "names": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/token"
+          }
+        }
+      }
+    },
+    "account": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "group",
+        "creation",
+        "home_required"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/token"
+        },
+        "group": {
+          "$ref": "#/$defs/token"
+        },
+        "creation": {
+          "enum": [
+            "odh_created",
+            "existing"
+          ]
+        },
+        "home_required": {
+          "type": "boolean"
+        }
+      }
+    },
+    "instances": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "fixed",
+            "variable"
+          ]
+        },
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/token"
+          }
+        },
+        "wildcard": {
+          "description": "The wildcard position the privilege generator substitutes when the Service Role's instance count is not fixed. W1 is the only position a definition may declare.",
+          "const": "W1"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "fixed"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "values"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "variable"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "values": false
+            }
+          }
+        }
+      ]
+    },
+    "directory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "owner",
+        "group",
+        "mode",
+        "mount"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "owner": {
+          "$ref": "#/$defs/token"
+        },
+        "group": {
+          "$ref": "#/$defs/token"
+        },
+        "mode": {
+          "$ref": "#/$defs/mode"
+        },
+        "mount": {
+          "enum": [
+            "local",
+            "shared",
+            "none"
+          ]
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tasks_max": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "limit_nofile": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "memory_max": {
+          "type": "string",
+          "pattern": "^[0-9]+[KMGTP]?$"
+        }
+      }
+    },
+    "unit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "user",
+        "limits",
+        "requires",
+        "after",
+        "exec_start"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/unit_name"
+        },
+        "user": {
+          "$ref": "#/$defs/token"
+        },
+        "limits": {
+          "$ref": "#/$defs/limits"
+        },
+        "requires": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/token"
+          }
+        },
+        "after": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/token"
+          }
+        },
+        "exec_start": {
+          "$ref": "#/$defs/exec_start"
+        }
+      }
+    },
+    "configuration_file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "mode",
+        "owner",
+        "group",
+        "template"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/absolute_path"
+        },
+        "mode": {
+          "$ref": "#/$defs/mode"
+        },
+        "owner": {
+          "$ref": "#/$defs/token"
+        },
+        "group": {
+          "$ref": "#/$defs/token"
+        },
+        "template": {
+          "$ref": "#/$defs/template_reference"
+        }
+      }
+    },
+    "surface_key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "type",
+        "required"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/token"
+        },
+        "type": {
+          "enum": [
+            "int",
+            "bool",
+            "string",
+            "enum",
+            "path",
+            "secret_ref"
+          ]
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "secret": {
+          "description": "True when the rendered value is a reference the platform resolves, never a literal.",
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "enum"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "values"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "not": {
+                  "const": "enum"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "values": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "not": {
+                  "const": "int"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "min": false,
+              "max": false
+            }
+          }
+        }
+      ]
+    },
+    "constraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "keys"
+      ],
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/token"
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/token"
+          }
+        }
+      }
+    },
+    "configuration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "files",
+        "surface",
+        "constraints"
+      ],
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/configuration_file"
+          }
+        },
+        "surface": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/surface_key"
+          }
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/constraint"
+          }
+        },
+        "effective_probe": {
+          "description": "The probe that decides effective state together with the distributed file digest. Without one the stored state carries report: none.",
+          "$ref": "#/$defs/token"
+        }
+      }
+    },
+    "probe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "target",
+        "success_when"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/token"
+        },
+        "target": {
+          "$ref": "#/$defs/token"
+        },
+        "success_when": {
+          "$ref": "#/$defs/token"
+        }
+      }
+    },
+    "actuator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "executable",
+        "arguments",
+        "user"
+      ],
+      "properties": {
+        "executable": {
+          "$ref": "#/$defs/relative_path"
+        },
+        "arguments": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/argument"
+          }
+        },
+        "user": {
+          "$ref": "#/$defs/token"
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "instances",
+        "effect_class",
+        "effect_note",
+        "actuator"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "instances": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/token"
+          }
+        },
+        "effect_class": {
+          "enum": [
+            "safely_retransmittable",
+            "observe_first",
+            "non_retryable"
+          ]
+        },
+        "effect_note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "actuator": {
+          "$ref": "#/$defs/actuator"
+        }
+      }
+    },
+    "privilege": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "principal",
+        "purpose",
+        "target"
+      ],
+      "properties": {
+        "principal": {
+          "enum": [
+            "a",
+            "b"
+          ]
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "target": {
+          "$ref": "#/$defs/privilege_target"
+        }
+      }
+    },
+    "prerequisite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prerequisite",
+        "description"
+      ],
+      "properties": {
+        "prerequisite": {
+          "$ref": "#/$defs/token"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "role": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "authority",
+        "account",
+        "instances",
+        "directories",
+        "units",
+        "configuration",
+        "probes",
+        "actions",
+        "privileges",
+        "ha"
+      ],
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/token"
+        },
+        "authority": {
+          "enum": [
+            "data_plane",
+            "foundation"
+          ]
+        },
+        "account": {
+          "$ref": "#/$defs/account"
+        },
+        "instances": {
+          "$ref": "#/$defs/instances"
+        },
+        "directories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/directory"
+          }
+        },
+        "units": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/unit"
+          }
+        },
+        "configuration": {
+          "$ref": "#/$defs/configuration"
+        },
+        "probes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/probe"
+          }
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/action"
+          }
+        },
+        "privileges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/privilege"
+          }
+        },
+        "ha": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/prerequisite"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "id": "synthetic",
+  "service": "Synthetic Reference Component",
+  "artifact": "synthetic",
+  "adapter": {
+    "id": "synthetic",
+    "major": 1
+  },
+  "packages": {
+    "source": "odh-offline",
+    "names": [
+      "synthetic"
+    ]
+  },
+  "roles": [
+    {
+      "role": "synthetic-worker",
+      "authority": "data_plane",
+      "account": {
+        "name": "odh-synthetic",
+        "group": "odh-synthetic",
+        "creation": "odh_created",
+        "home_required": false
+      },
+      "instances": {
+        "kind": "fixed",
+        "values": [
+          "syn1"
+        ]
+      },
+      "directories": [
+        {
+          "path": "/etc/synthetic/synthetic-worker/conf",
+          "owner": "root",
+          "group": "root",
+          "mode": "0755",
+          "mount": "local"
+        },
+        {
+          "path": "/var/log/odh-synthetic",
+          "owner": "odh-synthetic",
+          "group": "odh-synthetic",
+          "mode": "0750",
+          "mount": "local"
+        }
+      ],
+      "units": [
+        {
+          "name": "odh-synthetic-worker-syn1.service",
+          "user": "odh-synthetic",
+          "limits": {},
+          "requires": [],
+          "after": [
+            "network.target"
+          ],
+          "exec_start": "{payload}/bin/synthetic-component serve syn1"
+        }
+      ],
+      "configuration": {
+        "files": [
+          {
+            "path": "/etc/synthetic/synthetic-worker/conf/synthetic.conf",
+            "mode": "0644",
+            "owner": "root",
+            "group": "root",
+            "template": "templates/synthetic/synthetic.conf"
+          }
+        ],
+        "surface": [
+          {
+            "key": "listen",
+            "type": "int",
+            "min": 1024,
+            "max": 65535,
+            "required": true
+          }
+        ],
+        "constraints": [],
+        "effective_probe": "synthetic_serving"
+      },
+      "probes": [
+        {
+          "name": "synthetic_serving",
+          "target": "component_serving",
+          "success_when": "serving"
+        }
+      ],
+      "actions": [
+        {
+          "id": "synthetic-snapshot",
+          "instances": [
+            "syn1"
+          ],
+          "effect_class": "non_retryable",
+          "effect_note": "Takes a snapshot through the actuator unit of the addressed instance.",
+          "actuator": {
+            "executable": "bin/synthetic-component",
+            "arguments": [
+              "snapshot",
+              "--instance",
+              "{instance}"
+            ],
+            "user": "odh-synthetic"
+          }
+        }
+      ],
+      "privileges": [
+        {
+          "principal": "a",
+          "purpose": "Create the odh-synthetic account and group only when absent.",
+          "target": "odh-synthetic"
+        },
+        {
+          "principal": "a",
+          "purpose": "Create the literal worker configuration directory with its declared owner, group and mode.",
+          "target": "/etc/synthetic/synthetic-worker/conf"
+        },
+        {
+          "principal": "b",
+          "purpose": "Start and stop the worker unit of syn1.",
+          "target": "odh-synthetic-worker-syn1.service"
+        }
+      ],
+      "ha": [
+        {
+          "prerequisite": "state_dir_retained",
+          "description": "The instance's state directory survives the loss of the Manager, so a recovery reads what the component observed."
+        },
+        {
+          "prerequisite": "predecessor_drained",
+          "description": "A recovering instance is adopted only after the replaced instance reports drained."
+        }
+      ]
+    }
+  ]
+}

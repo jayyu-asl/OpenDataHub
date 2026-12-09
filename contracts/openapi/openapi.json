@@ -375,6 +375,2930 @@
         }
       }
     },
+    "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/changes": {
+      "get": {
+        "operationId": "listConfigurationChanges",
+        "summary": "Read the recorded versions of one Role Configuration Group with their diffs and rendered digests",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "changes": {
+                      "items": {
+                        "properties": {
+                          "change_id": {
+                            "type": "string"
+                          },
+                          "cluster": {
+                            "type": "string"
+                          },
+                          "definition": {
+                            "type": "string"
+                          },
+                          "definition_major": {
+                            "type": "integer"
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "actor": {
+                            "type": "string"
+                          },
+                          "effective": {
+                            "type": "string"
+                          },
+                          "operation_id": {
+                            "type": "string"
+                          },
+                          "recorded_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "instances": {
+                            "items": {
+                              "properties": {
+                                "instance": {
+                                  "type": "string"
+                                },
+                                "host": {
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  },
+                                  "type": "object"
+                                },
+                                "layers": {
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  },
+                                  "type": "object"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "instance",
+                                "host",
+                                "values",
+                                "layers"
+                              ]
+                            },
+                            "type": "array"
+                          },
+                          "files": {
+                            "items": {
+                              "properties": {
+                                "instance": {
+                                  "type": "string"
+                                },
+                                "host": {
+                                  "type": "string"
+                                },
+                                "path": {
+                                  "type": "string"
+                                },
+                                "mode": {
+                                  "type": "string"
+                                },
+                                "owner": {
+                                  "type": "string"
+                                },
+                                "group": {
+                                  "type": "string"
+                                },
+                                "digest": {
+                                  "type": "string"
+                                },
+                                "content": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "instance",
+                                "host",
+                                "path",
+                                "mode",
+                                "owner",
+                                "group",
+                                "digest",
+                                "content"
+                              ]
+                            },
+                            "type": "array"
+                          },
+                          "diff": {
+                            "items": {
+                              "properties": {
+                                "instance": {
+                                  "type": "string"
+                                },
+                                "host": {
+                                  "type": "string"
+                                },
+                                "key": {
+                                  "type": "string"
+                                },
+                                "layer": {
+                                  "type": "string"
+                                },
+                                "before": {
+                                  "type": "string"
+                                },
+                                "after": {
+                                  "type": "string"
+                                },
+                                "baseline": {
+                                  "type": "string"
+                                },
+                                "override": {
+                                  "type": "string"
+                                },
+                                "native": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "instance",
+                                "host",
+                                "key",
+                                "layer",
+                                "before",
+                                "after"
+                              ]
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "change_id",
+                          "cluster",
+                          "definition",
+                          "definition_major",
+                          "role",
+                          "version",
+                          "actor",
+                          "effective",
+                          "operation_id",
+                          "recorded_at",
+                          "instances",
+                          "files",
+                          "diff"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "changes"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "submitConfigurationChange",
+        "summary": "Submit the validated change of one Role Configuration Group as a new version attributed to the actor and the approved operation",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string"
+                  },
+                  "baseline": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "overrides": {
+                    "additionalProperties": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "idempotency_key",
+                  "baseline"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "change_id": {
+                      "type": "string"
+                    },
+                    "cluster": {
+                      "type": "string"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "definition_major": {
+                      "type": "integer"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "actor": {
+                      "type": "string"
+                    },
+                    "effective": {
+                      "type": "string"
+                    },
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "recorded_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "instances": {
+                      "items": {
+                        "properties": {
+                          "instance": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "values": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "layers": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "instance",
+                          "host",
+                          "values",
+                          "layers"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "files": {
+                      "items": {
+                        "properties": {
+                          "instance": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string"
+                          },
+                          "owner": {
+                            "type": "string"
+                          },
+                          "group": {
+                            "type": "string"
+                          },
+                          "digest": {
+                            "type": "string"
+                          },
+                          "content": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "instance",
+                          "host",
+                          "path",
+                          "mode",
+                          "owner",
+                          "group",
+                          "digest",
+                          "content"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "diff": {
+                      "items": {
+                        "properties": {
+                          "instance": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "layer": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "type": "string"
+                          },
+                          "after": {
+                            "type": "string"
+                          },
+                          "baseline": {
+                            "type": "string"
+                          },
+                          "override": {
+                            "type": "string"
+                          },
+                          "native": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "instance",
+                          "host",
+                          "key",
+                          "layer",
+                          "before",
+                          "after"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "change_id",
+                    "cluster",
+                    "definition",
+                    "definition_major",
+                    "role",
+                    "version",
+                    "actor",
+                    "effective",
+                    "operation_id",
+                    "recorded_at",
+                    "instances",
+                    "files",
+                    "diff"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/changes/{version}": {
+      "get": {
+        "operationId": "getConfigurationChange",
+        "summary": "Read one recorded version of a Role Configuration Group with its diff, its actor and its operation",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "change_id": {
+                      "type": "string"
+                    },
+                    "cluster": {
+                      "type": "string"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "definition_major": {
+                      "type": "integer"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "actor": {
+                      "type": "string"
+                    },
+                    "effective": {
+                      "type": "string"
+                    },
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "recorded_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "instances": {
+                      "items": {
+                        "properties": {
+                          "instance": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "values": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "layers": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "instance",
+                          "host",
+                          "values",
+                          "layers"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "files": {
+                      "items": {
+                        "properties": {
+                          "instance": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string"
+                          },
+                          "owner": {
+                            "type": "string"
+                          },
+                          "group": {
+                            "type": "string"
+                          },
+                          "digest": {
+                            "type": "string"
+                          },
+                          "content": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "instance",
+                          "host",
+                          "path",
+                          "mode",
+                          "owner",
+                          "group",
+                          "digest",
+                          "content"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "diff": {
+                      "items": {
+                        "properties": {
+                          "instance": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "layer": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "type": "string"
+                          },
+                          "after": {
+                            "type": "string"
+                          },
+                          "baseline": {
+                            "type": "string"
+                          },
+                          "override": {
+                            "type": "string"
+                          },
+                          "native": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "instance",
+                          "host",
+                          "key",
+                          "layer",
+                          "before",
+                          "after"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "change_id",
+                    "cluster",
+                    "definition",
+                    "definition_major",
+                    "role",
+                    "version",
+                    "actor",
+                    "effective",
+                    "operation_id",
+                    "recorded_at",
+                    "instances",
+                    "files",
+                    "diff"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/changes/{version}/distribute": {
+      "post": {
+        "operationId": "distributeConfigurationChange",
+        "summary": "Distribute one recorded change through principal A over the verified SSH route and record the file digests it placed, leaving the restart pending until it is observed",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "change_id": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "pending_restart": {
+                      "type": "boolean"
+                    },
+                    "restart_operation_id": {
+                      "type": "string"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "step": {
+                            "type": "string"
+                          },
+                          "target_ref": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string"
+                          },
+                          "refusal_kind": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "probe": {
+                            "type": "string"
+                          },
+                          "observed_state": {
+                            "type": "string"
+                          },
+                          "evidence_digest": {
+                            "type": "string"
+                          },
+                          "missing_privileges": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "step",
+                          "target_ref",
+                          "outcome",
+                          "refusal_kind",
+                          "reason",
+                          "probe",
+                          "observed_state",
+                          "evidence_digest",
+                          "missing_privileges"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "refused": {
+                      "type": "string"
+                    },
+                    "states": {
+                      "properties": {
+                        "cluster": {
+                          "type": "string"
+                        },
+                        "definition": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "pending_restart": {
+                          "type": "boolean"
+                        },
+                        "instances": {
+                          "items": {
+                            "properties": {
+                              "instance": {
+                                "type": "string"
+                              },
+                              "host": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "integer"
+                              },
+                              "desired": {
+                                "additionalProperties": {
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              },
+                              "distributed": {
+                                "additionalProperties": {
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              },
+                              "effective": {
+                                "additionalProperties": {
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              },
+                              "report": {
+                                "type": "string"
+                              },
+                              "pending_restart": {
+                                "type": "boolean"
+                              },
+                              "restart_state": {
+                                "type": "string"
+                              },
+                              "evidence_digest": {
+                                "type": "string"
+                              },
+                              "change_id": {
+                                "type": "string"
+                              },
+                              "distribute_operation_id": {
+                                "type": "string"
+                              },
+                              "restart_operation_id": {
+                                "type": "string"
+                              },
+                              "updated_at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "instance",
+                              "host",
+                              "version",
+                              "desired",
+                              "distributed",
+                              "effective",
+                              "report",
+                              "pending_restart",
+                              "restart_state",
+                              "evidence_digest",
+                              "change_id",
+                              "distribute_operation_id",
+                              "restart_operation_id",
+                              "updated_at"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "cluster",
+                        "definition",
+                        "role",
+                        "version",
+                        "pending_restart",
+                        "instances"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation_id",
+                    "change_id",
+                    "version",
+                    "pending_restart",
+                    "restart_operation_id",
+                    "steps",
+                    "refused",
+                    "states"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/changes/{version}/restart": {
+      "post": {
+        "operationId": "restartConfigurationChange",
+        "summary": "Submit the restart of one distributed change as an intent the Agent executes through principal B, and report whether the restart has been observed",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "idempotency_key"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "pending_restart": {
+                      "type": "boolean"
+                    },
+                    "states": {
+                      "properties": {
+                        "cluster": {
+                          "type": "string"
+                        },
+                        "definition": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "pending_restart": {
+                          "type": "boolean"
+                        },
+                        "instances": {
+                          "items": {
+                            "properties": {
+                              "instance": {
+                                "type": "string"
+                              },
+                              "host": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "integer"
+                              },
+                              "desired": {
+                                "additionalProperties": {
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              },
+                              "distributed": {
+                                "additionalProperties": {
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              },
+                              "effective": {
+                                "additionalProperties": {
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              },
+                              "report": {
+                                "type": "string"
+                              },
+                              "pending_restart": {
+                                "type": "boolean"
+                              },
+                              "restart_state": {
+                                "type": "string"
+                              },
+                              "evidence_digest": {
+                                "type": "string"
+                              },
+                              "change_id": {
+                                "type": "string"
+                              },
+                              "distribute_operation_id": {
+                                "type": "string"
+                              },
+                              "restart_operation_id": {
+                                "type": "string"
+                              },
+                              "updated_at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "instance",
+                              "host",
+                              "version",
+                              "desired",
+                              "distributed",
+                              "effective",
+                              "report",
+                              "pending_restart",
+                              "restart_state",
+                              "evidence_digest",
+                              "change_id",
+                              "distribute_operation_id",
+                              "restart_operation_id",
+                              "updated_at"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "cluster",
+                        "definition",
+                        "role",
+                        "version",
+                        "pending_restart",
+                        "instances"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation_id",
+                    "pending_restart",
+                    "states"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/drift": {
+      "get": {
+        "operationId": "listConfigurationDrift",
+        "summary": "Read every detected difference between the approved distributed digest and the digest the host file carries, per Service Role Instance and file",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "drifts": {
+                      "items": {
+                        "properties": {
+                          "drift_id": {
+                            "type": "string"
+                          },
+                          "cluster": {
+                            "type": "string"
+                          },
+                          "definition": {
+                            "type": "string"
+                          },
+                          "definition_major": {
+                            "type": "integer"
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "instance": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "expected_digest": {
+                            "type": "string"
+                          },
+                          "observed_digest": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "change_id": {
+                            "type": "string"
+                          },
+                          "detected_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "approved_by": {
+                            "type": "string"
+                          },
+                          "approved_at": {
+                            "oneOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "restore_operation_id": {
+                            "type": "string"
+                          },
+                          "restored_at": {
+                            "oneOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "drift_id",
+                          "cluster",
+                          "definition",
+                          "definition_major",
+                          "role",
+                          "instance",
+                          "host",
+                          "path",
+                          "version",
+                          "expected_digest",
+                          "observed_digest",
+                          "state",
+                          "change_id",
+                          "detected_at",
+                          "approved_by",
+                          "approved_at",
+                          "restore_operation_id",
+                          "restored_at"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "drifts"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/drift/verify": {
+      "post": {
+        "operationId": "verifyConfigurationDrift",
+        "summary": "Re-observe every Service Role Instance of one Role Configuration Group now, record the drift it finds against the approved digests and report the observed digests",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "cluster": {
+                      "type": "string"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "definition_major": {
+                      "type": "integer"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "detected_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "drifted_files": {
+                      "type": "integer"
+                    },
+                    "instances": {
+                      "items": {
+                        "properties": {
+                          "instance": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "drifted": {
+                            "type": "boolean"
+                          },
+                          "files": {
+                            "items": {
+                              "properties": {
+                                "path": {
+                                  "type": "string"
+                                },
+                                "expected_digest": {
+                                  "type": "string"
+                                },
+                                "observed_digest": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "path",
+                                "expected_digest",
+                                "observed_digest",
+                                "state"
+                              ]
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "instance",
+                          "host",
+                          "drifted",
+                          "files"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "cluster",
+                    "definition",
+                    "definition_major",
+                    "role",
+                    "version",
+                    "detected_at",
+                    "drifted_files",
+                    "instances"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/drift/{drift}/restore": {
+      "post": {
+        "operationId": "restoreConfigurationDrift",
+        "summary": "Restore the approved baseline digest of one drifted file as an explicit approved action with its own operation and audit record, refusing without approval and re-observing afterwards",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "drift",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "approved_observed_digest": {
+                    "type": "string"
+                  },
+                  "idempotency_key": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "approved_observed_digest",
+                  "idempotency_key"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "drift": {
+                      "properties": {
+                        "drift_id": {
+                          "type": "string"
+                        },
+                        "cluster": {
+                          "type": "string"
+                        },
+                        "definition": {
+                          "type": "string"
+                        },
+                        "definition_major": {
+                          "type": "integer"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "instance": {
+                          "type": "string"
+                        },
+                        "host": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "expected_digest": {
+                          "type": "string"
+                        },
+                        "observed_digest": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "change_id": {
+                          "type": "string"
+                        },
+                        "detected_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "approved_by": {
+                          "type": "string"
+                        },
+                        "approved_at": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "restore_operation_id": {
+                          "type": "string"
+                        },
+                        "restored_at": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "drift_id",
+                        "cluster",
+                        "definition",
+                        "definition_major",
+                        "role",
+                        "instance",
+                        "host",
+                        "path",
+                        "version",
+                        "expected_digest",
+                        "observed_digest",
+                        "state",
+                        "change_id",
+                        "detected_at",
+                        "approved_by",
+                        "approved_at",
+                        "restore_operation_id",
+                        "restored_at"
+                      ]
+                    },
+                    "report": {
+                      "properties": {
+                        "cluster": {
+                          "type": "string"
+                        },
+                        "definition": {
+                          "type": "string"
+                        },
+                        "definition_major": {
+                          "type": "integer"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "detected_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "drifted_files": {
+                          "type": "integer"
+                        },
+                        "instances": {
+                          "items": {
+                            "properties": {
+                              "instance": {
+                                "type": "string"
+                              },
+                              "host": {
+                                "type": "string"
+                              },
+                              "drifted": {
+                                "type": "boolean"
+                              },
+                              "files": {
+                                "items": {
+                                  "properties": {
+                                    "path": {
+                                      "type": "string"
+                                    },
+                                    "expected_digest": {
+                                      "type": "string"
+                                    },
+                                    "observed_digest": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "path",
+                                    "expected_digest",
+                                    "observed_digest",
+                                    "state"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "instance",
+                              "host",
+                              "drifted",
+                              "files"
+                            ]
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "cluster",
+                        "definition",
+                        "definition_major",
+                        "role",
+                        "version",
+                        "detected_at",
+                        "drifted_files",
+                        "instances"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation_id",
+                    "drift",
+                    "report"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/native": {
+      "get": {
+        "operationId": "listNativeSnippets",
+        "summary": "Read the native snippets of one Service Role, each tagged native with the actor that entered it",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "snippets": {
+                      "items": {
+                        "properties": {
+                          "snippet_id": {
+                            "type": "string"
+                          },
+                          "cluster": {
+                            "type": "string"
+                          },
+                          "definition": {
+                            "type": "string"
+                          },
+                          "definition_major": {
+                            "type": "integer"
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "instance": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "layer": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          },
+                          "value_digest": {
+                            "type": "string"
+                          },
+                          "actor": {
+                            "type": "string"
+                          },
+                          "recorded_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "snippet_id",
+                          "cluster",
+                          "definition",
+                          "definition_major",
+                          "role",
+                          "instance",
+                          "key",
+                          "layer",
+                          "value",
+                          "value_digest",
+                          "actor",
+                          "recorded_at"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "snippets"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addNativeSnippet",
+        "summary": "Admit one native configuration key for one Service Role Instance, tagged native and validated against the typed surface",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "instance": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "instance",
+                  "key",
+                  "value"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "snippet_id": {
+                      "type": "string"
+                    },
+                    "cluster": {
+                      "type": "string"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "definition_major": {
+                      "type": "integer"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "layer": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    },
+                    "value_digest": {
+                      "type": "string"
+                    },
+                    "actor": {
+                      "type": "string"
+                    },
+                    "recorded_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "snippet_id",
+                    "cluster",
+                    "definition",
+                    "definition_major",
+                    "role",
+                    "instance",
+                    "key",
+                    "layer",
+                    "value",
+                    "value_digest",
+                    "actor",
+                    "recorded_at"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/native/{instance}/{key}": {
+      "delete": {
+        "operationId": "removeNativeSnippet",
+        "summary": "Remove one native configuration key from one Service Role Instance and record the removal as native",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "instance",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "snippet_id": {
+                      "type": "string"
+                    },
+                    "cluster": {
+                      "type": "string"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "definition_major": {
+                      "type": "integer"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "layer": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    },
+                    "value_digest": {
+                      "type": "string"
+                    },
+                    "actor": {
+                      "type": "string"
+                    },
+                    "recorded_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "snippet_id",
+                    "cluster",
+                    "definition",
+                    "definition_major",
+                    "role",
+                    "instance",
+                    "key",
+                    "layer",
+                    "value",
+                    "value_digest",
+                    "actor",
+                    "recorded_at"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/preview": {
+      "post": {
+        "operationId": "previewConfigurationChange",
+        "summary": "Render and validate a proposed Role Configuration Group change and show its versioned diff without recording anything",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "baseline": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "overrides": {
+                    "additionalProperties": {
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "baseline"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "cluster": {
+                      "type": "string"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "definition_major": {
+                      "type": "integer"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "instances": {
+                      "items": {
+                        "properties": {
+                          "instance": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "values": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "layers": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "instance",
+                          "host",
+                          "values",
+                          "layers"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "files": {
+                      "items": {
+                        "properties": {
+                          "instance": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string"
+                          },
+                          "owner": {
+                            "type": "string"
+                          },
+                          "group": {
+                            "type": "string"
+                          },
+                          "digest": {
+                            "type": "string"
+                          },
+                          "content": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "instance",
+                          "host",
+                          "path",
+                          "mode",
+                          "owner",
+                          "group",
+                          "digest",
+                          "content"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "diff": {
+                      "items": {
+                        "properties": {
+                          "instance": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "layer": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "type": "string"
+                          },
+                          "after": {
+                            "type": "string"
+                          },
+                          "baseline": {
+                            "type": "string"
+                          },
+                          "override": {
+                            "type": "string"
+                          },
+                          "native": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "instance",
+                          "host",
+                          "key",
+                          "layer",
+                          "before",
+                          "after"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "cluster",
+                    "definition",
+                    "definition_major",
+                    "role",
+                    "version",
+                    "instances",
+                    "files",
+                    "diff"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/states": {
+      "get": {
+        "operationId": "getConfigurationStates",
+        "summary": "Read the desired, distributed, effective and pending-restart states of every Service Role Instance of one Role Configuration Group, separately",
+        "tags": [
+          "configuration"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "cluster": {
+                      "type": "string"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "pending_restart": {
+                      "type": "boolean"
+                    },
+                    "instances": {
+                      "items": {
+                        "properties": {
+                          "instance": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "desired": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "distributed": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "effective": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "report": {
+                            "type": "string"
+                          },
+                          "pending_restart": {
+                            "type": "boolean"
+                          },
+                          "restart_state": {
+                            "type": "string"
+                          },
+                          "evidence_digest": {
+                            "type": "string"
+                          },
+                          "change_id": {
+                            "type": "string"
+                          },
+                          "distribute_operation_id": {
+                            "type": "string"
+                          },
+                          "restart_operation_id": {
+                            "type": "string"
+                          },
+                          "updated_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "instance",
+                          "host",
+                          "version",
+                          "desired",
+                          "distributed",
+                          "effective",
+                          "report",
+                          "pending_restart",
+                          "restart_state",
+                          "evidence_digest",
+                          "change_id",
+                          "distribute_operation_id",
+                          "restart_operation_id",
+                          "updated_at"
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "cluster",
+                    "definition",
+                    "role",
+                    "version",
+                    "pending_restart",
+                    "instances"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/clusters/{cluster}/handoff-packet": {
       "get": {
         "operationId": "getClusterHandoffPacket",
@@ -2895,6 +5819,1674 @@
                     "retention",
                     "retention_reason",
                     "states"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/components/{service}/roles/{role}/instances/{instance}/operations": {
+      "post": {
+        "operationId": "submitComponentOperation",
+        "summary": "Submit the approved operation that drives one Service Role Instance through the adapter of its definition",
+        "tags": [
+          "component"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "instance",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "idempotency_key": {
+                    "type": "string"
+                  },
+                  "operation": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "idempotency_key",
+                  "operation",
+                  "action"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation": {
+                      "properties": {
+                        "operation_id": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "plan_digest": {
+                          "type": "string"
+                        },
+                        "request_digest": {
+                          "type": "string"
+                        },
+                        "plan": {
+                          "properties": {
+                            "steps": {
+                              "items": {
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "depends_on": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "targets": {
+                                    "items": {
+                                      "properties": {
+                                        "ref": {
+                                          "type": "string"
+                                        },
+                                        "desired_state": {
+                                          "type": "string"
+                                        },
+                                        "probe": {
+                                          "type": "string"
+                                        },
+                                        "effect_class": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "additionalProperties": false,
+                                      "type": "object",
+                                      "required": [
+                                        "ref",
+                                        "desired_state",
+                                        "probe",
+                                        "effect_class"
+                                      ]
+                                    },
+                                    "type": "array"
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "targets"
+                                ]
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "steps"
+                          ]
+                        },
+                        "requested_by": {
+                          "type": "string"
+                        },
+                        "approved_by": {
+                          "type": "string"
+                        },
+                        "approved_at": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "controller_epoch": {
+                          "type": "integer"
+                        },
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "step_id": {
+                                "type": "string"
+                              },
+                              "ordinal": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string"
+                              },
+                              "depends_on": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "intents": {
+                                "items": {
+                                  "properties": {
+                                    "intent_id": {
+                                      "type": "string"
+                                    },
+                                    "ref": {
+                                      "type": "string"
+                                    },
+                                    "service": {
+                                      "type": "string"
+                                    },
+                                    "host": {
+                                      "type": "string"
+                                    },
+                                    "desired_state": {
+                                      "type": "string"
+                                    },
+                                    "probe": {
+                                      "type": "string"
+                                    },
+                                    "effect_class": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string"
+                                    },
+                                    "preflight_refusal": {
+                                      "type": "string"
+                                    },
+                                    "fence": {
+                                      "type": "integer"
+                                    },
+                                    "attempt_count": {
+                                      "type": "integer"
+                                    },
+                                    "retry_count": {
+                                      "type": "integer"
+                                    },
+                                    "refusal_kind": {
+                                      "type": "string"
+                                    },
+                                    "refusal_operation": {
+                                      "type": "string"
+                                    },
+                                    "refusal_command": {
+                                      "type": "string"
+                                    },
+                                    "refusal_missing_list": {
+                                      "type": "string"
+                                    },
+                                    "cancel_requested_at": {
+                                      "oneOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "deciding_observation_id": {
+                                      "type": "string"
+                                    },
+                                    "attempts": {
+                                      "items": {
+                                        "properties": {
+                                          "attempt_id": {
+                                            "type": "string"
+                                          },
+                                          "fence": {
+                                            "type": "integer"
+                                          },
+                                          "state": {
+                                            "type": "string"
+                                          },
+                                          "refusal_kind": {
+                                            "type": "string"
+                                          },
+                                          "refusal_operation": {
+                                            "type": "string"
+                                          },
+                                          "refusal_command": {
+                                            "type": "string"
+                                          },
+                                          "refusal_missing_list": {
+                                            "type": "string"
+                                          },
+                                          "issued_at": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          "acked_at": {
+                                            "oneOf": [
+                                              {
+                                                "type": "string",
+                                                "format": "date-time"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "result_at": {
+                                            "oneOf": [
+                                              {
+                                                "type": "string",
+                                                "format": "date-time"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "attempt_id",
+                                          "fence",
+                                          "state",
+                                          "refusal_kind",
+                                          "refusal_operation",
+                                          "refusal_command",
+                                          "refusal_missing_list",
+                                          "issued_at",
+                                          "acked_at",
+                                          "result_at"
+                                        ]
+                                      },
+                                      "type": "array"
+                                    },
+                                    "observations": {
+                                      "items": {
+                                        "properties": {
+                                          "observation_id": {
+                                            "type": "string"
+                                          },
+                                          "attempt_id": {
+                                            "type": "string"
+                                          },
+                                          "probe": {
+                                            "type": "string"
+                                          },
+                                          "observed_state": {
+                                            "type": "string"
+                                          },
+                                          "satisfies_success": {
+                                            "type": "boolean"
+                                          },
+                                          "terminal": {
+                                            "type": "boolean"
+                                          },
+                                          "observed_at": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          }
+                                        },
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "observation_id",
+                                          "attempt_id",
+                                          "probe",
+                                          "observed_state",
+                                          "satisfies_success",
+                                          "terminal",
+                                          "observed_at"
+                                        ]
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "intent_id",
+                                    "ref",
+                                    "service",
+                                    "host",
+                                    "desired_state",
+                                    "probe",
+                                    "effect_class",
+                                    "state",
+                                    "preflight_refusal",
+                                    "fence",
+                                    "attempt_count",
+                                    "retry_count",
+                                    "refusal_kind",
+                                    "refusal_operation",
+                                    "refusal_command",
+                                    "refusal_missing_list",
+                                    "cancel_requested_at",
+                                    "deciding_observation_id",
+                                    "attempts",
+                                    "observations"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "step_id",
+                              "ordinal",
+                              "name",
+                              "state",
+                              "depends_on",
+                              "intents"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "progress": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "counts": {
+                              "additionalProperties": {
+                                "type": "integer"
+                              },
+                              "type": "object"
+                            },
+                            "steps": {
+                              "items": {
+                                "properties": {
+                                  "step_id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "total": {
+                                    "type": "integer"
+                                  },
+                                  "counts": {
+                                    "additionalProperties": {
+                                      "type": "integer"
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "step_id",
+                                  "name",
+                                  "total",
+                                  "counts"
+                                ]
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "total",
+                            "counts",
+                            "steps"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "operation_id",
+                        "scope",
+                        "kind",
+                        "state",
+                        "plan_digest",
+                        "request_digest",
+                        "plan",
+                        "requested_by",
+                        "approved_by",
+                        "approved_at",
+                        "created_at",
+                        "controller_epoch",
+                        "steps",
+                        "progress"
+                      ]
+                    },
+                    "service": {
+                      "type": "string"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "recovery_prerequisites": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "code",
+                          "description"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "action": {
+                      "properties": {
+                        "action": {
+                          "type": "string"
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "command_digest": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "action",
+                        "unit",
+                        "command_digest"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation",
+                    "service",
+                    "host",
+                    "role",
+                    "instance",
+                    "recovery_prerequisites"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/components/{service}/roles/{role}/instances/{instance}/operations/{operation_id}": {
+      "get": {
+        "operationId": "getComponentOperation",
+        "summary": "Read one component operation with its approved plan, its recovery prerequisites and every step's observation",
+        "tags": [
+          "component"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "instance",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation": {
+                      "properties": {
+                        "operation_id": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "plan_digest": {
+                          "type": "string"
+                        },
+                        "request_digest": {
+                          "type": "string"
+                        },
+                        "plan": {
+                          "properties": {
+                            "steps": {
+                              "items": {
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "depends_on": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "targets": {
+                                    "items": {
+                                      "properties": {
+                                        "ref": {
+                                          "type": "string"
+                                        },
+                                        "desired_state": {
+                                          "type": "string"
+                                        },
+                                        "probe": {
+                                          "type": "string"
+                                        },
+                                        "effect_class": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "additionalProperties": false,
+                                      "type": "object",
+                                      "required": [
+                                        "ref",
+                                        "desired_state",
+                                        "probe",
+                                        "effect_class"
+                                      ]
+                                    },
+                                    "type": "array"
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "name",
+                                  "targets"
+                                ]
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "steps"
+                          ]
+                        },
+                        "requested_by": {
+                          "type": "string"
+                        },
+                        "approved_by": {
+                          "type": "string"
+                        },
+                        "approved_at": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "controller_epoch": {
+                          "type": "integer"
+                        },
+                        "steps": {
+                          "items": {
+                            "properties": {
+                              "step_id": {
+                                "type": "string"
+                              },
+                              "ordinal": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string"
+                              },
+                              "depends_on": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "intents": {
+                                "items": {
+                                  "properties": {
+                                    "intent_id": {
+                                      "type": "string"
+                                    },
+                                    "ref": {
+                                      "type": "string"
+                                    },
+                                    "service": {
+                                      "type": "string"
+                                    },
+                                    "host": {
+                                      "type": "string"
+                                    },
+                                    "desired_state": {
+                                      "type": "string"
+                                    },
+                                    "probe": {
+                                      "type": "string"
+                                    },
+                                    "effect_class": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string"
+                                    },
+                                    "preflight_refusal": {
+                                      "type": "string"
+                                    },
+                                    "fence": {
+                                      "type": "integer"
+                                    },
+                                    "attempt_count": {
+                                      "type": "integer"
+                                    },
+                                    "retry_count": {
+                                      "type": "integer"
+                                    },
+                                    "refusal_kind": {
+                                      "type": "string"
+                                    },
+                                    "refusal_operation": {
+                                      "type": "string"
+                                    },
+                                    "refusal_command": {
+                                      "type": "string"
+                                    },
+                                    "refusal_missing_list": {
+                                      "type": "string"
+                                    },
+                                    "cancel_requested_at": {
+                                      "oneOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "deciding_observation_id": {
+                                      "type": "string"
+                                    },
+                                    "attempts": {
+                                      "items": {
+                                        "properties": {
+                                          "attempt_id": {
+                                            "type": "string"
+                                          },
+                                          "fence": {
+                                            "type": "integer"
+                                          },
+                                          "state": {
+                                            "type": "string"
+                                          },
+                                          "refusal_kind": {
+                                            "type": "string"
+                                          },
+                                          "refusal_operation": {
+                                            "type": "string"
+                                          },
+                                          "refusal_command": {
+                                            "type": "string"
+                                          },
+                                          "refusal_missing_list": {
+                                            "type": "string"
+                                          },
+                                          "issued_at": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          },
+                                          "acked_at": {
+                                            "oneOf": [
+                                              {
+                                                "type": "string",
+                                                "format": "date-time"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "result_at": {
+                                            "oneOf": [
+                                              {
+                                                "type": "string",
+                                                "format": "date-time"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "attempt_id",
+                                          "fence",
+                                          "state",
+                                          "refusal_kind",
+                                          "refusal_operation",
+                                          "refusal_command",
+                                          "refusal_missing_list",
+                                          "issued_at",
+                                          "acked_at",
+                                          "result_at"
+                                        ]
+                                      },
+                                      "type": "array"
+                                    },
+                                    "observations": {
+                                      "items": {
+                                        "properties": {
+                                          "observation_id": {
+                                            "type": "string"
+                                          },
+                                          "attempt_id": {
+                                            "type": "string"
+                                          },
+                                          "probe": {
+                                            "type": "string"
+                                          },
+                                          "observed_state": {
+                                            "type": "string"
+                                          },
+                                          "satisfies_success": {
+                                            "type": "boolean"
+                                          },
+                                          "terminal": {
+                                            "type": "boolean"
+                                          },
+                                          "observed_at": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          }
+                                        },
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "observation_id",
+                                          "attempt_id",
+                                          "probe",
+                                          "observed_state",
+                                          "satisfies_success",
+                                          "terminal",
+                                          "observed_at"
+                                        ]
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "intent_id",
+                                    "ref",
+                                    "service",
+                                    "host",
+                                    "desired_state",
+                                    "probe",
+                                    "effect_class",
+                                    "state",
+                                    "preflight_refusal",
+                                    "fence",
+                                    "attempt_count",
+                                    "retry_count",
+                                    "refusal_kind",
+                                    "refusal_operation",
+                                    "refusal_command",
+                                    "refusal_missing_list",
+                                    "cancel_requested_at",
+                                    "deciding_observation_id",
+                                    "attempts",
+                                    "observations"
+                                  ]
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "step_id",
+                              "ordinal",
+                              "name",
+                              "state",
+                              "depends_on",
+                              "intents"
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        "progress": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            },
+                            "counts": {
+                              "additionalProperties": {
+                                "type": "integer"
+                              },
+                              "type": "object"
+                            },
+                            "steps": {
+                              "items": {
+                                "properties": {
+                                  "step_id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "total": {
+                                    "type": "integer"
+                                  },
+                                  "counts": {
+                                    "additionalProperties": {
+                                      "type": "integer"
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "step_id",
+                                  "name",
+                                  "total",
+                                  "counts"
+                                ]
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "total",
+                            "counts",
+                            "steps"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "operation_id",
+                        "scope",
+                        "kind",
+                        "state",
+                        "plan_digest",
+                        "request_digest",
+                        "plan",
+                        "requested_by",
+                        "approved_by",
+                        "approved_at",
+                        "created_at",
+                        "controller_epoch",
+                        "steps",
+                        "progress"
+                      ]
+                    },
+                    "service": {
+                      "type": "string"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "recovery_prerequisites": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "code",
+                          "description"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "action": {
+                      "properties": {
+                        "action": {
+                          "type": "string"
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "command_digest": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "action",
+                        "unit",
+                        "command_digest"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation",
+                    "service",
+                    "host",
+                    "role",
+                    "instance",
+                    "recovery_prerequisites"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/components/{service}/roles/{role}/instances/{instance}/operations/{operation_id}/command": {
+      "get": {
+        "operationId": "getComponentOperationCommand",
+        "summary": "Read the literal command of one native action operation, revealed behind its recorded digest",
+        "tags": [
+          "component"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "instance",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "action": {
+                      "type": "string"
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "exec_start": {
+                      "type": "string"
+                    },
+                    "command_digest": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "action",
+                    "unit",
+                    "exec_start",
+                    "command_digest"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/components/{service}/roles/{role}/instances/{instance}/operations/{operation_id}/execution": {
+      "post": {
+        "operationId": "runComponentOperation",
+        "summary": "Execute the approved component operation through its adapter and record every step's observation",
+        "tags": [
+          "component"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "instance",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "service": {
+                      "type": "string"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "step": {
+                            "type": "string"
+                          },
+                          "target_ref": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string"
+                          },
+                          "refusal_kind": {
+                            "type": "string"
+                          },
+                          "refusal": {
+                            "type": "string"
+                          },
+                          "probe": {
+                            "type": "string"
+                          },
+                          "observed_state": {
+                            "type": "string"
+                          },
+                          "satisfies": {
+                            "type": "boolean"
+                          },
+                          "evidence_digest": {
+                            "type": "string"
+                          },
+                          "decision": {
+                            "type": "string"
+                          },
+                          "actuator_unit": {
+                            "type": "string"
+                          },
+                          "actuator_state": {
+                            "type": "string"
+                          },
+                          "command_digest": {
+                            "type": "string"
+                          },
+                          "command": {
+                            "type": "string"
+                          },
+                          "missing_list": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "step",
+                          "target_ref",
+                          "outcome",
+                          "refusal_kind",
+                          "refusal",
+                          "probe",
+                          "observed_state",
+                          "satisfies",
+                          "evidence_digest",
+                          "decision",
+                          "actuator_unit",
+                          "actuator_state",
+                          "command_digest",
+                          "command",
+                          "missing_list"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "refused": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "operation_id",
+                    "state",
+                    "service",
+                    "host",
+                    "role",
+                    "instance",
+                    "steps",
+                    "refused"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clusters/{cluster}/hosts/{host}/components/{service}/roles/{role}/instances/{instance}/state": {
+      "get": {
+        "operationId": "getRoleInstanceState",
+        "summary": "Read the placed state of one Service Role Instance, with maintenance as its own state",
+        "tags": [
+          "component"
+        ],
+        "parameters": [
+          {
+            "name": "cluster",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "instance",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "cluster": {
+                      "type": "string"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "service": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "observed_state": {
+                      "type": "string"
+                    },
+                    "evidence_digest": {
+                      "type": "string"
+                    },
+                    "operation_id": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "cluster",
+                    "host",
+                    "service",
+                    "role",
+                    "instance",
+                    "state",
+                    "observed_state",
+                    "evidence_digest",
+                    "operation_id",
+                    "updated_at"
                   ]
                 }
               }
@@ -7175,6 +11767,114 @@
                     "placements",
                     "uncovered",
                     "lists"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "severity"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/components/definitions/{definition}": {
+      "get": {
+        "operationId": "getComponentDefinition",
+        "summary": "Read one pinned component definition and the adapter the distribution pairs it with",
+        "tags": [
+          "component"
+        ],
+        "parameters": [
+          {
+            "name": "definition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "definition": {
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "major": {
+                          "type": "integer"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "major"
+                      ]
+                    },
+                    "adapter": {
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "major": {
+                          "type": "integer"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "major"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "definition",
+                    "adapter"
                   ]
                 }
               }
