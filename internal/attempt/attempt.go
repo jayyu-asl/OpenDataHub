@@ -313,7 +313,7 @@ FOR UPDATE OF t SKIP LOCKED`)
   AND o.kind IN (`+managedKinds()+`)
 ORDER BY s.ordinal, t.intent_id
 LIMIT 1
-FOR UPDATE OF t SKIP LOCKED`)
+FOR UPDATE OF t`)
 	manager.claimIntent = store.Bind(manager.engine, `UPDATE target_intent
 SET retry_count = retry_count + CASE WHEN state = 'unresolved' THEN 1 ELSE 0 END, state = 'claimed', fence = fence + 1, holder = ?, heartbeat_at = CURRENT_TIMESTAMP(6), lease_expires_at = `+manager.leaseExpression()+`, attempt_count = attempt_count + 1
 WHERE intent_id = ?

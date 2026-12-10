@@ -639,8 +639,9 @@ func (s *Service) deploy(ctx context.Context, locator Locator) (deployment, erro
 	if err != nil {
 		return deployment{}, unusable(err, ReasonAdapterUnusable, api.CodePreconditionFailed, identity)
 	}
+	role, _ := declaration.Role(locator.Role)
 
-	return deployment{locator: locator, declaration: declaration, selected: selected, host: host}, nil
+	return deployment{locator: locator, declaration: declaration, selected: selected, host: host, role: role}, nil
 }
 
 func (s *Service) host(ctx context.Context, cluster, hostID string) (inventory.Host, error) {
