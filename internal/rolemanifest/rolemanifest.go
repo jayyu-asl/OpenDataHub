@@ -915,7 +915,34 @@ func (m Manifest) InstanceID(cluster string, instance RoleInstance) string {
 }
 
 func (m Manifest) ConfigurationStagingPath(family, role, path string) string {
-	return m.Bootstrap.Staging.Path + "/" + ConfigurationStagingRoot + "/" + family + "/" + role + "/" + strings.TrimPrefix(path, "/")
+	return m.Accounts[Agent].Home + "/" + ConfigurationStagingRoot + "/" + family + "/" + role + "/" + strings.TrimPrefix(path, "/")
+}
+
+func (m Manifest) ConfigurationStagedDirectory(family, role, path string) string {
+	staged := m.ConfigurationStagingPath(family, role, path)
+	if index := strings.LastIndex(staged, "/"); index > 0 {
+		return staged[:index]
+	}
+	return staged
+}
+
+func (m Manifest) ConfigurationFile(family, role, path string) (ConfigurationFile, bool) {
+	for _, declared := range m.Families {
+		if declared.Family != family {
+			continue
+		}
+		for _, declaredRole := range declared.Roles {
+			if declaredRole.Role != role {
+				continue
+			}
+			for _, file := range declaredRole.ConfigurationFiles {
+				if file.Path == path {
+					return file, true
+				}
+			}
+		}
+	}
+	return ConfigurationFile{}, false
 }
 
 func (m Manifest) ConfigurationPath(artifact, role string) string {

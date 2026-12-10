@@ -11,14 +11,12 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
-	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/observation"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
-	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
-	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
@@ -28,12 +26,15 @@ const (
 
 	KindRestartName = "configuration_restart"
 
-	ReasonChangeNotDistributed = "change_not_distributed"
-	ReasonDistributionRefused  = "distribution_refused"
-	ReasonRouteUnavailable     = "route_unavailable"
-	ReasonHostKeyMismatch      = "host_key_mismatch"
-	ReasonEffectiveUnreadable  = "effective_unreadable"
-	ReasonHostNotPlaced        = "host_not_placed"
+	ReasonChangeNotDistributed   = "change_not_distributed"
+	ReasonDistributionRefused    = "distribution_refused"
+	ReasonDestinationNotDeclared = "destination_not_declared"
+	ReasonTargetUnbound          = "target_unbound"
+	ReasonHostsUnavailable       = "hosts_unavailable"
+	ReasonEffectiveUnreadable    = "effective_unreadable"
+	ReasonHostNotPlaced          = "host_not_placed"
+
+	OperationPlacement = "configuration_placement"
 
 	stepRestart = "restart"
 
@@ -48,7 +49,6 @@ ON DUPLICATE KEY UPDATE host_id = VALUES(host_id), version = VALUES(version), de
 
 	refSeparator    = "/"
 	intentSucceeded = attempt.IntentCompleted
-	ddPath          = "/usr/bin/dd"
 	catPath         = "/usr/bin/cat"
 	maxDistribute   = 64
 	restartedState  = "restarted"
@@ -99,9 +99,9 @@ type Restart struct {
 }
 
 type session struct {
-	steprun.Runner
 	service *Service
 	host    inventory.Host
+	target  adapter.Target
 }
 
 type distributedState struct {
@@ -144,11 +144,16 @@ func (s *Service) Distribute(ctx context.Context, input DistributeInput) (Distri
 	if err != nil {
 		return Distribution{}, err
 	}
-	sessions, closeAll, err := s.sessions(ctx, hosts)
+	sessions, err := s.sessions(ctx, hosts, TargetRequest{
+		Cluster:       input.Cluster,
+		Operation:     placementLabel(),
+		Actor:         input.Actor,
+		Effective:     input.Effective,
+		CorrelationID: input.CorrelationID,
+	})
 	if err != nil {
 		return Distribution{}, err
 	}
-	defer closeAll()
 
 	report := Distribution{OperationID: change.OperationID, ChangeID: change.ChangeID, Version: change.Version, Steps: []StepReport{}}
 	names := make([]string, 0, len(hosts))
@@ -379,34 +384,61 @@ func (r *session) distribute(ctx context.Context, change Change, instance string
 }
 
 func (r *session) place(ctx context.Context, definitionID string, role string, file RenderedFile) (string, *steprun.Result) {
-	staged := r.service.manifest.ConfigurationStagingPath(definitionID, role, file.Path)
-	if result, err := r.Run(ctx, []string{ddPath, "of=" + staged, "status=none"}, []byte(file.Content)); err != nil || result.ExitCode != 0 {
-		return "", &steprun.Result{
-			Outcome:     effect.OutcomeFailed,
-			RefusalKind: effect.RefusalCommandFailed,
-			Reason:      ReasonDistributionRefused,
-			Missing:     []string{},
-			Command:     ddPath + " of=" + staged,
-		}
+	placement, refusal := r.service.placementOf(definitionID, role, file)
+	if refusal != nil {
+		return "", refusal
 	}
-
-	command := entry.Entry{
-		Command: entry.InstallPath,
-		Arguments: []string{
-			"-m", file.Mode, "-o", file.Owner, "-g", file.Group, staged, file.Path,
-		},
+	directory := placement.DirectoryEntry()
+	if refused := r.run(ctx, directory.Argv(), nil); refused != nil {
+		return "", refused
 	}
-	if !r.List.Admits(command.Text()) {
-		return "", ptr(r.NotEmitted(command.Text()))
+	staged := placement.StagingEntry()
+	if refused := r.run(ctx, staged.Argv(), []byte(file.Content)); refused != nil {
+		return "", refused
 	}
-	if _, refused := r.Privileged(ctx, command); refused != nil {
+	installed := placement.InstallEntry()
+	if refused := r.run(ctx, installed.Argv(), nil); refused != nil {
 		return "", refused
 	}
 	return r.observe(ctx, file.Path)
 }
 
+func (r *session) run(ctx context.Context, argv []string, stdin []byte) *steprun.Result {
+	result, err := r.target.Run(ctx, argv, stdin)
+	if err != nil {
+		var refused *adapter.PolicyRefusal
+		if errors.As(err, &refused) {
+			return &steprun.Result{
+				Outcome:     effect.OutcomeFailed,
+				RefusalKind: effect.RefusalPolicyRefused,
+				Reason:      steprun.ReasonPrivilegesMissing,
+				Missing:     []string{refused.Command},
+				Command:     refused.Command,
+				MissingList: refused.List,
+			}
+		}
+		return &steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalCommandFailed,
+			Reason:      ReasonDistributionRefused,
+			Missing:     []string{},
+			Command:     strings.Join(argv, " "),
+		}
+	}
+	if result.ExitCode != 0 {
+		return &steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalCommandFailed,
+			Reason:      ReasonDistributionRefused,
+			Missing:     []string{},
+			Command:     strings.Join(argv, " "),
+		}
+	}
+	return nil
+}
+
 func (r *session) observe(ctx context.Context, path string) (string, *steprun.Result) {
-	read, err := r.Run(ctx, []string{catPath, path}, nil)
+	read, err := r.target.Run(ctx, []string{catPath, path}, nil)
 	if err != nil || read.ExitCode != 0 {
 		return "", &steprun.Result{
 			Outcome:     effect.OutcomeFailed,
@@ -476,7 +508,7 @@ WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role =
 
 func (s *Service) hosts(ctx context.Context, cluster string, files []RenderedFile) (map[string]inventory.Host, error) {
 	if s.inventory == nil {
-		return nil, api.Deny(api.CodeUnavailable, map[string]string{"reason": ReasonRouteUnavailable})
+		return nil, api.Deny(api.CodeUnavailable, map[string]string{"reason": ReasonHostsUnavailable})
 	}
 	placed, err := s.inventory.ListHosts(ctx, cluster)
 	if err != nil {
@@ -496,49 +528,38 @@ func (s *Service) hosts(ctx context.Context, cluster string, files []RenderedFil
 	return hosts, nil
 }
 
-func (s *Service) sessions(ctx context.Context, hosts map[string]inventory.Host) (map[string]*session, func(), error) {
+func (s *Service) sessions(ctx context.Context, hosts map[string]inventory.Host, acting TargetRequest) (map[string]*session, error) {
+	if s.target == nil {
+		return nil, api.Deny(api.CodeUnavailable, map[string]string{"reason": ReasonTargetUnbound})
+	}
 	opened := map[string]*session{}
-	closers := make([]func(), 0, len(hosts))
-	closeAll := func() {
-		for _, close := range closers {
-			close()
-		}
-	}
 	for name, host := range hosts {
-		route, err := s.open(ctx, host)
+		request := acting
+		request.Host = host
+		target, err := s.target(ctx, request)
 		if err != nil {
-			closeAll()
-			return nil, nil, err
+			return nil, err
 		}
-		closers = append(closers, func() { _ = route.Close() })
-		opened[name] = &session{Runner: steprun.Runner{Route: route, List: s.list}, service: s, host: host}
+		if target == nil {
+			return nil, api.Deny(api.CodeUnavailable, map[string]string{"reason": ReasonTargetUnbound, "host": host.DNSName})
+		}
+		opened[name] = &session{service: s, host: host, target: target}
 	}
-	return opened, closeAll, nil
+	return opened, nil
 }
 
-func (s *Service) openRoute(ctx context.Context, host inventory.Host) (steprun.Route, error) {
-	if s.dial == nil {
-		return nil, api.Deny(api.CodeUnavailable, map[string]string{"reason": ReasonRouteUnavailable})
-	}
-	signer, refusal := bootstrap.LoadSigner(s.sshKeyPath)
-	if refusal != nil {
-		return nil, api.Deny(api.CodeConflict, map[string]string{"reason": refusal.Reason, "component": "configuration"})
-	}
-	route, err := s.dial(ctx, sshroute.Target{
-		DNSName:     host.DNSName,
-		Port:        s.port,
-		User:        s.managerAccount,
-		Fingerprint: host.SSHHostKeyFingerprint,
-		Signer:      signer,
-	})
-	if err != nil {
-		reason := ReasonRouteUnavailable
-		if errors.Is(err, sshroute.ErrHostKeyMismatch) {
-			reason = ReasonHostKeyMismatch
+func (s *Service) placementOf(definitionID, role string, file RenderedFile) (privilege.Placement, *steprun.Result) {
+	declared, found := s.manifest.ConfigurationFile(definitionID, role, file.Path)
+	if !found || declared.Mode != file.Mode || declared.Owner != file.Owner || declared.Group != file.Group {
+		return privilege.Placement{}, &steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalWrongTargetState,
+			Reason:      ReasonDestinationNotDeclared,
+			Missing:     []string{},
+			Command:     file.Path,
 		}
-		return nil, api.Deny(api.CodeConflict, map[string]string{"reason": reason, "host": host.DNSName})
 	}
-	return route, nil
+	return privilege.PlacementOf(*s.manifest, definitionID, role, declared), nil
 }
 
 func filesByInstance(files []RenderedFile) map[string][]RenderedFile {
@@ -552,8 +573,4 @@ func filesByInstance(files []RenderedFile) map[string][]RenderedFile {
 		})
 	}
 	return grouped
-}
-
-func ptr(result steprun.Result) *steprun.Result {
-	return &result
 }

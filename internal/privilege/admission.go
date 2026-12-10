@@ -77,7 +77,7 @@ func Admit(manifest rolemanifest.Manifest) Admission {
 	if err == nil {
 		admission.declared = commands
 	}
-	return admission.withDeclaredCommands().withFamilyInstallation(manifest)
+	return admission.withDeclaredCommands().withFamilyInstallation(manifest).withPlacements(manifest)
 }
 
 func (a Admission) withFamilyInstallation(manifest rolemanifest.Manifest) Admission {
@@ -88,6 +88,16 @@ func (a Admission) withFamilyInstallation(manifest rolemanifest.Manifest) Admiss
 	admission := a
 	for _, command := range installation {
 		admission.commands = append(admission.commands, Command{Entry: command, Account: admission.Account})
+	}
+	return admission
+}
+
+func (a Admission) withPlacements(manifest rolemanifest.Manifest) Admission {
+	admission := a
+	for _, placement := range DeclaredPlacements(manifest) {
+		for _, command := range placement.Commands() {
+			admission.commands = append(admission.commands, Command{Entry: command, Account: a.Account})
+		}
 	}
 	return admission
 }

@@ -426,7 +426,8 @@ func zkT0AgentCredentials(t *testing.T) string {
 		case item.Command.Command == entry.SystemctlPath:
 			controls++
 		case item.Command.Command == entry.InstallPath, item.Command.Command == entry.DnfPath,
-			item.Command.Command == entry.GroupaddPath, item.Command.Command == entry.UseraddPath:
+			item.Command.Command == entry.GroupaddPath, item.Command.Command == entry.UseraddPath,
+			item.Command.Command == entry.TeePath:
 			installations++
 		default:
 			t.Fatalf("the Agent's list admits %q, which is neither unit control, installation nor a component command", item.Text())

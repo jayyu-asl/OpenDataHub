@@ -19,9 +19,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
-	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
-	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -42,6 +40,17 @@ type EpochAuthority interface {
 
 type ObservationBinder func(ctx context.Context, identity definition.Identity, service, role, instance string, host inventory.Host) (adapter.Observation, error)
 
+type TargetRequest struct {
+	Cluster       string
+	Host          inventory.Host
+	Operation     string
+	Actor         string
+	Effective     string
+	CorrelationID string
+}
+
+type TargetBinder func(ctx context.Context, request TargetRequest) (adapter.Target, error)
+
 type Options struct {
 	DB             *store.DB
 	Definitions    definition.Registry
@@ -50,11 +59,7 @@ type Options struct {
 	Attempts       *attempt.Manager
 	Inventory      *inventory.Service
 	Manifest       *rolemanifest.Manifest
-	Emitted        privilege.Emitted
-	OpenRoute      func(ctx context.Context, host inventory.Host) (steprun.Route, error)
-	Dial           steprun.Dialer
-	SSHKeyPath     string
-	Port           int
+	Target         TargetBinder
 	Observation    ObservationBinder
 	Epoch          EpochAuthority
 	Now            func() time.Time
@@ -69,12 +74,7 @@ type Service struct {
 	attempts       *attempt.Manager
 	inventory      *inventory.Service
 	manifest       *rolemanifest.Manifest
-	list           privilege.List
-	open           func(ctx context.Context, host inventory.Host) (steprun.Route, error)
-	dial           steprun.Dialer
-	sshKeyPath     string
-	port           int
-	managerAccount string
+	target         TargetBinder
 	observation    ObservationBinder
 	epoch          EpochAuthority
 	now            func() time.Time
@@ -93,20 +93,10 @@ func New(opts Options) (*Service, error) {
 		attempts:       opts.Attempts,
 		inventory:      opts.Inventory,
 		manifest:       opts.Manifest,
-		list:           listOf(opts.Emitted),
-		dial:           opts.Dial,
-		sshKeyPath:     opts.SSHKeyPath,
-		port:           opts.Port,
+		target:         opts.Target,
 		observation:    opts.Observation,
 		epoch:          opts.Epoch,
 		now:            opts.Now,
-	}
-	if opts.Manifest != nil {
-		service.managerAccount = opts.Manifest.Accounts[rolemanifest.Manager].Name
-	}
-	service.open = opts.OpenRoute
-	if service.open == nil {
-		service.open = service.openRoute
 	}
 	if service.now == nil {
 		service.now = func() time.Time { return time.Now().UTC() }
@@ -607,15 +597,14 @@ func newID() string {
 	return changePrefix + "-" + hex.EncodeToString(buffer[:])
 }
 
+func placementLabel() string {
+	return OperationPlacement + "/" + newID()
+}
+
 func refusalOf(err error) error {
 	var refused *definition.Refusal
 	if errors.As(err, &refused) {
 		return &Refusal{Reason: refused.Code, Key: refused.Field, Params: refused.Params}
 	}
 	return err
-}
-
-func listOf(emitted privilege.Emitted) privilege.List {
-	list, _ := emitted.List(rolemanifest.Manager)
-	return list
 }

@@ -477,14 +477,16 @@ func (b *builder) configurationDistribution() error {
 				if !strings.HasPrefix(file.Path, directory+"/") {
 					return refuse(RuleForbiddenDestination, "the configuration file %s of the %s role is outside its declared configuration directory %s", file.Path, role.Role, directory)
 				}
-				b.addInstallation(entry.Entry{
-					Command: entry.InstallPath,
-					Arguments: []string{
-						"-m", file.Mode, "-o", file.Owner, "-g", file.Group,
-						b.manifest.ConfigurationStagingPath(family.Family, role.Role, file.Path), file.Path,
-					},
-					Note: fmt.Sprintf("Installs the rendered %s of the %s role from its literal staging path, so one configuration change carries no wildcard.", file.Path, role.Role),
-				})
+				placement := PlacementOf(b.manifest, family.Family, role.Role, file)
+				stagingDirectory := placement.DirectoryEntry()
+				stagingDirectory.Note = fmt.Sprintf("Creates the staging directory %s, which the %s account owns, so configuration placement writes it as itself rather than as the manager.", placement.Directory, placement.Account)
+				b.add(rolemanifest.Agent, stagingDirectory)
+				staged := placement.StagingEntry()
+				staged.Note = fmt.Sprintf("Writes the rendered %s of the %s role from standard input into the %s account's own staging path, so placing it needs no manager account.", file.Path, role.Role, placement.Account)
+				b.add(rolemanifest.Agent, staged)
+				installed := placement.InstallEntry()
+				installed.Note = fmt.Sprintf("Installs the rendered %s of the %s role from its literal staging path, so one configuration change carries no wildcard.", file.Path, role.Role)
+				b.add(rolemanifest.Agent, installed)
 			}
 		}
 	}

@@ -20,7 +20,9 @@ func TestTheAgentsListCarriesTheDeclaredInstallationOfOneFamily(t *testing.T) {
 		"odh-agent ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/namenode/conf",
 		"odh-agent ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/log/odh-hdfs",
 		"odh-agent ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/lib/odh-hdfs",
-		"odh-agent ALL=(root) NOPASSWD: /usr/bin/install -m 0644 -o root -g root /var/lib/odh-manager/bootstrap/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg /etc/zookeeper/zookeeper-voter/conf/zoo.cfg",
+		"odh-agent ALL=(root) NOPASSWD: /usr/bin/install -d -m 0700 -o odh-agent -g odh-agent /var/lib/odh-agent/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf",
+		"odh-agent ALL=(root) NOPASSWD: /usr/bin/tee /var/lib/odh-agent/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg",
+		"odh-agent ALL=(root) NOPASSWD: /usr/bin/install -m 0644 -o root -g root /var/lib/odh-agent/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg /etc/zookeeper/zookeeper-voter/conf/zoo.cfg",
 		"odh-agent ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/namenode/conf/",
 		"odh-agent ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/systemd/* /etc/systemd/system/",
 		"odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload",
@@ -97,7 +99,6 @@ func TestTheManagersListKeepsTheEntriesHostPreparationAndTheManagerStillExecute(
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/lib/odh-hdfs",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/odh-manager/conf",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/namenode/conf/",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 -o root -g root /var/lib/odh-manager/bootstrap/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg /etc/zookeeper/zookeeper-voter/conf/zoo.cfg",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-manager.service",
@@ -241,5 +242,33 @@ func TestTheAdmissionRunsTheDeclaredDirectoryCreationAndNothingElse(t *testing.T
 	undeclared := privilege.DirectoryEntry(privilege.DirectoryPlacementOf(rolemanifest.DirectoryConfiguration, "root", "root"), "/etc/undeclared")
 	if command, admitted := admission.Command(undeclared.Argv()); admitted {
 		t.Fatalf("an undeclared directory was admitted through %q", command.Entry.Text())
+	}
+}
+
+func TestTheConfigurationPlacementEntriesBelongToTheAgentsListAlone(t *testing.T) {
+	manifest := starterSet(t)
+	emitted := emit(t, manifest)
+	agent := listFor(t, emitted, rolemanifest.Agent)
+	manager := listFor(t, emitted, rolemanifest.Manager)
+
+	placements := privilege.DeclaredPlacements(manifest)
+	if len(placements) == 0 {
+		t.Fatal("the declared role manifest carries no configuration placement")
+	}
+	for _, placement := range placements {
+		if placement.Account != manifest.Accounts[rolemanifest.Agent].Name {
+			t.Fatalf("the placement of %s is owned by %q, want the agent's own account", placement.Destination, placement.Account)
+		}
+		if !strings.HasPrefix(placement.Directory, manifest.Accounts[rolemanifest.Agent].Home+"/") {
+			t.Fatalf("the staging directory %s is not inside the agent's home", placement.Directory)
+		}
+		for _, command := range placement.Commands() {
+			if !agent.Admits(command.Text()) {
+				t.Fatalf("the agent's list is missing the placement entry %q", command.Text())
+			}
+			if manager.Admits(command.Text()) {
+				t.Fatalf("the manager's list still carries the placement entry %q", command.Text())
+			}
+		}
 	}
 }

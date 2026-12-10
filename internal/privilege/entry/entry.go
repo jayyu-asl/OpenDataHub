@@ -7,6 +7,7 @@ const (
 	NonInteractive = "-n"
 	SystemctlPath  = "/usr/bin/systemctl"
 	InstallPath    = "/usr/bin/install"
+	TeePath        = "/usr/bin/tee"
 	GroupaddPath   = "/usr/sbin/groupadd"
 	UseraddPath    = "/usr/sbin/useradd"
 	DnfPath        = "/usr/bin/dnf"
