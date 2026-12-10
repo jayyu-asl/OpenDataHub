@@ -15,6 +15,9 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter/zookeeper"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentchannel"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentcommand"
+	"github.com/jayyu-asl/OpenDataHub/internal/agenttarget"
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
@@ -245,7 +248,11 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: "configuration: " + err.Error()}
 	}
 
-	componentService, err := componentSource(database, definitions, inventoryService, attempts, operations, payloadRoot, configurationService, cfg, privilegeSource)
+	commandService, err := agentcommand.New(agentcommand.Options{Operations: operations, Attempts: attempts})
+	if err != nil {
+		return Refusal{Reason: "component: " + err.Error()}
+	}
+	componentService, err := componentSource(database, definitions, inventoryService, attempts, operations, payloadRoot, configurationService, commandService)
 	if err != nil {
 		return Refusal{Reason: "component: " + err.Error()}
 	}
@@ -333,7 +340,7 @@ func distributionManifest(cfg config.Config, trust distribution.Trust) (distribu
 	return signed, true, nil
 }
 
-func componentSource(database *store.DB, definitions definition.Registry, inventoryService *inventory.Service, attempts *attempt.Manager, operations *operation.Service, payloadRoot string, rendered component.RenderedValues, cfg config.Config, source *privilegeSources) (*component.Service, error) {
+func componentSource(database *store.DB, definitions definition.Registry, inventoryService *inventory.Service, attempts *attempt.Manager, operations *operation.Service, payloadRoot string, rendered component.RenderedValues, commands *agentcommand.Service) (*component.Service, error) {
 	adapters, err := componentAdapters(definitions, payloadRoot)
 	if err != nil {
 		return nil, err
@@ -344,21 +351,29 @@ func componentSource(database *store.DB, definitions definition.Registry, invent
 		Operations:  operations,
 		Definitions: definitions,
 		Adapters:    adapters,
+		Target:      ComponentTarget(commands),
 		Rendered:    rendered,
 		DB:          database,
 	}
-	if source != nil && cfg.Bootstrap.SSHKeyPath != "" {
-		list, declared := source.emitted.List(rolemanifest.Manager)
-		if !declared {
-			return nil, fmt.Errorf("the emitted lists carry no manager's list")
-		}
-		options.Target = component.RouteTarget(component.RouteOptions{
-			List:    list,
-			KeyPath: cfg.Bootstrap.SSHKeyPath,
-			Port:    portOfBootstrap(cfg),
-		})
-	}
 	return component.New(options)
+}
+
+func ComponentTarget(commands *agentcommand.Service) component.TargetBinder {
+	return func(ctx context.Context, host inventory.Host, operation string) (adapter.Target, error) {
+		principal, _ := api.PrincipalFrom(ctx)
+		actor := principal.Identity
+		if actor == "" {
+			actor = attempt.HolderManager
+		}
+		return agenttarget.New(agenttarget.Options{
+			Commands:  commands,
+			Scope:     host.Cluster,
+			Hostname:  host.DNSName,
+			Operation: operation,
+			Actor:     actor,
+			Effective: principal.Effective,
+		}), nil
+	}
 }
 
 func componentAdapters(definitions definition.Registry, payloadRoot string) (*adapter.Registry, error) {

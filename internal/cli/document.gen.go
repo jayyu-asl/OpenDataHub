@@ -7396,6 +7396,15 @@ var documentJSON = []byte(`{
                           },
                           "missing_list": {
                             "type": "string"
+                          },
+                          "exit_status": {
+                            "type": "integer"
+                          },
+                          "stdout": {
+                            "type": "string"
+                          },
+                          "stderr": {
+                            "type": "string"
                           }
                         },
                         "additionalProperties": false,
@@ -7415,7 +7424,10 @@ var documentJSON = []byte(`{
                           "actuator_state",
                           "command_digest",
                           "command",
-                          "missing_list"
+                          "missing_list",
+                          "exit_status",
+                          "stdout",
+                          "stderr"
                         ]
                       },
                       "type": "array"

@@ -38,7 +38,7 @@ func RouteTarget(options RouteOptions) TargetBinder {
 			return sshroute.Dial(ctx, target)
 		}
 	}
-	return func(ctx context.Context, host inventory.Host) (adapter.Target, error) {
+	return func(ctx context.Context, host inventory.Host, _ string) (adapter.Target, error) {
 		if options.List.Account == "" {
 			return nil, api.Deny(api.CodeConflict, map[string]string{"reason": ReasonManagerAccountAbsent, "host": host.DNSName})
 		}
