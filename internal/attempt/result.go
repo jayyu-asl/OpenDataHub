@@ -262,26 +262,41 @@ func (m *Manager) recordStale(ctx context.Context, tx *sql.Tx, intent intentRow,
 }
 
 type reading struct {
-	probe     string
-	observed  string
-	satisfies bool
-	reported  bool
-	digest    string
+	probe           string
+	observed        string
+	satisfies       bool
+	reported        bool
+	digest          string
+	exitStatus      int32
+	stdout          string
+	stderr          string
+	stdoutTruncated bool
+	stderrTruncated bool
 }
 
 func readingOf(input ResultInput) reading {
 	if reported := input.Observation; reported != nil {
 		return reading{
-			probe:     bounded(reported.Probe, maxProbeLength),
-			observed:  bounded(reported.ObservedState, maxObservedLength),
-			satisfies: reported.Satisfies,
-			reported:  true,
-			digest:    reported.EvidenceDigest,
+			probe:           bounded(reported.Probe, maxProbeLength),
+			observed:        bounded(reported.ObservedState, maxObservedLength),
+			satisfies:       reported.Satisfies,
+			reported:        true,
+			digest:          reported.EvidenceDigest,
+			exitStatus:      reported.ExitStatus,
+			stdout:          string(reported.Stdout),
+			stderr:          string(reported.Stderr),
+			stdoutTruncated: reported.StdoutTruncated,
+			stderrTruncated: reported.StderrTruncated,
 		}
 	}
 	return reading{
-		probe:    bounded(input.Probe, maxProbeLength),
-		observed: bounded(input.ObservedState, maxObservedLength),
+		probe:           bounded(input.Probe, maxProbeLength),
+		observed:        bounded(input.ObservedState, maxObservedLength),
+		exitStatus:      input.ExitStatus,
+		stdout:          string(input.Stdout),
+		stderr:          string(input.Stderr),
+		stdoutTruncated: input.StdoutTruncated,
+		stderrTruncated: input.StderrTruncated,
 	}
 }
 
@@ -303,8 +318,10 @@ func (r reading) evidence(attemptID string, input ResultInput) string {
 }
 
 func (m *Manager) insertObservation(ctx context.Context, tx *sql.Tx, observationID, intentID, attemptID string, reading reading, input ResultInput) error {
-	query := store.Bind(m.engine, "INSERT INTO observation (observation_id, intent_id, attempt_id, source, probe, observed_state, satisfies_success, evidence_digest, observed_at, terminal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(6), ?)")
-	if _, err := tx.ExecContext(ctx, query, observationID, intentID, attemptID, observationSource(input), reading.probe, reading.observed, reading.satisfies, reading.evidence(attemptID, input), false); err != nil {
+	query := store.Bind(m.engine, "INSERT INTO observation (observation_id, intent_id, attempt_id, source, probe, observed_state, exit_status, stdout, stderr, stdout_truncated, stderr_truncated, satisfies_success, evidence_digest, observed_at, terminal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(6), ?)")
+	if _, err := tx.ExecContext(ctx, query, observationID, intentID, attemptID, observationSource(input), reading.probe, reading.observed,
+		reading.exitStatus, reading.stdout, reading.stderr, reading.stdoutTruncated, reading.stderrTruncated,
+		reading.satisfies, reading.evidence(attemptID, input), false); err != nil {
 		return fmt.Errorf("attempt: cannot record the observation: %w", err)
 	}
 	return nil
@@ -364,6 +381,13 @@ func (m *Manager) outcomeAudit(ctx context.Context, tx *sql.Tx, intent intentRow
 	}
 	if input.Reason != "" {
 		detail["reason"] = bounded(input.Reason, maxObservedLength)
+	}
+	if input.ExitStatus != 0 || len(input.Stdout) > 0 || len(input.Stderr) > 0 {
+		detail["exit_status"] = input.ExitStatus
+		detail["stdout"] = string(input.Stdout)
+		detail["stderr"] = string(input.Stderr)
+		detail["stdout_truncated"] = input.StdoutTruncated
+		detail["stderr_truncated"] = input.StderrTruncated
 	}
 	if len(input.MissingPrivileges) > 0 {
 		privileges := make([]string, 0, len(input.MissingPrivileges))
@@ -645,24 +669,52 @@ func deriveState(counts map[string]int) string {
 	return StateRunning
 }
 
-func evidenceDigest(attemptID string, input ResultInput) string {
-	encoded, err := json.Marshal(map[string]any{
-		"attempt_id":           attemptID,
-		"fence":                input.Fence,
-		"outcome":              input.Outcome,
-		"refusal_kind":         input.RefusalKind,
-		"probe":                input.Probe,
-		"observed_state":       input.ObservedState,
-		"missing_privileges":   input.MissingPrivileges,
-		"effective_privileges": input.EffectivePrivileges,
-		"operation":            input.Operation,
-		"command":              input.Command,
-		"missing_list":         input.MissingList,
-	})
+type Evidence struct {
+	AttemptID           string   `json:"attempt_id"`
+	Fence               int64    `json:"fence"`
+	Outcome             string   `json:"outcome"`
+	RefusalKind         string   `json:"refusal_kind"`
+	Probe               string   `json:"probe"`
+	ObservedState       string   `json:"observed_state"`
+	MissingPrivileges   []string `json:"missing_privileges"`
+	EffectivePrivileges []string `json:"effective_privileges"`
+	Operation           string   `json:"operation"`
+	Command             string   `json:"command"`
+	MissingList         string   `json:"missing_list"`
+	ExitStatus          int32    `json:"exit_status"`
+	Stdout              string   `json:"stdout"`
+	Stderr              string   `json:"stderr"`
+	StdoutTruncated     bool     `json:"stdout_truncated"`
+	StderrTruncated     bool     `json:"stderr_truncated"`
+}
+
+func (e Evidence) Digest() string {
+	encoded, err := json.Marshal(e)
 	if err != nil {
 		return ""
 	}
 	return digestOf(encoded)
+}
+
+func evidenceDigest(attemptID string, input ResultInput) string {
+	return Evidence{
+		AttemptID:           attemptID,
+		Fence:               input.Fence,
+		Outcome:             input.Outcome,
+		RefusalKind:         input.RefusalKind,
+		Probe:               input.Probe,
+		ObservedState:       input.ObservedState,
+		MissingPrivileges:   input.MissingPrivileges,
+		EffectivePrivileges: input.EffectivePrivileges,
+		Operation:           input.Operation,
+		Command:             input.Command,
+		MissingList:         input.MissingList,
+		ExitStatus:          input.ExitStatus,
+		Stdout:              string(input.Stdout),
+		Stderr:              string(input.Stderr),
+		StdoutTruncated:     input.StdoutTruncated,
+		StderrTruncated:     input.StderrTruncated,
+	}.Digest()
 }
 
 func refusalRecord(input ResultInput) bool {

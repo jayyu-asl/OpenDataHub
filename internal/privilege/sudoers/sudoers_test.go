@@ -87,9 +87,26 @@ func TestAnEntryIsPresentOnlyWhenTheListingGrantsItAsRootWithoutAPassword(t *tes
 	}
 }
 
+func TestAGrantIsCoverageWhenItRunsAsOneNamedAccountWithoutAPassword(t *testing.T) {
+	parsed, err := sudoers.ParseListing("User odh-agent may run the following commands on node-a:\n" +
+		"    (odh-zookeeper) NOPASSWD: /opt/odh/bundles/zookeeper-3.10.0/zookeeper/bin/zkServer.sh --config /etc/zookeeper/zookeeper-voter/conf stop\n" +
+		"    (odh-zookeeper) /usr/bin/id\n")
+	if err != nil {
+		t.Fatalf("parse the listing: %v", err)
+	}
+
+	stop := "/opt/odh/bundles/zookeeper-3.10.0/zookeeper/bin/zkServer.sh --config /etc/zookeeper/zookeeper-voter/conf stop"
+	if !parsed.Admits(stop) {
+		t.Fatalf("the listing does not admit %q as the account the entry declares", stop)
+	}
+	if got := parsed.Admitted(); len(got) != 1 || got[0] != stop {
+		t.Fatalf("admitted = %+v, want only the passwordless grant", got)
+	}
+}
+
 func TestAGrantThatCannotBeReasonedAboutIsNeverCoverage(t *testing.T) {
 	cases := map[string]string{
-		"another run-as identity":                         "    (odh-hdfs) NOPASSWD: /usr/bin/systemctl start odh-namenode-nn1.service\n",
+		"a list of run-as identities":                     "    (odh-hdfs, root) NOPASSWD: /usr/bin/systemctl start odh-namenode-nn1.service\n",
 		"a wildcarded executable":                         "    (root) NOPASSWD: /usr/bin/* start odh-namenode-nn1.service\n",
 		"a negated command":                               "    (root) NOPASSWD: !/usr/bin/systemctl start odh-namenode-nn1.service\n",
 		"a command list separator":                        "    (root) NOPASSWD: /usr/bin/systemctl start odh-namenode-nn1.service,/usr/bin/id\n",

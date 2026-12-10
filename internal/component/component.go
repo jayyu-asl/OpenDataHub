@@ -594,7 +594,13 @@ func samePlan(recorded, declared operation.Plan) bool {
 	if recorded.Steps[0].Name != declared.Steps[0].Name || len(recorded.Steps[0].Targets) != 1 {
 		return false
 	}
-	return recorded.Steps[0].Targets[0] == declared.Steps[0].Targets[0]
+	return sameTarget(recorded.Steps[0].Targets[0], declared.Steps[0].Targets[0])
+}
+
+func sameTarget(recorded, declared operation.Target) bool {
+	return recorded.Ref == declared.Ref && recorded.DesiredState == declared.DesiredState &&
+		recorded.Probe == declared.Probe && recorded.EffectClass == declared.EffectClass &&
+		strings.Join(recorded.Command, " ") == strings.Join(declared.Command, " ") && recorded.Stdin == declared.Stdin
 }
 
 func (s *Service) deploy(ctx context.Context, locator Locator) (deployment, error) {

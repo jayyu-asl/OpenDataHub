@@ -12,6 +12,7 @@ const (
 	KindProbe         = agentv1.EffectKind_EFFECT_KIND_PROBE
 	KindPatroniCall   = agentv1.EffectKind_EFFECT_KIND_PATRONI_CALL
 	KindPrivilegeList = agentv1.EffectKind_EFFECT_KIND_PRIVILEGE_LIST
+	KindRunCommand    = agentv1.EffectKind_EFFECT_KIND_RUN_COMMAND
 )
 
 const (
@@ -29,6 +30,7 @@ const (
 	ProbeComponentConfigured = "component_configured"
 	ProbeComponentServing    = "component_serving"
 	ProbeComponentDrained    = "component_drained"
+	ProbeCommandCompleted    = "command_completed"
 )
 
 const (
@@ -72,6 +74,7 @@ const (
 	StateDrained      = "drained"
 	StateAdmitting    = "admitting"
 	StateUnchanged    = "unchanged"
+	StateCompleted    = "completed"
 )
 
 var Families = []string{
@@ -103,6 +106,7 @@ var probes = map[string]struct{}{
 	ProbeComponentConfigured: {},
 	ProbeComponentServing:    {},
 	ProbeComponentDrained:    {},
+	ProbeCommandCompleted:    {},
 }
 
 var refusalKinds = map[string]struct{}{
@@ -120,6 +124,8 @@ type TypedEffect struct {
 	Kind   agentv1.EffectKind
 	Unit   string
 	Target string
+	Argv   []string
+	Stdin  []byte
 }
 
 func AdmittedFamily(family string) bool {
@@ -164,6 +170,8 @@ func KindName(kind agentv1.EffectKind) string {
 		return "patroni_call"
 	case KindPrivilegeList:
 		return "privilege_list"
+	case KindRunCommand:
+		return "run_command"
 	}
 	return ""
 }
@@ -240,6 +248,8 @@ func Satisfies(probe, desiredState, observedState string) bool {
 		return desiredState == StateServing && observedState == StateServing
 	case ProbeComponentDrained:
 		return desiredState == StateDrained && observedState == StateDrained
+	case ProbeCommandCompleted:
+		return desiredState == StateCompleted && observedState == StateCompleted
 	}
 	return false
 }
@@ -270,6 +280,8 @@ func ProbeSatisfied(probe, observedState string) bool {
 		return observedState == StateServing || observedState == StateStopped
 	case ProbeComponentDrained:
 		return observedState == StateDrained || observedState == StateAdmitting
+	case ProbeCommandCompleted:
+		return observedState == StateCompleted
 	}
 	return false
 }
@@ -293,7 +305,7 @@ func measuredState(observedState string) bool {
 	switch observedState {
 	case StateActive, StateInactive, StateLeader, StateReplica, StatePresent, StateAbsent, StateEnrolled, StatePending,
 		StateListed, StateNoEffectivePrivileges, StateListingUnreadable,
-		StateInstalled, StateUnchanged, StateConfigured, StateUnconfigured, StateServing, StateStopped, StateDrained, StateAdmitting:
+		StateInstalled, StateUnchanged, StateConfigured, StateUnconfigured, StateServing, StateStopped, StateDrained, StateAdmitting, StateCompleted:
 		return true
 	}
 	return false

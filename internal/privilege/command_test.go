@@ -1,0 +1,127 @@
+package privilege_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
+	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
+)
+
+const (
+	zookeeperRoleAccount = "odh-zookeeper"
+	agentAccount         = "odh-agent"
+)
+
+func TestACommandIsAdmittedOnlyThroughTheLiteralLineTheListCarries(t *testing.T) {
+	admission := privilege.Admit(starterSet(t))
+
+	for _, verb := range []string{"start", "stop", "restart"} {
+		argv := entry.Systemctl(verb, "odh-zookeeper-voter-zk1.service").Argv()
+		command, admitted := admission.Command(argv)
+		if !admitted {
+			t.Fatalf("the admitted control %q was refused", strings.Join(argv, " "))
+		}
+		if command.Entry.Text() != strings.Join(argv, " ") {
+			t.Fatalf("command text = %q, want the literal line %q", command.Entry.Text(), strings.Join(argv, " "))
+		}
+		if command.Account != agentAccount {
+			t.Fatalf("command account = %q, want the list %q", command.Account, agentAccount)
+		}
+		if command.Entry.RunAs != "" {
+			t.Fatalf("the control entry declares the run-as %q, want root", command.Entry.RunAs)
+		}
+	}
+
+	for _, refused := range [][]string{
+		{"/opt/odh/bundles/zookeeper-3.10.0/zookeeper/bin/zkServer.sh", "--config", "/etc/zookeeper/zookeeper-voter/conf", "stop"},
+		{"/usr/bin/systemctl", "enable", "odh-zookeeper-voter-zk1.service"},
+		{"/usr/bin/systemctl", "daemon-reload"},
+		{"/usr/bin/systemctl", "start", "odh-agent-enrollment.service"},
+		{},
+	} {
+		if command, admitted := admission.Command(refused); admitted {
+			t.Fatalf("%q was admitted through %q, want a refusal", strings.Join(refused, " "), command.Entry.Text())
+		}
+	}
+}
+
+func TestAVariableCountUnitIsAdmittedOnlyThroughTheDeclaredWildcard(t *testing.T) {
+	admission := privilege.Admit(starterSet(t))
+
+	argv := entry.Systemctl("stop", "odh-datanode-dn42.service").Argv()
+	if command, admitted := admission.Command(argv); !admitted || command.Account != agentAccount {
+		t.Fatalf("%q was refused: %+v", strings.Join(argv, " "), command)
+	}
+
+	for _, refused := range [][]string{
+		entry.Systemctl("stop", "odh-worker-dn42.service").Argv(),
+		entry.Systemctl("stop", "odh-datanode2-dn42.service").Argv(),
+		{"/usr/bin/systemctl", "stop", "odh-datanode-*.service"},
+		{"/usr/bin/systemctl", "stop", "odh-datanode-?n42.service"},
+		{"/usr/bin/systemctl", "stop", ""},
+	} {
+		if command, admitted := admission.Command(refused); admitted {
+			t.Fatalf("%q was admitted through %q, want a refusal", strings.Join(refused, " "), command.Entry.Text())
+		}
+	}
+}
+
+func TestTheCommandAdmissionNamesTheAgentsOwnList(t *testing.T) {
+	manifest := starterSet(t)
+	admission := privilege.Admit(manifest)
+
+	if got, want := admission.Account, manifest.Accounts[rolemanifest.Agent].Name; got != want {
+		t.Fatalf("admission account = %q, want the agent's list %q", got, want)
+	}
+}
+
+func TestACommandEntryRunsAsTheAccountItDeclares(t *testing.T) {
+	stop := entry.Entry{
+		Command:   "/opt/odh/bundles/zookeeper-3.10.0/zookeeper/bin/zkServer.sh",
+		Arguments: []string{"--config", "/etc/zookeeper/zookeeper-voter/conf", "stop"},
+		RunAs:     zookeeperRoleAccount,
+	}
+	admission := privilege.Admit(starterSet(t)).WithCommands([]privilege.Command{{Entry: stop, Account: agentAccount}})
+
+	command, admitted := admission.Command(stop.Argv())
+	if !admitted {
+		t.Fatalf("the declared entry %q was refused", stop.Text())
+	}
+	if command.Entry.RunAs != zookeeperRoleAccount {
+		t.Fatalf("admitted run-as = %q, want the account the entry declares", command.Entry.RunAs)
+	}
+	if command.Account != agentAccount {
+		t.Fatalf("admitted account = %q, want the list the entry came from", command.Account)
+	}
+	if got, want := command.Entry.SudoArgv()[0:4], []string{entry.SudoPath, entry.NonInteractive, "-u", zookeeperRoleAccount}; strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("sudo argv = %v, want the run-as account before the command", command.Entry.SudoArgv())
+	}
+
+	control, admitted := privilege.Admit(starterSet(t)).Command(stop.Argv())
+	if admitted {
+		t.Fatalf("the command was admitted without its entry: %+v", control)
+	}
+}
+
+func TestALineRendersTheRunAsTheEntryDeclares(t *testing.T) {
+	list := privilege.List{Account: agentAccount, Entries: []privilege.Entry{
+		{Command: entry.Systemctl("stop", "odh-zookeeper-voter-zk1.service")},
+		{Command: entry.Entry{
+			Command:   "/opt/odh/bundles/zookeeper-3.10.0/zookeeper/bin/zkServer.sh",
+			Arguments: []string{"stop"},
+			RunAs:     zookeeperRoleAccount,
+		}},
+	}}
+
+	lines := []string{
+		agentAccount + " ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-zookeeper-voter-zk1.service",
+		agentAccount + " ALL=(" + zookeeperRoleAccount + ") NOPASSWD: /opt/odh/bundles/zookeeper-3.10.0/zookeeper/bin/zkServer.sh stop",
+	}
+	for index, item := range list.Entries {
+		if got := list.Line(item); got != lines[index] {
+			t.Fatalf("line = %q, want %q", got, lines[index])
+		}
+	}
+}

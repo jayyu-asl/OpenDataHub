@@ -4638,6 +4638,15 @@
                                     },
                                     "effect_class": {
                                       "type": "string"
+                                    },
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "stdin": {
+                                      "type": "string"
                                     }
                                   },
                                   "additionalProperties": false,
@@ -4861,6 +4870,21 @@
                                       "observed_state": {
                                         "type": "string"
                                       },
+                                      "exit_status": {
+                                        "type": "integer"
+                                      },
+                                      "stdout": {
+                                        "type": "string"
+                                      },
+                                      "stderr": {
+                                        "type": "string"
+                                      },
+                                      "stdout_truncated": {
+                                        "type": "boolean"
+                                      },
+                                      "stderr_truncated": {
+                                        "type": "boolean"
+                                      },
                                       "satisfies_success": {
                                         "type": "boolean"
                                       },
@@ -4879,6 +4903,11 @@
                                       "attempt_id",
                                       "probe",
                                       "observed_state",
+                                      "exit_status",
+                                      "stdout",
+                                      "stderr",
+                                      "stdout_truncated",
+                                      "stderr_truncated",
                                       "satisfies_success",
                                       "terminal",
                                       "observed_at"
@@ -6000,6 +6029,15 @@
                                         },
                                         "effect_class": {
                                           "type": "string"
+                                        },
+                                        "command": {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        },
+                                        "stdin": {
+                                          "type": "string"
                                         }
                                       },
                                       "additionalProperties": false,
@@ -6223,6 +6261,21 @@
                                           "observed_state": {
                                             "type": "string"
                                           },
+                                          "exit_status": {
+                                            "type": "integer"
+                                          },
+                                          "stdout": {
+                                            "type": "string"
+                                          },
+                                          "stderr": {
+                                            "type": "string"
+                                          },
+                                          "stdout_truncated": {
+                                            "type": "boolean"
+                                          },
+                                          "stderr_truncated": {
+                                            "type": "boolean"
+                                          },
                                           "satisfies_success": {
                                             "type": "boolean"
                                           },
@@ -6241,6 +6294,11 @@
                                           "attempt_id",
                                           "probe",
                                           "observed_state",
+                                          "exit_status",
+                                          "stdout",
+                                          "stderr",
+                                          "stdout_truncated",
+                                          "stderr_truncated",
                                           "satisfies_success",
                                           "terminal",
                                           "observed_at"
@@ -6579,6 +6637,15 @@
                                         },
                                         "effect_class": {
                                           "type": "string"
+                                        },
+                                        "command": {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        },
+                                        "stdin": {
+                                          "type": "string"
                                         }
                                       },
                                       "additionalProperties": false,
@@ -6802,6 +6869,21 @@
                                           "observed_state": {
                                             "type": "string"
                                           },
+                                          "exit_status": {
+                                            "type": "integer"
+                                          },
+                                          "stdout": {
+                                            "type": "string"
+                                          },
+                                          "stderr": {
+                                            "type": "string"
+                                          },
+                                          "stdout_truncated": {
+                                            "type": "boolean"
+                                          },
+                                          "stderr_truncated": {
+                                            "type": "boolean"
+                                          },
                                           "satisfies_success": {
                                             "type": "boolean"
                                           },
@@ -6820,6 +6902,11 @@
                                           "attempt_id",
                                           "probe",
                                           "observed_state",
+                                          "exit_status",
+                                          "stdout",
+                                          "stderr",
+                                          "stdout_truncated",
+                                          "stderr_truncated",
                                           "satisfies_success",
                                           "terminal",
                                           "observed_at"
@@ -7634,6 +7721,15 @@
                                     },
                                     "effect_class": {
                                       "type": "string"
+                                    },
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "stdin": {
+                                      "type": "string"
                                     }
                                   },
                                   "additionalProperties": false,
@@ -7857,6 +7953,21 @@
                                       "observed_state": {
                                         "type": "string"
                                       },
+                                      "exit_status": {
+                                        "type": "integer"
+                                      },
+                                      "stdout": {
+                                        "type": "string"
+                                      },
+                                      "stderr": {
+                                        "type": "string"
+                                      },
+                                      "stdout_truncated": {
+                                        "type": "boolean"
+                                      },
+                                      "stderr_truncated": {
+                                        "type": "boolean"
+                                      },
                                       "satisfies_success": {
                                         "type": "boolean"
                                       },
@@ -7875,6 +7986,11 @@
                                       "attempt_id",
                                       "probe",
                                       "observed_state",
+                                      "exit_status",
+                                      "stdout",
+                                      "stderr",
+                                      "stdout_truncated",
+                                      "stderr_truncated",
                                       "satisfies_success",
                                       "terminal",
                                       "observed_at"
@@ -9216,6 +9332,15 @@
                                           },
                                           "effect_class": {
                                             "type": "string"
+                                          },
+                                          "command": {
+                                            "items": {
+                                              "type": "string"
+                                            },
+                                            "type": "array"
+                                          },
+                                          "stdin": {
+                                            "type": "string"
                                           }
                                         },
                                         "additionalProperties": false,
@@ -9439,6 +9564,21 @@
                                             "observed_state": {
                                               "type": "string"
                                             },
+                                            "exit_status": {
+                                              "type": "integer"
+                                            },
+                                            "stdout": {
+                                              "type": "string"
+                                            },
+                                            "stderr": {
+                                              "type": "string"
+                                            },
+                                            "stdout_truncated": {
+                                              "type": "boolean"
+                                            },
+                                            "stderr_truncated": {
+                                              "type": "boolean"
+                                            },
                                             "satisfies_success": {
                                               "type": "boolean"
                                             },
@@ -9457,6 +9597,11 @@
                                             "attempt_id",
                                             "probe",
                                             "observed_state",
+                                            "exit_status",
+                                            "stdout",
+                                            "stderr",
+                                            "stdout_truncated",
+                                            "stderr_truncated",
                                             "satisfies_success",
                                             "terminal",
                                             "observed_at"
@@ -10030,6 +10175,15 @@
                                   },
                                   "effect_class": {
                                     "type": "string"
+                                  },
+                                  "command": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "stdin": {
+                                    "type": "string"
                                   }
                                 },
                                 "additionalProperties": false,
@@ -10222,6 +10376,15 @@
                                       "type": "string"
                                     },
                                     "effect_class": {
+                                      "type": "string"
+                                    },
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "stdin": {
                                       "type": "string"
                                     }
                                   },
@@ -10446,6 +10609,21 @@
                                       "observed_state": {
                                         "type": "string"
                                       },
+                                      "exit_status": {
+                                        "type": "integer"
+                                      },
+                                      "stdout": {
+                                        "type": "string"
+                                      },
+                                      "stderr": {
+                                        "type": "string"
+                                      },
+                                      "stdout_truncated": {
+                                        "type": "boolean"
+                                      },
+                                      "stderr_truncated": {
+                                        "type": "boolean"
+                                      },
                                       "satisfies_success": {
                                         "type": "boolean"
                                       },
@@ -10464,6 +10642,11 @@
                                       "attempt_id",
                                       "probe",
                                       "observed_state",
+                                      "exit_status",
+                                      "stdout",
+                                      "stderr",
+                                      "stdout_truncated",
+                                      "stderr_truncated",
                                       "satisfies_success",
                                       "terminal",
                                       "observed_at"
@@ -10705,6 +10888,15 @@
                                     },
                                     "effect_class": {
                                       "type": "string"
+                                    },
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "stdin": {
+                                      "type": "string"
                                     }
                                   },
                                   "additionalProperties": false,
@@ -10928,6 +11120,21 @@
                                       "observed_state": {
                                         "type": "string"
                                       },
+                                      "exit_status": {
+                                        "type": "integer"
+                                      },
+                                      "stdout": {
+                                        "type": "string"
+                                      },
+                                      "stderr": {
+                                        "type": "string"
+                                      },
+                                      "stdout_truncated": {
+                                        "type": "boolean"
+                                      },
+                                      "stderr_truncated": {
+                                        "type": "boolean"
+                                      },
                                       "satisfies_success": {
                                         "type": "boolean"
                                       },
@@ -10946,6 +11153,11 @@
                                       "attempt_id",
                                       "probe",
                                       "observed_state",
+                                      "exit_status",
+                                      "stdout",
+                                      "stderr",
+                                      "stdout_truncated",
+                                      "stderr_truncated",
                                       "satisfies_success",
                                       "terminal",
                                       "observed_at"
@@ -11214,6 +11426,15 @@
                                     },
                                     "effect_class": {
                                       "type": "string"
+                                    },
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "stdin": {
+                                      "type": "string"
                                     }
                                   },
                                   "additionalProperties": false,
@@ -11437,6 +11658,21 @@
                                       "observed_state": {
                                         "type": "string"
                                       },
+                                      "exit_status": {
+                                        "type": "integer"
+                                      },
+                                      "stdout": {
+                                        "type": "string"
+                                      },
+                                      "stderr": {
+                                        "type": "string"
+                                      },
+                                      "stdout_truncated": {
+                                        "type": "boolean"
+                                      },
+                                      "stderr_truncated": {
+                                        "type": "boolean"
+                                      },
                                       "satisfies_success": {
                                         "type": "boolean"
                                       },
@@ -11455,6 +11691,11 @@
                                       "attempt_id",
                                       "probe",
                                       "observed_state",
+                                      "exit_status",
+                                      "stdout",
+                                      "stderr",
+                                      "stdout_truncated",
+                                      "stderr_truncated",
                                       "satisfies_success",
                                       "terminal",
                                       "observed_at"
@@ -12033,6 +12274,15 @@
                                   },
                                   "effect_class": {
                                     "type": "string"
+                                  },
+                                  "command": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "stdin": {
+                                    "type": "string"
                                   }
                                 },
                                 "additionalProperties": false,
@@ -12217,6 +12467,15 @@
                                       "type": "string"
                                     },
                                     "effect_class": {
+                                      "type": "string"
+                                    },
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "stdin": {
                                       "type": "string"
                                     }
                                   },
@@ -12441,6 +12700,21 @@
                                       "observed_state": {
                                         "type": "string"
                                       },
+                                      "exit_status": {
+                                        "type": "integer"
+                                      },
+                                      "stdout": {
+                                        "type": "string"
+                                      },
+                                      "stderr": {
+                                        "type": "string"
+                                      },
+                                      "stdout_truncated": {
+                                        "type": "boolean"
+                                      },
+                                      "stderr_truncated": {
+                                        "type": "boolean"
+                                      },
                                       "satisfies_success": {
                                         "type": "boolean"
                                       },
@@ -12459,6 +12733,11 @@
                                       "attempt_id",
                                       "probe",
                                       "observed_state",
+                                      "exit_status",
+                                      "stdout",
+                                      "stderr",
+                                      "stdout_truncated",
+                                      "stderr_truncated",
                                       "satisfies_success",
                                       "terminal",
                                       "observed_at"
@@ -12692,6 +12971,15 @@
                                     },
                                     "effect_class": {
                                       "type": "string"
+                                    },
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "stdin": {
+                                      "type": "string"
                                     }
                                   },
                                   "additionalProperties": false,
@@ -12915,6 +13203,21 @@
                                       "observed_state": {
                                         "type": "string"
                                       },
+                                      "exit_status": {
+                                        "type": "integer"
+                                      },
+                                      "stdout": {
+                                        "type": "string"
+                                      },
+                                      "stderr": {
+                                        "type": "string"
+                                      },
+                                      "stdout_truncated": {
+                                        "type": "boolean"
+                                      },
+                                      "stderr_truncated": {
+                                        "type": "boolean"
+                                      },
                                       "satisfies_success": {
                                         "type": "boolean"
                                       },
@@ -12933,6 +13236,11 @@
                                       "attempt_id",
                                       "probe",
                                       "observed_state",
+                                      "exit_status",
+                                      "stdout",
+                                      "stderr",
+                                      "stdout_truncated",
+                                      "stderr_truncated",
                                       "satisfies_success",
                                       "terminal",
                                       "observed_at"

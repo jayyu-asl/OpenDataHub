@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
+	"github.com/jayyu-asl/OpenDataHub/internal/allowlist"
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
@@ -21,14 +22,7 @@ const (
 	ReasonRouteUnavailable     = "route_unavailable"
 	ReasonHostKeyMismatch      = "host_key_mismatch"
 	ReasonManagerAccountAbsent = "manager_account_absent"
-
-	runUserPath      = "/usr/sbin/runuser"
-	runUserAccount   = "-u"
-	runUserSeparator = "--"
-	zooKeeperClient  = "/zkCli.sh"
 )
-
-var readOnlyZooKeeperVerbs = []string{"listquota", "srvr", "ruok", "conf", "get", "ls"}
 
 type RouteOptions struct {
 	List    privilege.List
@@ -89,7 +83,7 @@ func (t *routeTarget) Run(ctx context.Context, argv []string, stdin []byte) (ada
 		}
 		return resultOf(result), nil
 	}
-	if !readOnly(argv) {
+	if !allowlist.ReadOnly(argv) {
 		return adapter.Result{}, &adapter.PolicyRefusal{Command: text, List: t.runner.List.Account}
 	}
 	result, err := t.runner.Run(ctx, argv, stdin)
@@ -105,45 +99,4 @@ func (t *routeTarget) Close() error {
 
 func resultOf(result sshroute.Result) adapter.Result {
 	return adapter.Result{ExitCode: result.ExitCode, Stdout: result.Stdout, Stderr: result.Stderr}
-}
-
-func readOnly(argv []string) bool {
-	if argv[0] == runUserPath {
-		for index, argument := range argv {
-			if argument != runUserSeparator || index+2 > len(argv) {
-				continue
-			}
-			if index < 2 || argv[1] != runUserAccount {
-				return false
-			}
-			return readOnly(argv[index+1:])
-		}
-		return false
-	}
-	switch baseOf(argv[0]) {
-	case "cat", "getent", "nc":
-		return true
-	case "stat":
-		return len(argv) >= 2 && argv[1] == "-c"
-	case "test":
-		return len(argv) == 3 && argv[1] == "-x"
-	}
-	if !strings.HasSuffix(argv[0], zooKeeperClient) {
-		return false
-	}
-	for _, argument := range argv[1:] {
-		for _, verb := range readOnlyZooKeeperVerbs {
-			if argument == verb {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func baseOf(command string) string {
-	if index := strings.LastIndex(command, "/"); index >= 0 {
-		return command[index+1:]
-	}
-	return command
 }

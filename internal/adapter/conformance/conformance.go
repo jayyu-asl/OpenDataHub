@@ -305,13 +305,20 @@ func (r *report) checkRefusal(selected adapter.Adapter, target adapter.Target, f
 			refusal.Definition, refusal.Operation, r.declaration.ID, adapter.OperationConfigure)
 		return false
 	}
-	if read != (adapter.Observation{}) {
+	if !emptyObservation(read) {
 		r.fail(RuleRefusalTyped, string(adapter.OperationConfigure),
 			"the refusal carries the observation %+v, want none", read)
 		return false
 	}
 	r.pass(RuleRefusalTyped, string(adapter.OperationConfigure))
 	return true
+}
+
+func emptyObservation(read adapter.Observation) bool {
+	return read.Operation == "" && read.Probe == "" && read.ObservedState == "" && !read.Satisfies &&
+		read.EvidenceDigest == "" && read.ActuatorState == "" && read.CommandDigest == "" &&
+		read.ExitStatus == 0 && len(read.Stdout) == 0 && len(read.Stderr) == 0 &&
+		!read.StdoutTruncated && !read.StderrTruncated
 }
 
 func (r *report) checkInstall(selected adapter.Adapter, target adapter.Target) bool {

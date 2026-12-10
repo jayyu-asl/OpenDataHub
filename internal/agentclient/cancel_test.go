@@ -45,7 +45,7 @@ func (c *cancellingChannel) recorded() *agentv1.ResultRequest {
 }
 
 func interruptibleRunner(executed chan struct{}, stopped chan struct{}) commandRunner {
-	return func(ctx context.Context, path string, arguments ...string) (string, string, error) {
+	return func(ctx context.Context, _ []byte, path string, arguments ...string) (string, string, error) {
 		if path != entry.SudoPath {
 			return "inactive", "", nil
 		}

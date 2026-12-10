@@ -161,8 +161,8 @@ func runPRIVB(t *testing.T) {
 		)
 
 		lastStderr := ""
-		runner := func(ctx context.Context, path string, arguments ...string) (string, string, error) {
-			stdout, stderr, err := container.run(ctx, path, arguments...)
+		runner := func(ctx context.Context, stdin []byte, path string, arguments ...string) (string, string, error) {
+			stdout, stderr, err := container.run(ctx, stdin, path, arguments...)
 			lastStderr = stderr
 			return stdout, stderr, err
 		}

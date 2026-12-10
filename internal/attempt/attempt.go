@@ -62,6 +62,7 @@ const (
 	KindConfigurationChange       = "configuration_change"
 	KindConfigurationDriftRestore = "configuration_drift_restore"
 	KindComponentOperation        = "component_operation"
+	KindAgentCommand              = "agent_command"
 	HolderManager                 = "manager"
 
 	SourceAgent   = "agent"
@@ -198,6 +199,11 @@ type ResultInput struct {
 	Operation           string
 	Command             string
 	MissingList         string
+	ExitStatus          int32
+	Stdout              []byte
+	Stderr              []byte
+	StdoutTruncated     bool
+	StderrTruncated     bool
 	EvictedThroughSeq   uint64
 	CorrelationID       string
 	Source              string
@@ -236,7 +242,7 @@ type claimOutcome struct {
 	leaseExpiresAt time.Time
 }
 
-const claimableSelect = `SELECT t.intent_id, t.step_id, s.operation_id, s.name, o.scope, o.state, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence, t.retry_count, t.cancel_requested_at,
+const claimableSelect = `SELECT t.intent_id, t.step_id, s.operation_id, s.name, o.scope, o.state, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.fence, t.retry_count, t.cancel_requested_at, t.command, t.stdin,
        CASE WHEN t.state = 'unresolved' AND t.effect_class = 'observe_first' AND t.retry_count = 0 THEN 1 ELSE 0 END AS probe_only
 FROM target_intent t
 JOIN operation_step s ON s.step_id = t.step_id
@@ -275,6 +281,8 @@ type intentRow struct {
 	holder          sql.NullString
 	retryCount      int
 	cancelRequested sql.NullTime
+	command         sql.NullString
+	stdin           sql.NullString
 	probeOnly       bool
 }
 
@@ -416,7 +424,25 @@ func (m *Manager) ClaimManaged(ctx context.Context, input ManagedClaimInput) (Ma
 }
 
 func agentEffect(m *Manager, intent intentRow) (effect.TypedEffect, bool) {
+	if intent.probe == effect.ProbeCommandCompleted {
+		command := commandOf(intent)
+		if len(command) == 0 {
+			return effect.TypedEffect{}, false
+		}
+		return effect.TypedEffect{Kind: effect.KindRunCommand, Argv: command, Stdin: []byte(intent.stdin.String)}, true
+	}
 	return m.derivation.Effect(intent.probe, intent.desiredState, intent.service, instanceOf(intent.targetRef), intent.probeOnly)
+}
+
+func commandOf(intent intentRow) []string {
+	command := make([]string, 0, 4)
+	if !intent.command.Valid || intent.command.String == "" {
+		return command
+	}
+	if err := json.Unmarshal([]byte(intent.command.String), &command); err != nil {
+		return []string{}
+	}
+	return command
 }
 
 func managedEffect(_ *Manager, _ intentRow) (effect.TypedEffect, bool) {
@@ -516,7 +542,7 @@ func (m *Manager) readClaimable(ctx context.Context, tx *sql.Tx, query string, a
 	err := tx.QueryRowContext(ctx, query, args...).Scan(
 		&row.intentID, &row.stepID, &row.operationID, &row.stepName, &row.scope, &row.operationState, &row.targetRef,
 		&row.service, &row.host, &row.desiredState, &row.probe, &row.effectClass, &row.state, &row.fence,
-		&row.retryCount, &row.cancelRequested, &row.probeOnly,
+		&row.retryCount, &row.cancelRequested, &row.command, &row.stdin, &row.probeOnly,
 	)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -658,6 +684,8 @@ func commandDigest(intent intentRow, fence int64, derived effect.TypedEffect) st
 		"effect":        effect.KindName(derived.Kind),
 		"unit":          derived.Unit,
 		"target":        derived.Target,
+		"command":       derived.Argv,
+		"stdin":         string(derived.Stdin),
 		"probe":         intent.probe,
 		"desired_state": intent.desiredState,
 	})

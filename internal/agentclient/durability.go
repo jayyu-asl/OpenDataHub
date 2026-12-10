@@ -218,6 +218,11 @@ func resultRequest(agentID, attemptID string, fence int64, worked Worked) *agent
 		Command:             worked.Command,
 		MissingList:         worked.MissingList,
 		EffectivePrivileges: worked.EffectivePrivileges,
+		ExitStatus:          worked.ExitStatus,
+		Stdout:              worked.Stdout,
+		Stderr:              worked.Stderr,
+		StdoutTruncated:     worked.StdoutTruncated,
+		StderrTruncated:     worked.StderrTruncated,
 	}
 	if worked.RefusalKind != "" {
 		request.Outcome = effect.OutcomeFailed

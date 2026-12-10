@@ -34,6 +34,7 @@ const (
 	EffectKind_EFFECT_KIND_PROBE          EffectKind = 6
 	EffectKind_EFFECT_KIND_PATRONI_CALL   EffectKind = 7
 	EffectKind_EFFECT_KIND_PRIVILEGE_LIST EffectKind = 8
+	EffectKind_EFFECT_KIND_RUN_COMMAND    EffectKind = 9
 )
 
 // Enum value maps for EffectKind.
@@ -48,6 +49,7 @@ var (
 		6: "EFFECT_KIND_PROBE",
 		7: "EFFECT_KIND_PATRONI_CALL",
 		8: "EFFECT_KIND_PRIVILEGE_LIST",
+		9: "EFFECT_KIND_RUN_COMMAND",
 	}
 	EffectKind_value = map[string]int32{
 		"EFFECT_KIND_UNSPECIFIED":    0,
@@ -59,6 +61,7 @@ var (
 		"EFFECT_KIND_PROBE":          6,
 		"EFFECT_KIND_PATRONI_CALL":   7,
 		"EFFECT_KIND_PRIVILEGE_LIST": 8,
+		"EFFECT_KIND_RUN_COMMAND":    9,
 	}
 )
 
@@ -94,6 +97,8 @@ type Effect struct {
 	Kind          EffectKind             `protobuf:"varint,1,opt,name=kind,proto3,enum=odh.agent.v1.EffectKind" json:"kind,omitempty"`
 	Unit          string                 `protobuf:"bytes,2,opt,name=unit,proto3" json:"unit,omitempty"`
 	Target        string                 `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"`
+	Argv          []string               `protobuf:"bytes,4,rep,name=argv,proto3" json:"argv,omitempty"`
+	Stdin         []byte                 `protobuf:"bytes,5,opt,name=stdin,proto3" json:"stdin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -147,6 +152,20 @@ func (x *Effect) GetTarget() string {
 		return x.Target
 	}
 	return ""
+}
+
+func (x *Effect) GetArgv() []string {
+	if x != nil {
+		return x.Argv
+	}
+	return nil
+}
+
+func (x *Effect) GetStdin() []byte {
+	if x != nil {
+		return x.Stdin
+	}
+	return nil
 }
 
 type EnrollRequest struct {
@@ -1148,6 +1167,11 @@ type ResultRequest struct {
 	Command             string                 `protobuf:"bytes,11,opt,name=command,proto3" json:"command,omitempty"`
 	MissingList         string                 `protobuf:"bytes,12,opt,name=missing_list,json=missingList,proto3" json:"missing_list,omitempty"`
 	EffectivePrivileges []string               `protobuf:"bytes,13,rep,name=effective_privileges,json=effectivePrivileges,proto3" json:"effective_privileges,omitempty"`
+	ExitStatus          int32                  `protobuf:"varint,14,opt,name=exit_status,json=exitStatus,proto3" json:"exit_status,omitempty"`
+	Stdout              []byte                 `protobuf:"bytes,15,opt,name=stdout,proto3" json:"stdout,omitempty"`
+	Stderr              []byte                 `protobuf:"bytes,16,opt,name=stderr,proto3" json:"stderr,omitempty"`
+	StdoutTruncated     bool                   `protobuf:"varint,17,opt,name=stdout_truncated,json=stdoutTruncated,proto3" json:"stdout_truncated,omitempty"`
+	StderrTruncated     bool                   `protobuf:"varint,18,opt,name=stderr_truncated,json=stderrTruncated,proto3" json:"stderr_truncated,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -1273,6 +1297,41 @@ func (x *ResultRequest) GetEffectivePrivileges() []string {
 	return nil
 }
 
+func (x *ResultRequest) GetExitStatus() int32 {
+	if x != nil {
+		return x.ExitStatus
+	}
+	return 0
+}
+
+func (x *ResultRequest) GetStdout() []byte {
+	if x != nil {
+		return x.Stdout
+	}
+	return nil
+}
+
+func (x *ResultRequest) GetStderr() []byte {
+	if x != nil {
+		return x.Stderr
+	}
+	return nil
+}
+
+func (x *ResultRequest) GetStdoutTruncated() bool {
+	if x != nil {
+		return x.StdoutTruncated
+	}
+	return false
+}
+
+func (x *ResultRequest) GetStderrTruncated() bool {
+	if x != nil {
+		return x.StderrTruncated
+	}
+	return false
+}
+
 type ResultResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Accepted      bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
@@ -1329,11 +1388,13 @@ var File_agent_proto protoreflect.FileDescriptor
 
 const file_agent_proto_rawDesc = "" +
 	"\n" +
-	"\vagent.proto\x12\fodh.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"b\n" +
+	"\vagent.proto\x12\fodh.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8c\x01\n" +
 	"\x06Effect\x12,\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x18.odh.agent.v1.EffectKindR\x04kind\x12\x12\n" +
 	"\x04unit\x18\x02 \x01(\tR\x04unit\x12\x16\n" +
-	"\x06target\x18\x03 \x01(\tR\x06target\"\xbc\x01\n" +
+	"\x06target\x18\x03 \x01(\tR\x06target\x12\x12\n" +
+	"\x04argv\x18\x04 \x03(\tR\x04argv\x12\x14\n" +
+	"\x05stdin\x18\x05 \x01(\fR\x05stdin\"\xbc\x01\n" +
 	"\rEnrollRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x127\n" +
@@ -1416,7 +1477,7 @@ const file_agent_proto_rawDesc = "" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12D\n" +
 	"\x10lease_expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12)\n" +
-	"\x10cancel_requested\x18\x04 \x01(\bR\x0fcancelRequested\"\xc6\x03\n" +
+	"\x10cancel_requested\x18\x04 \x01(\bR\x0fcancelRequested\"\xed\x04\n" +
 	"\rResultRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x1d\n" +
 	"\n" +
@@ -1432,10 +1493,16 @@ const file_agent_proto_rawDesc = "" +
 	" \x01(\tR\toperation\x12\x18\n" +
 	"\acommand\x18\v \x01(\tR\acommand\x12!\n" +
 	"\fmissing_list\x18\f \x01(\tR\vmissingList\x121\n" +
-	"\x14effective_privileges\x18\r \x03(\tR\x13effectivePrivileges\"D\n" +
+	"\x14effective_privileges\x18\r \x03(\tR\x13effectivePrivileges\x12\x1f\n" +
+	"\vexit_status\x18\x0e \x01(\x05R\n" +
+	"exitStatus\x12\x16\n" +
+	"\x06stdout\x18\x0f \x01(\fR\x06stdout\x12\x16\n" +
+	"\x06stderr\x18\x10 \x01(\fR\x06stderr\x12)\n" +
+	"\x10stdout_truncated\x18\x11 \x01(\bR\x0fstdoutTruncated\x12)\n" +
+	"\x10stderr_truncated\x18\x12 \x01(\bR\x0fstderrTruncated\"D\n" +
 	"\x0eResultResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason*\x92\x02\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason*\xaf\x02\n" +
 	"\n" +
 	"EffectKind\x12\x1b\n" +
 	"\x17EFFECT_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
@@ -1446,7 +1513,8 @@ const file_agent_proto_rawDesc = "" +
 	"\x19EFFECT_KIND_ACTUATOR_STOP\x10\x05\x12\x15\n" +
 	"\x11EFFECT_KIND_PROBE\x10\x06\x12\x1c\n" +
 	"\x18EFFECT_KIND_PATRONI_CALL\x10\a\x12\x1e\n" +
-	"\x1aEFFECT_KIND_PRIVILEGE_LIST\x10\b2\xb9\x04\n" +
+	"\x1aEFFECT_KIND_PRIVILEGE_LIST\x10\b\x12\x1b\n" +
+	"\x17EFFECT_KIND_RUN_COMMAND\x10\t2\xb9\x04\n" +
 	"\fAgentChannel\x12C\n" +
 	"\x06Enroll\x12\x1b.odh.agent.v1.EnrollRequest\x1a\x1c.odh.agent.v1.EnrollResponse\x12@\n" +
 	"\x05Hello\x12\x1a.odh.agent.v1.HelloRequest\x1a\x1b.odh.agent.v1.HelloResponse\x12L\n" +

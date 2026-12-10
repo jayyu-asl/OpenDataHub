@@ -13,7 +13,10 @@ import (
 
 type Kind string
 
-const KindComponentOperation Kind = attempt.KindComponentOperation
+const (
+	KindComponentOperation Kind = attempt.KindComponentOperation
+	KindAgentCommand       Kind = attempt.KindAgentCommand
+)
 
 const (
 	ProbeUnitActive          = effect.ProbeUnitActive
@@ -30,6 +33,7 @@ const (
 	ProbeComponentConfigured = effect.ProbeComponentConfigured
 	ProbeComponentServing    = effect.ProbeComponentServing
 	ProbeComponentDrained    = effect.ProbeComponentDrained
+	ProbeCommandCompleted    = effect.ProbeCommandCompleted
 
 	PreflightService      = "privilege-preflight"
 	PreflightInstance     = "listing"
@@ -54,6 +58,9 @@ const (
 	maxStepDependencies   = 64
 	maxStepNameLength     = 255
 	maxTargetRefLength    = 255
+	maxCommandArguments   = 64
+	maxCommandArgument    = 1024
+	maxCommandStdin       = 1 << 16
 	maxDesiredStateLength = 255
 	maxKindLength         = 64
 	maxKeyLength          = 255
@@ -81,10 +88,12 @@ type Step struct {
 }
 
 type Target struct {
-	Ref          string `json:"ref"`
-	DesiredState string `json:"desired_state"`
-	Probe        string `json:"probe"`
-	EffectClass  string `json:"effect_class"`
+	Ref          string   `json:"ref"`
+	DesiredState string   `json:"desired_state"`
+	Probe        string   `json:"probe"`
+	EffectClass  string   `json:"effect_class"`
+	Command      []string `json:"command,omitempty"`
+	Stdin        string   `json:"stdin,omitempty"`
 }
 
 var effectClasses = map[string]struct{}{
@@ -175,6 +184,30 @@ func validateTarget(field string, target Target) error {
 	}
 	if _, found := effectClasses[target.EffectClass]; !found {
 		return &FieldError{Field: field + ".effect_class", Reason: ReasonUnknown}
+	}
+	if len(target.Command) > 0 {
+		return validateCommand(field, target)
+	}
+	return nil
+}
+
+func validateCommand(field string, target Target) error {
+	if target.Probe != ProbeCommandCompleted || target.DesiredState != effect.StateCompleted {
+		return &FieldError{Field: field, Reason: ReasonMalformed}
+	}
+	if len(target.Command) > maxCommandArguments {
+		return &FieldError{Field: field + ".command", Reason: ReasonTooLong}
+	}
+	for index, argument := range target.Command {
+		if argument == "" || len(argument) > maxCommandArgument {
+			return &FieldError{Field: fmt.Sprintf("%s.command[%d]", field, index), Reason: ReasonMalformed}
+		}
+		if strings.ContainsAny(argument, "*?[") {
+			return &FieldError{Field: fmt.Sprintf("%s.command[%d]", field, index), Reason: ReasonMalformed}
+		}
+	}
+	if len(target.Stdin) > maxCommandStdin {
+		return &FieldError{Field: field + ".stdin", Reason: ReasonTooLong}
 	}
 	return nil
 }

@@ -99,7 +99,7 @@ type executionCounter struct {
 }
 
 func (c *executionCounter) executor() Executor {
-	return Executor{Admission: c.admission, Run: func(_ context.Context, path string, arguments ...string) (string, string, error) {
+	return Executor{Admission: c.admission, Run: func(_ context.Context, _ []byte, path string, arguments ...string) (string, string, error) {
 		if path != entry.SudoPath {
 			return "active", "", nil
 		}
@@ -354,7 +354,7 @@ func TestAPolicyRefusalReportsTheOperationTheCommandAndTheMissingList(t *testing
 	channel := &fakeChannel{ackAccepted: true, resultAccepted: true}
 	executor := Executor{
 		Admission: testAdmission(t),
-		Run: func(_ context.Context, _ string, arguments ...string) (string, string, error) {
+		Run: func(_ context.Context, _ []byte, _ string, arguments ...string) (string, string, error) {
 			denial := errors.New("sudo: a password is required")
 			return "", denial.Error(), denial
 		},
@@ -396,7 +396,7 @@ func TestOnlyAPermanentRefusalEndsAResult(t *testing.T) {
 func TestTheEffectivePrivilegesReadReachesTheManagerAsAReport(t *testing.T) {
 	store := openDurableStore(t, t.TempDir(), 1024)
 	channel := &fakeChannel{ackAccepted: true, resultAccepted: true}
-	executor := Executor{Run: func(_ context.Context, path string, arguments ...string) (string, string, error) {
+	executor := Executor{Run: func(_ context.Context, _ []byte, path string, arguments ...string) (string, string, error) {
 		if path != entry.SudoPath || strings.Join(arguments, " ") != "-n -l" {
 			return "", "", errors.New("the read ran another command")
 		}
@@ -423,5 +423,30 @@ func TestTheEffectivePrivilegesReadReachesTheManagerAsAReport(t *testing.T) {
 	}
 	if len(sent.GetEffectivePrivileges()) != 1 || sent.GetEffectivePrivileges()[0] != "/usr/bin/systemctl start odh-datanode-*.service" {
 		t.Fatalf("effective privileges = %+v, want the granted command", sent.GetEffectivePrivileges())
+	}
+}
+
+func TestAWorkedCommandReachesTheManagerWithItsStatusAndItsOutput(t *testing.T) {
+	worked := Worked{
+		Probe:           effect.ProbeCommandCompleted,
+		ObservedState:   effect.StateCompleted,
+		ExitStatus:      3,
+		Stdout:          []byte("half\ndone\n"),
+		Stderr:          []byte("unit not found\n"),
+		StdoutTruncated: true,
+	}
+
+	request := resultRequest("agent-1", "attempt-7", 2, worked)
+	if request.GetOutcome() != effect.OutcomeObserved || request.GetRefusalKind() != "" {
+		t.Fatalf("request = %+v, want the command's own answer rather than a refusal", request)
+	}
+	if request.GetExitStatus() != 3 {
+		t.Fatalf("exit status = %d, want the status the command exited with", request.GetExitStatus())
+	}
+	if string(request.GetStdout()) != "half\ndone\n" || string(request.GetStderr()) != "unit not found\n" {
+		t.Fatalf("request output = %q / %q, want what the command wrote", request.GetStdout(), request.GetStderr())
+	}
+	if !request.GetStdoutTruncated() || request.GetStderrTruncated() {
+		t.Fatalf("request truncation = %v / %v, want only the stream the agent cut marked", request.GetStdoutTruncated(), request.GetStderrTruncated())
 	}
 }

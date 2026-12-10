@@ -62,7 +62,7 @@ type List struct {
 }
 
 func (l List) Line(item Entry) string {
-	return l.Account + " ALL=(root) NOPASSWD: " + item.Text()
+	return l.Account + " ALL=(" + item.Command.RunAsTarget() + ") NOPASSWD: " + item.Text()
 }
 
 type Unit struct {
@@ -179,7 +179,7 @@ func (b *builder) account(key string) string {
 }
 
 func (b *builder) add(key string, command entry.Entry) {
-	seen := key + "\x00" + command.Text()
+	seen := key + "\x00" + command.Text() + "\x00" + command.RunAs
 	if b.seen[seen] {
 		return
 	}

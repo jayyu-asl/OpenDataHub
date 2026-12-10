@@ -46,7 +46,7 @@ type sudoContainer struct {
 	sudoers string
 }
 
-func (c *sudoContainer) run(ctx context.Context, path string, arguments ...string) (string, string, error) {
+func (c *sudoContainer) run(ctx context.Context, _ []byte, path string, arguments ...string) (string, string, error) {
 	c.t.Helper()
 
 	if path != entry.SudoPath || strings.Join(arguments, " ") != entry.NonInteractive+" -l" {
