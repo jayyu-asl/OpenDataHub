@@ -38,16 +38,17 @@ const (
 	stepDriftRestore   = "restore"
 	driftPrefix        = "drf"
 
-	driftColumns = `SELECT drift_id, cluster_name, definition_id, definition_major, role, instance, host, path, version, expected_digest, observed_digest, state, change_id, detected_at, approved_by, approved_at, restore_operation, restored_at`
+	driftColumns = `SELECT d.drift_id, d.cluster_name, d.definition_id, d.definition_major, d.role, d.instance, d.host_id, h.dns_name, d.path, d.version, d.expected_digest, d.observed_digest, d.state, d.change_id, d.detected_at, d.confirmed_by, d.confirmed_at, d.restore_operation, d.restored_at
+FROM configuration_drift d JOIN host h ON h.host_id = d.host_id`
 
-	upsertDrift = `INSERT INTO configuration_drift (drift_id, cluster_name, definition_id, definition_major, role, instance, host, path, version, expected_digest, observed_digest, state, change_id, detected_at)
+	upsertDrift = `INSERT INTO configuration_drift (drift_id, cluster_name, definition_id, definition_major, role, instance, host_id, path, version, expected_digest, observed_digest, state, change_id, detected_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (cluster_name, definition_id, definition_major, role, instance, path)
-DO UPDATE SET host = EXCLUDED.host, version = EXCLUDED.version, expected_digest = EXCLUDED.expected_digest, observed_digest = EXCLUDED.observed_digest, state = EXCLUDED.state, change_id = EXCLUDED.change_id, detected_at = EXCLUDED.detected_at, approved_by = NULL, approved_at = NULL, restore_operation = NULL, restored_at = NULL`
+DO UPDATE SET host_id = EXCLUDED.host_id, version = EXCLUDED.version, expected_digest = EXCLUDED.expected_digest, observed_digest = EXCLUDED.observed_digest, state = EXCLUDED.state, change_id = EXCLUDED.change_id, detected_at = EXCLUDED.detected_at, confirmed_by = NULL, confirmed_at = NULL, restore_operation = NULL, restored_at = NULL`
 
-	upsertDriftMySQL = `INSERT INTO configuration_drift (drift_id, cluster_name, definition_id, definition_major, role, instance, host, path, version, expected_digest, observed_digest, state, change_id, detected_at)
+	upsertDriftMySQL = `INSERT INTO configuration_drift (drift_id, cluster_name, definition_id, definition_major, role, instance, host_id, path, version, expected_digest, observed_digest, state, change_id, detected_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON DUPLICATE KEY UPDATE host = VALUES(host), version = VALUES(version), expected_digest = VALUES(expected_digest), observed_digest = VALUES(observed_digest), state = VALUES(state), change_id = VALUES(change_id), detected_at = VALUES(detected_at), approved_by = NULL, approved_at = NULL, restore_operation = NULL, restored_at = NULL`
+ON DUPLICATE KEY UPDATE host_id = VALUES(host_id), version = VALUES(version), expected_digest = VALUES(expected_digest), observed_digest = VALUES(observed_digest), state = VALUES(state), change_id = VALUES(change_id), detected_at = VALUES(detected_at), confirmed_by = NULL, confirmed_at = NULL, restore_operation = NULL, restored_at = NULL`
 )
 
 type Drift struct {
@@ -65,10 +66,12 @@ type Drift struct {
 	State            string     `json:"state"`
 	ChangeID         string     `json:"change_id"`
 	DetectedAt       time.Time  `json:"detected_at"`
-	ApprovedBy       string     `json:"approved_by"`
-	ApprovedAt       *time.Time `json:"approved_at" jsonschema:"nullable"`
+	ConfirmedBy      string     `json:"confirmed_by"`
+	ConfirmedAt      *time.Time `json:"confirmed_at" jsonschema:"nullable"`
 	RestoreOperation string     `json:"restore_operation_id"`
 	RestoredAt       *time.Time `json:"restored_at" jsonschema:"nullable"`
+
+	hostID string
 }
 
 type DriftList struct {
@@ -134,6 +137,7 @@ type observedInstance struct {
 	role            string
 	instance        string
 	host            string
+	hostID          string
 	version         int
 	changeID        string
 	expected        map[string]string
@@ -178,7 +182,7 @@ func (s *Service) Verify(ctx context.Context, input VerifyInput) (DriftReport, e
 		observed.observed = map[string]string{}
 		observed.report = ReportNone
 		for _, path := range sortedKeys(state.expected) {
-			read, err := sessions[state.host].Run(ctx, []string{catPath, path}, nil)
+			read, err := sessions[state.hostID].Run(ctx, []string{catPath, path}, nil)
 			if err != nil || read.ExitCode != 0 {
 				return DriftReport{}, api.Deny(api.CodeConflict, map[string]string{
 					"reason":   ReasonEffectiveUnreadable,
@@ -190,7 +194,7 @@ func (s *Service) Verify(ctx context.Context, input VerifyInput) (DriftReport, e
 		}
 		if _, found := s.probe(loaded.ID, role.Role); found && s.observation != nil {
 			observed.report = ReportUnsatisfied
-			reading, err := s.observation(ctx, definition.Identity{ID: loaded.ID, Major: loaded.SchemaVersion}, loaded.ID, role.Role, state.instance, hosts[state.host])
+			reading, err := s.observation(ctx, definition.Identity{ID: loaded.ID, Major: loaded.SchemaVersion}, loaded.ID, role.Role, state.instance, hosts[state.hostID])
 			if err == nil && reading.Satisfies {
 				observed.report = ReportSatisfied
 			}
@@ -220,8 +224,8 @@ func (s *Service) Verify(ctx context.Context, input VerifyInput) (DriftReport, e
 }
 
 func (s *Service) Drifts(ctx context.Context, cluster string, definitionID string, role string) (DriftList, error) {
-	query := store.Bind(s.engine, driftColumns+` FROM configuration_drift WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role = ?
-ORDER BY instance, path`)
+	query := store.Bind(s.engine, driftColumns+` WHERE d.cluster_name = ? AND d.definition_id = ? AND d.definition_major = ? AND d.role = ?
+ORDER BY d.instance, d.path`)
 	rows, err := s.db.SQL().QueryContext(ctx, query, cluster, definitionID, definition.SupportedMajor, role)
 	if err != nil {
 		return DriftList{}, fmt.Errorf("configuration: cannot read the drift: %w", err)
@@ -402,14 +406,14 @@ func (s *Service) settledRestore(ctx context.Context, input RestoreInput, drift 
 	if operationID != "" {
 		now := s.now().UTC()
 		restored.State = DriftRestored
-		restored.ApprovedBy = input.Actor
-		restored.ApprovedAt = &now
+		restored.ConfirmedBy = input.Actor
+		restored.ConfirmedAt = &now
 		restored.RestoreOperation = operationID
 		restored.RestoredAt = &now
 		if err := s.db.WithTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
-			update := store.Bind(s.engine, `UPDATE configuration_drift SET state = ?, observed_digest = ?, approved_by = ?, approved_at = ?, restore_operation = ?, restored_at = ?
+			update := store.Bind(s.engine, `UPDATE configuration_drift SET state = ?, observed_digest = ?, confirmed_by = ?, confirmed_at = ?, restore_operation = ?, restored_at = ?
 WHERE drift_id = ?`)
-			if _, err := tx.ExecContext(ctx, update, DriftRestored, restored.ObservedDigest, restored.ApprovedBy, now, restored.RestoreOperation, now, restored.DriftID); err != nil {
+			if _, err := tx.ExecContext(ctx, update, DriftRestored, restored.ObservedDigest, restored.ConfirmedBy, now, restored.RestoreOperation, now, restored.DriftID); err != nil {
 				return fmt.Errorf("configuration: cannot record the drift restore: %w", err)
 			}
 			return audit.Append(ctx, tx, s.engine, s.restoreEvent(input, restored))
@@ -438,12 +442,17 @@ WHERE drift_id = ?`)
 func (s *Service) recordObservation(ctx context.Context, drift Drift, observed string) error {
 	return s.db.WithTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		return s.recordDrift(ctx, tx, observedInstance{
-			instance: drift.Instance,
-			host:     drift.Host,
-			version:  drift.Version,
-			changeID: drift.ChangeID,
-			expected: map[string]string{drift.Path: drift.ExpectedDigest},
-			observed: map[string]string{drift.Path: observed},
+			cluster:         drift.Cluster,
+			definition:      drift.Definition,
+			definitionMajor: drift.DefinitionMajor,
+			role:            drift.Role,
+			instance:        drift.Instance,
+			host:            drift.Host,
+			hostID:          drift.hostID,
+			version:         drift.Version,
+			changeID:        drift.ChangeID,
+			expected:        map[string]string{drift.Path: drift.ExpectedDigest},
+			observed:        map[string]string{drift.Path: observed},
 		})
 	})
 }
@@ -465,7 +474,7 @@ WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role =
 		}
 		if _, err := tx.ExecContext(ctx, upsert,
 			newDriftID(), state.cluster, state.definition, state.definitionMajor, state.role, state.instance,
-			state.host, path, state.version, expected, observed, DriftOpen, state.changeID, now,
+			state.hostID, path, state.version, expected, observed, DriftOpen, state.changeID, now,
 		); err != nil {
 			return fmt.Errorf("configuration: cannot record the drift: %w", err)
 		}
@@ -488,7 +497,7 @@ WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role =
 }
 
 func (s *Service) driftOf(ctx context.Context, cluster string, loaded definition.Definition, role string, driftID string) (Drift, error) {
-	query := store.Bind(s.engine, driftColumns+` FROM configuration_drift WHERE drift_id = ? AND cluster_name = ? AND definition_id = ? AND definition_major = ? AND role = ?`)
+	query := store.Bind(s.engine, driftColumns+` WHERE d.drift_id = ? AND d.cluster_name = ? AND d.definition_id = ? AND d.definition_major = ? AND d.role = ?`)
 	drift, err := scanDrift(s.db.SQL().QueryRowContext(ctx, query, driftID, cluster, loaded.ID, loaded.SchemaVersion, role))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Drift{}, &Refusal{Reason: ReasonDriftNotFound, Role: role, Params: map[string]string{"drift": driftID}}
@@ -500,8 +509,8 @@ func (s *Service) driftOf(ctx context.Context, cluster string, loaded definition
 }
 
 func (s *Service) openDrift(ctx context.Context, cluster string, definitionID string, role string) (Drift, bool, error) {
-	query := store.Bind(s.engine, driftColumns+` FROM configuration_drift WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role = ? AND state = ?
-ORDER BY instance, path`)
+	query := store.Bind(s.engine, driftColumns+` WHERE d.cluster_name = ? AND d.definition_id = ? AND d.definition_major = ? AND d.role = ? AND d.state = ?
+ORDER BY d.instance, d.path`)
 	drift, err := scanDrift(s.db.SQL().QueryRowContext(ctx, query, cluster, definitionID, definition.SupportedMajor, role, DriftOpen))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Drift{}, false, nil
@@ -524,8 +533,8 @@ func (s *Service) driftContext(ctx context.Context, cluster string, definitionID
 }
 
 func (s *Service) driftInstances(ctx context.Context, cluster string, loaded definition.Definition, role string) ([]observedInstance, error) {
-	query := store.Bind(s.engine, `SELECT instance, host, version, distributed, change_id, pending_restart FROM configuration_instance_state
-WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role = ? ORDER BY instance`)
+	query := store.Bind(s.engine, `SELECT s.instance, s.host_id, h.dns_name, s.version, s.distributed, s.change_id, s.pending_restart FROM configuration_instance_state s JOIN host h ON h.host_id = s.host_id
+WHERE s.cluster_name = ? AND s.definition_id = ? AND s.definition_major = ? AND s.role = ? ORDER BY s.instance`)
 	rows, err := s.db.SQL().QueryContext(ctx, query, cluster, loaded.ID, loaded.SchemaVersion, role)
 	if err != nil {
 		return nil, fmt.Errorf("configuration: cannot read the configuration states: %w", err)
@@ -536,7 +545,7 @@ WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role =
 	for rows.Next() {
 		state := observedInstance{cluster: cluster, definition: loaded.ID, definitionMajor: loaded.SchemaVersion, role: role}
 		var distributed, changeID string
-		if err := rows.Scan(&state.instance, &state.host, &state.version, &distributed, &changeID, &state.pending); err != nil {
+		if err := rows.Scan(&state.instance, &state.hostID, &state.host, &state.version, &distributed, &changeID, &state.pending); err != nil {
 			return nil, fmt.Errorf("configuration: cannot read a configuration state: %w", err)
 		}
 		if state.expected, err = decodeDigests(distributed); err != nil {
@@ -562,11 +571,11 @@ func (s *Service) driftHosts(ctx context.Context, states []observedInstance) (ma
 	hosts := map[string]inventory.Host{}
 	for _, state := range states {
 		for _, host := range placed {
-			if host.DNSName == state.host {
-				hosts[host.DNSName] = host
+			if host.HostID == state.hostID {
+				hosts[host.HostID] = host
 			}
 		}
-		if _, found := hosts[state.host]; !found {
+		if _, found := hosts[state.hostID]; !found {
 			return nil, api.Deny(api.CodePreconditionFailed, map[string]string{"reason": ReasonHostNotPlaced, "host": state.host})
 		}
 	}
@@ -574,7 +583,7 @@ func (s *Service) driftHosts(ctx context.Context, states []observedInstance) (ma
 }
 
 func (s *Service) driftSession(ctx context.Context, cluster string, drift Drift) (*session, func(), error) {
-	hosts, err := s.driftHosts(ctx, []observedInstance{{instance: drift.Instance, host: drift.Host, cluster: cluster}})
+	hosts, err := s.driftHosts(ctx, []observedInstance{{instance: drift.Instance, host: drift.Host, hostID: drift.hostID, cluster: cluster}})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -582,7 +591,7 @@ func (s *Service) driftSession(ctx context.Context, cluster string, drift Drift)
 	if err != nil {
 		return nil, nil, err
 	}
-	return sessions[drift.Host], closeAll, nil
+	return sessions[drift.hostID], closeAll, nil
 }
 
 func (s *Service) approvedFile(ctx context.Context, drift Drift) (RenderedFile, error) {
@@ -607,7 +616,7 @@ func (s *Service) restoreEvent(input RestoreInput, restored Drift) audit.Event {
 		epoch = s.epoch.Value()
 	}
 	return audit.Event{
-		Actor:           restored.ApprovedBy,
+		Actor:           restored.ConfirmedBy,
 		Effective:       input.Effective,
 		Scope:           restored.Cluster,
 		Action:          actionDriftRestore,
@@ -625,7 +634,7 @@ func (s *Service) restoreEvent(input RestoreInput, restored Drift) audit.Event {
 			"path":             restored.Path,
 			"version":          restored.Version,
 			"expected_digest":  restored.ExpectedDigest,
-			"approved_digest":  input.ApprovedObservedDigest,
+			"confirmed_digest": input.ApprovedObservedDigest,
 			"observed_digest":  restored.ObservedDigest,
 			"operation_id":     restored.RestoreOperation,
 		},
@@ -634,12 +643,12 @@ func (s *Service) restoreEvent(input RestoreInput, restored Drift) audit.Event {
 
 func scanDrift(row rowScanner) (Drift, error) {
 	var drift Drift
-	var approvedBy, restoreOperation sql.NullString
-	var approvedAt, restoredAt sql.NullTime
+	var confirmedBy, restoreOperation sql.NullString
+	var confirmedAt, restoredAt sql.NullTime
 	if err := row.Scan(
 		&drift.DriftID, &drift.Cluster, &drift.Definition, &drift.DefinitionMajor, &drift.Role, &drift.Instance,
-		&drift.Host, &drift.Path, &drift.Version, &drift.ExpectedDigest, &drift.ObservedDigest, &drift.State,
-		&drift.ChangeID, &drift.DetectedAt, &approvedBy, &approvedAt, &restoreOperation, &restoredAt,
+		&drift.hostID, &drift.Host, &drift.Path, &drift.Version, &drift.ExpectedDigest, &drift.ObservedDigest, &drift.State,
+		&drift.ChangeID, &drift.DetectedAt, &confirmedBy, &confirmedAt, &restoreOperation, &restoredAt,
 	); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Drift{}, err
@@ -647,12 +656,12 @@ func scanDrift(row rowScanner) (Drift, error) {
 		return Drift{}, fmt.Errorf("configuration: cannot read a drift record: %w", err)
 	}
 	drift.DetectedAt = drift.DetectedAt.UTC()
-	if approvedBy.Valid {
-		drift.ApprovedBy = approvedBy.String
+	if confirmedBy.Valid {
+		drift.ConfirmedBy = confirmedBy.String
 	}
-	if approvedAt.Valid {
-		moment := approvedAt.Time.UTC()
-		drift.ApprovedAt = &moment
+	if confirmedAt.Valid {
+		moment := confirmedAt.Time.UTC()
+		drift.ConfirmedAt = &moment
 	}
 	if restoreOperation.Valid {
 		drift.RestoreOperation = restoreOperation.String

@@ -108,8 +108,12 @@ func (s *Service) recordDesired(ctx context.Context, tx *sql.Tx, change Change, 
 		if err != nil {
 			return err
 		}
+		hostID, err := s.hostIdentity(ctx, tx, change.Cluster, file.Host)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, upsert,
-			change.Cluster, change.Definition, change.DefinitionMajor, change.Role, file.Instance, file.Host,
+			change.Cluster, change.Definition, change.DefinitionMajor, change.Role, file.Instance, hostID,
 			change.Version, encoded, empty, empty, ReportNone, false, change.ChangeID,
 			change.OperationID, "", digestDigests(desired[file.Instance]), change.RecordedAt,
 		); err != nil {
@@ -130,10 +134,10 @@ WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role =
 }
 
 func (s *Service) States(ctx context.Context, cluster string, definitionID string, role string) (States, error) {
-	query := store.Bind(s.engine, `SELECT instance, host, version, desired, distributed, effective, report, pending_restart, change_id, distribute_operation, restart_operation, evidence_digest, updated_at
-FROM configuration_instance_state
-WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role = ?
-ORDER BY instance`)
+	query := store.Bind(s.engine, `SELECT s.instance, h.dns_name, s.version, s.desired, s.distributed, s.effective, s.report, s.pending_restart, s.change_id, s.distribute_operation, s.restart_operation, s.evidence_digest, s.updated_at
+FROM configuration_instance_state s JOIN host h ON h.host_id = s.host_id
+WHERE s.cluster_name = ? AND s.definition_id = ? AND s.definition_major = ? AND s.role = ?
+ORDER BY s.instance`)
 	rows, err := s.db.SQL().QueryContext(ctx, query, cluster, definitionID, definition.SupportedMajor, role)
 	if err != nil {
 		return States{}, fmt.Errorf("configuration: cannot read the configuration states: %w", err)

@@ -73,7 +73,7 @@ What the host has: the digest read back from the configuration file, together wi
 _Avoid_: Live configuration (when the process has not restarted yet), running configuration
 
 **Configuration Drift**:
-One configuration file of one Service Role Instance whose observed digest differs from the digest that change version distributed. It is recorded per instance and file with the expected and the observed digest, detected by every verification and on demand, and restored only by an explicit action that names the observed digest it approves, carries its own operation and its own audit record. A distribution refuses while drift is open.
+One configuration file of one Service Role Instance whose observed digest differs from the digest that change version distributed. It is recorded per instance and file with the expected and the observed digest, detected by every verification and on demand, and restored only by an explicit action that names the observed digest it confirms, carries its own operation and its own audit record. A distribution refuses while drift is open.
 _Avoid_: change (which is a recorded version), out of sync, config error
 
 **Pending Restart**:

@@ -17,6 +17,9 @@ const (
 	actionSnippet = "configuration_native_snippet"
 	objectSnippet = "configuration_native_snippet"
 	snippetPrefix = "snp"
+
+	snippetColumns = `SELECT n.snippet_id, n.cluster_name, n.definition_id, n.definition_major, n.role, n.instance, n.host_id, h.dns_name, n.snippet_key, n.layer, n.snippet_value, n.value_digest, n.actor, n.recorded_at
+FROM configuration_native_snippet n JOIN host h ON h.host_id = n.host_id`
 )
 
 type Snippet struct {
@@ -26,12 +29,15 @@ type Snippet struct {
 	DefinitionMajor int       `json:"definition_major"`
 	Role            string    `json:"role"`
 	Instance        string    `json:"instance"`
+	Host            string    `json:"host"`
 	Key             string    `json:"key"`
 	Layer           string    `json:"layer"`
 	Value           string    `json:"value"`
 	ValueDigest     string    `json:"value_digest"`
 	Actor           string    `json:"actor"`
 	RecordedAt      time.Time `json:"recorded_at"`
+
+	hostID string
 }
 
 type SnippetList struct {
@@ -84,7 +90,8 @@ func (s *Service) AddSnippet(ctx context.Context, input SnippetInput) (Snippet, 
 	if err != nil {
 		return Snippet{}, err
 	}
-	if !isPlaced(placed, input.Instance) {
+	host, found := placedOn(placed, input.Instance)
+	if !found {
 		return Snippet{}, &Refusal{
 			Reason:   ReasonNativeInstanceNotPlaced,
 			Role:     role.Role,
@@ -101,22 +108,24 @@ func (s *Service) AddSnippet(ctx context.Context, input SnippetInput) (Snippet, 
 		DefinitionMajor: loaded.SchemaVersion,
 		Role:            role.Role,
 		Instance:        input.Instance,
+		Host:            host.Host,
 		Key:             input.Key,
 		Layer:           LayerNative,
 		Value:           input.Value,
 		ValueDigest:     digestOf(input.Value),
 		Actor:           input.Actor,
 		RecordedAt:      s.now().UTC(),
+		hostID:          host.HostID,
 	}
 	if err := s.db.WithTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		if err := deleteSnippet(ctx, tx, s.engine, snippet); err != nil {
 			return err
 		}
-		insert := store.Bind(s.engine, `INSERT INTO configuration_native_snippet (snippet_id, cluster_name, definition_id, definition_major, role, instance, snippet_key, layer, snippet_value, value_digest, actor, recorded_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		insert := store.Bind(s.engine, `INSERT INTO configuration_native_snippet (snippet_id, cluster_name, definition_id, definition_major, role, instance, host_id, snippet_key, layer, snippet_value, value_digest, actor, recorded_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 		if _, err := tx.ExecContext(ctx, insert,
 			snippet.SnippetID, snippet.Cluster, snippet.Definition, snippet.DefinitionMajor, snippet.Role,
-			snippet.Instance, snippet.Key, snippet.Layer, snippet.Value, snippet.ValueDigest, snippet.Actor, snippet.RecordedAt,
+			snippet.Instance, snippet.hostID, snippet.Key, snippet.Layer, snippet.Value, snippet.ValueDigest, snippet.Actor, snippet.RecordedAt,
 		); err != nil {
 			return fmt.Errorf("configuration: cannot record the native snippet: %w", err)
 		}
@@ -144,8 +153,7 @@ func (s *Service) RemoveSnippet(ctx context.Context, key SnippetKey) (Snippet, e
 }
 
 func (s *Service) Snippets(ctx context.Context, cluster string, definitionID string, role string) (SnippetList, error) {
-	query := store.Bind(s.engine, `SELECT snippet_id, cluster_name, definition_id, definition_major, role, instance, snippet_key, layer, snippet_value, value_digest, actor, recorded_at
-FROM configuration_native_snippet WHERE cluster_name = ? AND definition_id = ? AND role = ? ORDER BY instance, snippet_key`)
+	query := store.Bind(s.engine, snippetColumns+` WHERE n.cluster_name = ? AND n.definition_id = ? AND n.role = ? ORDER BY n.instance, n.snippet_key`)
 	rows, err := s.db.SQL().QueryContext(ctx, query, cluster, definitionID, role)
 	if err != nil {
 		return SnippetList{}, fmt.Errorf("configuration: cannot read the native snippets: %w", err)
@@ -193,8 +201,7 @@ WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role =
 }
 
 func (s *Service) snippetOf(ctx context.Context, key SnippetKey) (Snippet, error) {
-	query := store.Bind(s.engine, `SELECT snippet_id, cluster_name, definition_id, definition_major, role, instance, snippet_key, layer, snippet_value, value_digest, actor, recorded_at
-FROM configuration_native_snippet WHERE cluster_name = ? AND definition_id = ? AND role = ? AND instance = ? AND snippet_key = ?`)
+	query := store.Bind(s.engine, snippetColumns+` WHERE n.cluster_name = ? AND n.definition_id = ? AND n.role = ? AND n.instance = ? AND n.snippet_key = ?`)
 	snippet, err := scanSnippet(s.db.SQL().QueryRowContext(ctx, query, key.Cluster, key.Definition, key.Role, key.Instance, key.Key))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Snippet{}, &Refusal{Reason: ReasonSnippetNotFound, Role: key.Role, Instance: key.Instance, Key: key.Key, Layer: LayerNative}
@@ -209,7 +216,8 @@ func scanSnippet(row rowScanner) (Snippet, error) {
 	var snippet Snippet
 	if err := row.Scan(
 		&snippet.SnippetID, &snippet.Cluster, &snippet.Definition, &snippet.DefinitionMajor, &snippet.Role,
-		&snippet.Instance, &snippet.Key, &snippet.Layer, &snippet.Value, &snippet.ValueDigest, &snippet.Actor, &snippet.RecordedAt,
+		&snippet.Instance, &snippet.hostID, &snippet.Host, &snippet.Key, &snippet.Layer, &snippet.Value,
+		&snippet.ValueDigest, &snippet.Actor, &snippet.RecordedAt,
 	); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Snippet{}, err
@@ -221,8 +229,8 @@ func scanSnippet(row rowScanner) (Snippet, error) {
 }
 
 func deleteSnippet(ctx context.Context, tx *sql.Tx, engine store.Engine, snippet Snippet) error {
-	remove := store.Bind(engine, `DELETE FROM configuration_native_snippet WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role = ? AND instance = ? AND snippet_key = ?`)
-	if _, err := tx.ExecContext(ctx, remove, snippet.Cluster, snippet.Definition, snippet.DefinitionMajor, snippet.Role, snippet.Instance, snippet.Key); err != nil {
+	remove := store.Bind(engine, `DELETE FROM configuration_native_snippet WHERE cluster_name = ? AND definition_id = ? AND definition_major = ? AND role = ? AND host_id = ? AND instance = ? AND snippet_key = ?`)
+	if _, err := tx.ExecContext(ctx, remove, snippet.Cluster, snippet.Definition, snippet.DefinitionMajor, snippet.Role, snippet.hostID, snippet.Instance, snippet.Key); err != nil {
 		return fmt.Errorf("configuration: cannot remove the native snippet: %w", err)
 	}
 	return nil
@@ -275,13 +283,13 @@ func (s *Service) roleContext(ctx context.Context, definitionID string, roleName
 	return loaded, role, templates, nil
 }
 
-func isPlaced(instances []Instance, instance string) bool {
+func placedOn(instances []Instance, instance string) (Instance, bool) {
 	for _, placed := range instances {
 		if placed.Instance == instance {
-			return true
+			return placed, true
 		}
 	}
-	return false
+	return Instance{}, false
 }
 
 func newSnippetID() string {
