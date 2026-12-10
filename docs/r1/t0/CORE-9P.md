@@ -39,3 +39,4 @@ run: go test -count=1 -run TestT0SelfChecks/CORE-9P ./tests/t0
 ## Superseding plan
 
 - The run above stays as the observed evidence at ZooKeeper 3.9.3. The planned matrix now pins ZooKeeper 3.10.0 ([#149](https://github.com/jayyu-asl/OpenDataHub/issues/149), [ADR-0032](../../adr/0032-the-planned-version-matrix-is-the-verification-baseline.md), [ADR-0035](../../adr/0035-a-plan-manifest-carries-planned-versions-and-a-deviation-record-is-the-only-way-a-version-moves.md)); the CORE-9P lane re-runs against the planned 3.10.0 under [#80](https://github.com/jayyu-asl/OpenDataHub/issues/80), and that re-run supersedes this record rather than editing it.
+- The drain above stopped the payload's `zkServer.sh`, because the drain issued it then; the drain now issues the declared unit's own `systemctl stop`, and [AGENT-OPS](AGENT-OPS.md) re-ran the same drain on both engines with an Agent standing in for the host ([#165](https://github.com/jayyu-asl/OpenDataHub/issues/165)).
