@@ -127,3 +127,33 @@ func TestALineRendersTheRunAsTheEntryDeclares(t *testing.T) {
 		}
 	}
 }
+
+func TestTheAgentAdmitsTheConfigurationPlacementAndNothingWider(t *testing.T) {
+	manifest := starterSet(t)
+	admission := privilege.Admit(manifest)
+
+	placements := privilege.DeclaredPlacements(manifest)
+	if len(placements) == 0 {
+		t.Fatal("the declared role manifest carries no configuration placement")
+	}
+	for _, placement := range placements {
+		for _, command := range placement.Commands() {
+			admitted, granted := admission.Command(command.Argv())
+			if !granted {
+				t.Fatalf("the placement entry %q was refused", command.Text())
+			}
+			if admitted.Entry.Text() != command.Text() || admitted.Account != agentAccount {
+				t.Fatalf("admitted %+v, want the placement entry on the agent's list", admitted)
+			}
+		}
+		if _, granted := admission.Command([]string{entry.TeePath, placement.Staged + ".other"}); granted {
+			t.Fatalf("a staging write outside the declared staging path was admitted")
+		}
+		if _, granted := admission.Command([]string{entry.InstallPath, "-m", placement.Mode, "-o", placement.Owner, "-g", placement.Group, placement.Staged, "/etc/elsewhere/conf/zoo.cfg"}); granted {
+			t.Fatalf("an install to a destination the manifest does not declare was admitted")
+		}
+		if _, granted := admission.Command([]string{entry.InstallPath, "-m", placement.Mode, "-o", placement.Owner, "-g", placement.Group, "/var/lib/odh-manager/bootstrap/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg", placement.Destination}); granted {
+			t.Fatalf("an install from the manager's staging path was admitted")
+		}
+	}
+}

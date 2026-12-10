@@ -163,11 +163,16 @@ func (s *Service) Verify(ctx context.Context, input VerifyInput) (DriftReport, e
 	if err != nil {
 		return DriftReport{}, err
 	}
-	sessions, closeAll, err := s.sessions(ctx, hosts)
+	sessions, err := s.sessions(ctx, hosts, TargetRequest{
+		Cluster:       input.Cluster,
+		Operation:     placementLabel(),
+		Actor:         input.Actor,
+		Effective:     input.Effective,
+		CorrelationID: input.CorrelationID,
+	})
 	if err != nil {
 		return DriftReport{}, err
 	}
-	defer closeAll()
 
 	report := DriftReport{
 		Cluster:         input.Cluster,
@@ -182,15 +187,15 @@ func (s *Service) Verify(ctx context.Context, input VerifyInput) (DriftReport, e
 		observed.observed = map[string]string{}
 		observed.report = ReportNone
 		for _, path := range sortedKeys(state.expected) {
-			read, err := sessions[state.hostID].Run(ctx, []string{catPath, path}, nil)
-			if err != nil || read.ExitCode != 0 {
+			digest, refusal := sessions[state.hostID].observe(ctx, path)
+			if refusal != nil {
 				return DriftReport{}, api.Deny(api.CodeConflict, map[string]string{
 					"reason":   ReasonEffectiveUnreadable,
 					"host":     state.host,
 					"instance": state.instance,
 				})
 			}
-			observed.observed[path] = digestOf(read.Stdout)
+			observed.observed[path] = digest
 		}
 		if _, found := s.probe(loaded.ID, role.Role); found && s.observation != nil {
 			observed.report = ReportUnsatisfied
@@ -278,11 +283,10 @@ func (s *Service) Restore(ctx context.Context, input RestoreInput) (Restore, err
 	if err != nil {
 		return Restore{}, err
 	}
-	session, closeAll, err := s.driftSession(ctx, input.Cluster, drift)
+	session, err := s.driftSession(ctx, input.Cluster, drift, input)
 	if err != nil {
 		return Restore{}, err
 	}
-	defer closeAll()
 
 	seen, refusal := session.observe(ctx, drift.Path)
 	if refusal != nil {
@@ -562,7 +566,7 @@ WHERE s.cluster_name = ? AND s.definition_id = ? AND s.definition_major = ? AND 
 
 func (s *Service) driftHosts(ctx context.Context, states []observedInstance) (map[string]inventory.Host, error) {
 	if s.inventory == nil {
-		return nil, api.Deny(api.CodeUnavailable, map[string]string{"reason": ReasonRouteUnavailable})
+		return nil, api.Deny(api.CodeUnavailable, map[string]string{"reason": ReasonHostsUnavailable})
 	}
 	placed, err := s.inventory.ListHosts(ctx, states[0].cluster)
 	if err != nil {
@@ -582,16 +586,22 @@ func (s *Service) driftHosts(ctx context.Context, states []observedInstance) (ma
 	return hosts, nil
 }
 
-func (s *Service) driftSession(ctx context.Context, cluster string, drift Drift) (*session, func(), error) {
+func (s *Service) driftSession(ctx context.Context, cluster string, drift Drift, input RestoreInput) (*session, error) {
 	hosts, err := s.driftHosts(ctx, []observedInstance{{instance: drift.Instance, host: drift.Host, hostID: drift.hostID, cluster: cluster}})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	sessions, closeAll, err := s.sessions(ctx, hosts)
+	sessions, err := s.sessions(ctx, hosts, TargetRequest{
+		Cluster:       cluster,
+		Operation:     placementLabel(),
+		Actor:         input.Actor,
+		Effective:     input.Effective,
+		CorrelationID: input.CorrelationID,
+	})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return sessions[drift.hostID], closeAll, nil
+	return sessions[drift.hostID], nil
 }
 
 func (s *Service) approvedFile(ctx context.Context, drift Drift) (RenderedFile, error) {

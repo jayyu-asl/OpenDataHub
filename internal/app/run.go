@@ -15,6 +15,8 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter/zookeeper"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentchannel"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentcommand"
+	"github.com/jayyu-asl/OpenDataHub/internal/agenttarget"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
@@ -240,7 +242,11 @@ func Run(ctx context.Context, opts Options) error {
 			payloadRoot = reference.PayloadRoot
 		}
 	}
-	configurationService, err := configuration.New(configurationOptions(database, authority, cfg, definitions, manifest, declared, privilegeSource, inventoryService, attempts, operations))
+	commands, err := agentcommand.New(agentcommand.Options{Operations: operations, Attempts: attempts})
+	if err != nil {
+		return Refusal{Reason: "agent: " + err.Error()}
+	}
+	configurationService, err := configuration.New(configurationOptions(database, authority, cfg, definitions, manifest, declared, privilegeSource, inventoryService, attempts, operations, commands))
 	if err != nil {
 		return Refusal{Reason: "configuration: " + err.Error()}
 	}
@@ -301,7 +307,7 @@ func Run(ctx context.Context, opts Options) error {
 	return serve(ctx, server, listener, channel.GRPCServer(channelTLS), agentListener)
 }
 
-func configurationOptions(database *store.DB, authority *epoch.Service, cfg config.Config, definitions definition.Registry, manifest rolemanifest.Manifest, declared bool, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service) configuration.Options {
+func configurationOptions(database *store.DB, authority *epoch.Service, cfg config.Config, definitions definition.Registry, manifest rolemanifest.Manifest, declared bool, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service, commands *agentcommand.Service) configuration.Options {
 	options := configuration.Options{
 		DB:             database,
 		Definitions:    definitions,
@@ -311,14 +317,22 @@ func configurationOptions(database *store.DB, authority *epoch.Service, cfg conf
 		Inventory:      hosts,
 		Epoch:          authority,
 	}
-	if !declared || source == nil || cfg.Bootstrap.SSHKeyPath == "" {
+	if !declared || source == nil || commands == nil {
 		return options
 	}
 	placed := manifest
 	options.Manifest = &placed
-	options.Emitted = source.emitted
-	options.SSHKeyPath = cfg.Bootstrap.SSHKeyPath
-	options.Port = portOfBootstrap(cfg)
+	options.Target = func(ctx context.Context, request configuration.TargetRequest) (adapter.Target, error) {
+		return agenttarget.New(agenttarget.Options{
+			Commands:      commands,
+			Scope:         request.Cluster,
+			Hostname:      request.Host.DNSName,
+			Operation:     request.Operation,
+			Actor:         request.Actor,
+			Effective:     request.Effective,
+			CorrelationID: request.CorrelationID,
+		}), nil
+	}
 	return options
 }
 
