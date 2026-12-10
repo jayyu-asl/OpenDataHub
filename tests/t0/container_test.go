@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
@@ -144,13 +145,13 @@ func (c *t0Container) Run(ctx context.Context, argv []string, stdin []byte) (ssh
 	return c.exec(ctx, c.account, stdin, argv)
 }
 
-func (c *t0Container) run(ctx context.Context, path string, arguments ...string) (string, string, error) {
-	result, err := c.exec(ctx, c.account, nil, append([]string{path}, arguments...))
+func (c *t0Container) run(ctx context.Context, stdin []byte, path string, arguments ...string) (string, string, error) {
+	result, err := c.exec(ctx, c.account, stdin, append([]string{path}, arguments...))
 	if err != nil {
 		return "", "", err
 	}
 	if result.ExitCode != 0 {
-		return result.Stdout, result.Stderr, fmt.Errorf("exit status %d", result.ExitCode)
+		return result.Stdout, result.Stderr, agentclient.Exit{Status: int32(result.ExitCode)}
 	}
 	return result.Stdout, result.Stderr, nil
 }

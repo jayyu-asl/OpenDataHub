@@ -13,7 +13,7 @@ func TestEveryCommandTheAgentRunsCarriesTheCLocale(t *testing.T) {
 		t.Fatalf("find env: %v", err)
 	}
 
-	stdout, stderr, err := runCommand(context.Background(), path)
+	stdout, stderr, err := runCommand(context.Background(), nil, path)
 	if err != nil {
 		t.Fatalf("run env: %v (%s)", err, stderr)
 	}
