@@ -47,6 +47,9 @@ func TestInstallObserveAdoptAndOffboardRunThroughTheAgentOnBothEngines(t *testin
 
 		firstInstall := f.submitOperation(t, token, hostID, "ops-install-1", adapter.OperationInstall)
 		installed := f.runOperation(t, token, hostID, firstInstall)
+		if steps, _ := installed.Body["steps"].([]any); len(steps) == 0 {
+			t.Fatalf("the install run claimed no step: %s; the record is %v", installed.Raw, f.readOperation(t, token, hostID, firstInstall))
+		}
 		if state := stringField(t, installed.Body, "state"); state != operationStateCompleted {
 			t.Fatalf("the install state = %q, want completed (%s)", state, installed.Raw)
 		}
@@ -69,7 +72,11 @@ func TestInstallObserveAdoptAndOffboardRunThroughTheAgentOnBothEngines(t *testin
 		}
 
 		f.host.start()
-		serving := f.runOperation(t, token, hostID, f.submitOperation(t, token, hostID, "ops-observe-1", adapter.OperationObserve))
+		observe := f.submitOperation(t, token, hostID, "ops-observe-1", adapter.OperationObserve)
+		serving := f.runOperation(t, token, hostID, observe)
+		if steps, _ := serving.Body["steps"].([]any); len(steps) == 0 {
+			t.Fatalf("the observe run claimed no step: %s; the record is %v", serving.Raw, f.readOperation(t, token, hostID, observe))
+		}
 		assertStep(t, serving, effect.ProbeComponentServing, effect.StateServing, true)
 
 		adopted := f.runOperation(t, token, hostID, f.submitOperation(t, token, hostID, "ops-adopt-1", adapter.OperationAdopt))
@@ -90,7 +97,11 @@ func TestInstallObserveAdoptAndOffboardRunThroughTheAgentOnBothEngines(t *testin
 			}
 		}
 
-		offboarded := f.runOperation(t, token, hostID, f.submitOperation(t, token, hostID, "ops-offboard-1", adapter.OperationOffboard))
+		offboard := f.submitOperation(t, token, hostID, "ops-offboard-1", adapter.OperationOffboard)
+		offboarded := f.runOperation(t, token, hostID, offboard)
+		if steps, _ := offboarded.Body["steps"].([]any); len(steps) == 0 {
+			t.Fatalf("the offboard run claimed no step: %s; the record is %v", offboarded.Raw, f.readOperation(t, token, hostID, offboard))
+		}
 		if state := stringField(t, offboarded.Body, "state"); state != operationStateCompleted {
 			t.Fatalf("the offboard state = %q, want completed (%s)", state, offboarded.Raw)
 		}
