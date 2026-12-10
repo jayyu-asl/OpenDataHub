@@ -465,7 +465,7 @@ func runCORE9P(t *testing.T) {
 				Definitions: registry,
 				Adapters:    adapters,
 				DB:          parts.DB,
-				Target: func(context.Context, inventory.Host) (adapter.Target, error) {
+				Target: func(context.Context, inventory.Host, string) (adapter.Target, error) {
 					return zkT0Target{container: container}, nil
 				},
 			})

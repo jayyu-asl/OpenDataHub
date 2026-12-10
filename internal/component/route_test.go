@@ -113,7 +113,7 @@ func boundTarget(t *testing.T, list privilege.List, route *scriptedRoute) (adapt
 		Port:    routePort,
 		Dial:    dialer.dial,
 	})
-	target, err := binder(context.Background(), inventory.Host{HostID: "h1", Cluster: "c1", DNSName: routeHost, SSHHostKeyFingerprint: routeFingerprint})
+	target, err := binder(context.Background(), inventory.Host{HostID: "h1", Cluster: "c1", DNSName: routeHost, SSHHostKeyFingerprint: routeFingerprint}, "op-1/drain")
 	if err != nil {
 		t.Fatalf("bind the production target: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestTheBoundTargetDialsThePinnedHostAsTheManager(t *testing.T) {
 	}
 	var denial error
 	binder := component.RouteTarget(component.RouteOptions{List: privilege.List{}, KeyPath: principalKey(t), Dial: dialer.dial})
-	if _, denial = binder(context.Background(), inventory.Host{DNSName: routeHost}); denial == nil {
+	if _, denial = binder(context.Background(), inventory.Host{DNSName: routeHost}, "op-1/drain"); denial == nil {
 		t.Fatal("the binder bound a target with no manager's account")
 	}
 	var refused *api.Denial

@@ -89,7 +89,7 @@ func newComponentFixture(t *testing.T, db *store.DB) *componentFixture {
 		Operations:  operations,
 		Definitions: definitions,
 		Adapters:    adapters,
-		Target: func(context.Context, inventory.Host) (adapter.Target, error) {
+		Target: func(context.Context, inventory.Host, string) (adapter.Target, error) {
 			return synthetic.LocalTarget{}, nil
 		},
 		DB: db,

@@ -44,7 +44,7 @@ const (
 
 var ErrNotWired = errors.New("component: the inventory, attempt, operation or adapter service is not wired")
 
-type TargetBinder func(ctx context.Context, host inventory.Host) (adapter.Target, error)
+type TargetBinder func(ctx context.Context, host inventory.Host, operation string) (adapter.Target, error)
 
 type RenderedValues interface {
 	RenderedValues(ctx context.Context, cluster, definitionID, role string) (map[string]map[string]string, error)
@@ -289,7 +289,7 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 	if s.target == nil {
 		return RunReport{}, api.Deny(api.CodeUnavailable, map[string]string{"reason": ReasonTargetUnbound})
 	}
-	target, err := s.target(ctx, found.host)
+	target, err := s.target(ctx, found.host, operationLabel(recorded.ID, string(operationOf(recorded.Plan))))
 	if err != nil {
 		return RunReport{}, err
 	}
@@ -360,7 +360,7 @@ func (s *Service) Observe(ctx context.Context, locator Locator) (adapter.Observa
 	if s.target == nil {
 		return adapter.Observation{}, api.Deny(api.CodeUnavailable, map[string]string{"reason": ReasonTargetUnbound})
 	}
-	target, err := s.target(ctx, found.host)
+	target, err := s.target(ctx, found.host, operationLabel("", string(adapter.OperationObserve)))
 	if err != nil {
 		return adapter.Observation{}, err
 	}
@@ -548,6 +548,13 @@ func Plan(declaration definition.Definition, selected adapter.Adapter, host, rol
 
 func TargetRef(service, host, instance string) string {
 	return service + refSeparator + host + refSeparator + instance
+}
+
+func operationLabel(operationID, step string) string {
+	if operationID == "" {
+		return step
+	}
+	return operationID + refSeparator + step
 }
 
 func declaresInstance(role definition.Role, instance string) bool {
