@@ -38,12 +38,14 @@ func (d declaredControl) control(unit string) Control {
 }
 
 type Admission struct {
+	Account   string
 	units     []declaredControl
 	actuators []declaredControl
+	commands  []Command
 }
 
 func Admit(manifest rolemanifest.Manifest) Admission {
-	admission := Admission{}
+	admission := Admission{Account: manifest.Accounts[rolemanifest.Agent].Name}
 	for _, instance := range manifest.RoleInstances() {
 		for _, verb := range controlVerbs {
 			admission.units = append(admission.units, declaredFor(manifest, verb, instance.Unit, instance.Authority))
@@ -65,7 +67,7 @@ func Admit(manifest rolemanifest.Manifest) Admission {
 			}
 		}
 	}
-	return admission
+	return admission.withDeclaredCommands()
 }
 
 func declaredFor(manifest rolemanifest.Manifest, verb, unit, authority string) declaredControl {
