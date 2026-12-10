@@ -60,6 +60,12 @@ func VerifyRuntimeRecorded(ctx context.Context, db *store.DB, attribution Attrib
 	})
 }
 
+func VerifyPlacedRecorded(ctx context.Context, db *store.DB, attribution Attribution, verification Verification, bundleID string, entries []Entry, observed []Observed) error {
+	return verifyRecorded(ctx, db, attribution, verification, bundleID, func(manifest Manifest) error {
+		return manifest.VerifyPlaced(bundleID, entries, observed)
+	})
+}
+
 func VerifyPayloadRecorded(ctx context.Context, db *store.DB, attribution Attribution, verification Verification, bundleID string, entries []Entry) error {
 	return verifyRecorded(ctx, db, attribution, verification, bundleID, func(manifest Manifest) error {
 		return manifest.VerifyPayload(bundleID, entries)

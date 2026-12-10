@@ -96,13 +96,51 @@ func TestTheManagersListKeepsTheEntriesHostPreparationAndTheManagerStillExecute(
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/namenode/conf",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/lib/odh-hdfs",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/odh-manager/conf",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/namenode/conf/",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 -o root -g root /var/lib/odh-manager/bootstrap/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg /etc/zookeeper/zookeeper-voter/conf/zoo.cfg",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-manager.service",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-agent.service",
 	)
+}
+
+func TestTheManagersListHandsOverThePayloadAndTheDaemonReloadToTheAgent(t *testing.T) {
+	manifest := starterSet(t)
+	emitted := emit(t, manifest)
+	manager := listFor(t, emitted, rolemanifest.Manager)
+	agent := listFor(t, emitted, rolemanifest.Agent)
+
+	payload := func(item privilege.Entry) bool {
+		if item.Command.Command != entry.InstallPath {
+			return false
+		}
+		for _, argument := range item.Command.Arguments {
+			if strings.HasSuffix(argument, "/etc/*") || strings.HasSuffix(argument, "/systemd/*") {
+				return true
+			}
+		}
+		return false
+	}
+	reload := func(item privilege.Entry) bool {
+		return item.Command.Command == entry.SystemctlPath && len(item.Command.Arguments) == 1 && item.Command.Arguments[0] == "daemon-reload"
+	}
+	carried := func(list privilege.List, admitted func(privilege.Entry) bool) int {
+		count := 0
+		for _, item := range list.Entries {
+			if admitted(item) {
+				count++
+			}
+		}
+		return count
+	}
+
+	for name, admitted := range map[string]func(privilege.Entry) bool{"payload": payload, "daemon reload": reload} {
+		if kept := carried(manager, admitted); kept != 0 {
+			t.Fatalf("the manager's list still carries %d %s entries", kept, name)
+		}
+		if missing := carried(agent, admitted); missing == 0 {
+			t.Fatalf("the agent's list carries no %s entry", name)
+		}
+	}
 }
 
 func TestBothListsParseAsSudoersWithTheEntryEachLineDeclares(t *testing.T) {

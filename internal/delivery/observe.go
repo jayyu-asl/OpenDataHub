@@ -2,16 +2,14 @@ package delivery
 
 import (
 	"context"
-	"errors"
 	"strings"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
-	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
-	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
 )
 
 const (
@@ -23,43 +21,15 @@ const (
 	propertyPrefix = "--property="
 )
 
-func (s *Service) openRoute(ctx context.Context, host inventory.Host) (Route, error) {
-	signer, refusal := bootstrap.LoadSigner(s.keyPath)
-	if refusal != nil {
-		return nil, api.Deny(api.CodeConflict, map[string]string{"reason": refusal.Reason, "component": "delivery"})
-	}
-	route, err := s.dial(ctx, sshroute.Target{
-		DNSName:     host.DNSName,
-		Port:        s.port,
-		User:        s.manifest.Accounts[rolemanifest.Manager].Name,
-		Fingerprint: host.SSHHostKeyFingerprint,
-		Signer:      signer,
-	})
+func (s *Service) payloadStaged(ctx context.Context, host inventory.Host, reference distribution.Reference, target adapter.Target) (bool, error) {
+	result, err := target.Run(ctx, []string{statPath, "-c", statFormat, reference.PayloadRoot}, nil)
 	if err != nil {
-		reason := ReasonRouteUnavailable
-		if errors.Is(err, sshroute.ErrHostKeyMismatch) {
-			reason = ReasonHostKeyMismatch
-		}
-		return nil, api.Deny(api.CodeConflict, map[string]string{"reason": reason, "host": host.DNSName})
-	}
-	return route, nil
-}
-
-func (s *Service) payloadStaged(ctx context.Context, host inventory.Host, reference distribution.Reference) (bool, error) {
-	route, err := s.openRoute(ctx, host)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = route.Close() }()
-
-	result, err := route.Run(ctx, []string{statPath, "-c", statFormat, reference.PayloadRoot}, nil)
-	if err != nil {
-		return false, api.Deny(api.CodeConflict, map[string]string{"reason": ReasonRouteUnavailable, "host": host.DNSName})
+		return false, api.Deny(api.CodeConflict, map[string]string{"reason": ReasonCommandFailed, "host": host.DNSName})
 	}
 	return result.ExitCode == 0, nil
 }
 
-func (s *Service) observedRuntime(ctx context.Context, host inventory.Host, bundleID string) ([]RunningUnit, error) {
+func (s *Service) observedRuntime(ctx context.Context, host inventory.Host, bundleID string, target adapter.Target) ([]RunningUnit, error) {
 	units, err := bundleUnits(s.manifest, host.IntendedRoles, bundleID)
 	if err != nil {
 		return nil, err
@@ -68,15 +38,9 @@ func (s *Service) observedRuntime(ctx context.Context, host inventory.Host, bund
 		return nil, api.Deny(api.CodeConflict, map[string]string{"reason": ReasonUnitUndeclared, "bundle": bundleID})
 	}
 
-	route, err := s.openRoute(ctx, host)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = route.Close() }()
-
 	observed := make([]RunningUnit, 0, len(units))
 	for _, unit := range units {
-		shown, err := route.Run(ctx, []string{
+		shown, err := target.Run(ctx, []string{
 			effect.SystemctlPath, "show", unit,
 			propertyPrefix + "ActiveState",
 			propertyPrefix + "MainPID",
@@ -93,7 +57,7 @@ func (s *Service) observedRuntime(ctx context.Context, host inventory.Host, bund
 		if executable == "" {
 			return nil, api.Deny(api.CodeConflict, map[string]string{"reason": ReasonUnitNotRunning, "unit": unit})
 		}
-		summed, err := route.Run(ctx, []string{sha256sumPath, executable}, nil)
+		summed, err := target.Run(ctx, []string{sha256sumPath, executable}, nil)
 		if err != nil || summed.ExitCode != 0 {
 			return nil, api.Deny(api.CodeConflict, map[string]string{"reason": ReasonCommandFailed, "unit": unit})
 		}

@@ -15,6 +15,9 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter/zookeeper"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentchannel"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentcommand"
+	"github.com/jayyu-asl/OpenDataHub/internal/agenttarget"
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
@@ -478,8 +481,13 @@ func coverageService(database *store.DB, source *privilegeSources) (*coverage.Se
 }
 
 func deliverySource(database *store.DB, authority *epoch.Service, cfg config.Config, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service) (*delivery.Service, error) {
-	if source == nil || cfg.Bootstrap.SSHKeyPath == "" || cfg.DistributionManifest.MediaRoot == "" {
+	if source == nil || cfg.DistributionManifest.MediaRoot == "" {
 		return nil, nil
+	}
+
+	commands, err := agentcommand.New(agentcommand.Options{Operations: operations, Attempts: attempts})
+	if err != nil {
+		return nil, err
 	}
 
 	return delivery.New(delivery.Options{
@@ -489,13 +497,21 @@ func deliverySource(database *store.DB, authority *epoch.Service, cfg config.Con
 		Attempts:           attempts,
 		Operations:         operations,
 		Manifest:           source.manifest,
-		Emitted:            source.emitted,
 		Verification:       source.verification,
 		MediaRoot:          cfg.DistributionManifest.MediaRoot,
 		RoleManifest:       source.manifestSource,
 		RoleManifestSchema: source.schemaSource,
-		SSHKeyPath:         cfg.Bootstrap.SSHKeyPath,
-		Port:               portOfBootstrap(cfg),
+		Target: func(host inventory.Host, label string, principal api.Principal, correlationID string) adapter.Target {
+			return agenttarget.New(agenttarget.Options{
+				Commands:      commands,
+				Scope:         host.Cluster,
+				Hostname:      host.DNSName,
+				Operation:     label,
+				Actor:         principal.Identity,
+				Effective:     principal.Effective,
+				CorrelationID: correlationID,
+			})
+		},
 	})
 }
 

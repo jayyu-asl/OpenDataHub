@@ -140,16 +140,11 @@ func TestManagementRolesAreAbsentFromTheAgentsList(t *testing.T) {
 	}
 }
 
-func TestTheManagersListCarriesTheDeclaredPayloadUnitAndPackageEntries(t *testing.T) {
+func TestTheManagersListCarriesTheDeclaredPackageAndUnitEnablementEntries(t *testing.T) {
 	emitted := emit(t, starterSet(t))
 	list := listFor(t, emitted, rolemanifest.Manager)
 
 	requireLines(t, list.Sudoers,
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/namenode/conf/",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/datanode/conf/",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/nodemanager/conf/",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/systemd/* /etc/systemd/system/",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-datanode-*.service",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-namenode-nn1.service",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-agent.service",
@@ -163,7 +158,7 @@ func TestTheManagersListCarriesTheDeclaredPayloadUnitAndPackageEntries(t *testin
 
 func TestOneBundleSharedByTwoFamiliesCarriesOneConfigurationInstallPerRoleAndOneUnitInstall(t *testing.T) {
 	emitted := emit(t, starterSet(t))
-	list := listFor(t, emitted, rolemanifest.Manager)
+	list := listFor(t, emitted, rolemanifest.Agent)
 
 	configuration := strings.Count(list.Sudoers, "/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/")
 	if configuration != 5 {

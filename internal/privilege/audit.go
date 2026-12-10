@@ -90,7 +90,7 @@ func (b *builder) auditManifest() error {
 		return err
 	}
 	for artifact, bundle := range b.bundles {
-		if !effect.Literal(bundle.Identity) {
+		if !b.shape && !effect.Literal(bundle.Identity) {
 			return refuse(RuleForbiddenBundle, "the resolved identity of artifact %s is not a literal token: %s", artifact, bundle.Identity)
 		}
 		if !effect.LiteralAbsolutePath(bundle.PayloadRoot) {
@@ -196,7 +196,8 @@ func (b *builder) declaredUnit(unit string) bool {
 	if unit == b.manifest.Bootstrap.Agent.EnrollmentUnit {
 		return true
 	}
-	return Admit(b.manifest).Declares(unit)
+	admission := Admission{units: unitControls(b.manifest), actuators: actuatorControls(b.manifest)}
+	return admission.Declares(unit)
 }
 
 func (b *builder) auditInstallation(item Entry) error {

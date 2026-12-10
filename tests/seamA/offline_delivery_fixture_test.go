@@ -1,17 +1,20 @@
 package seama_test
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -19,18 +22,30 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentcommand"
+	"github.com/jayyu-asl/OpenDataHub/internal/agenttarget"
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
+	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
+)
+
+const (
+	deliveryHostName = "localhost"
+	deliveryAgentID  = "agent-localhost"
 )
 
 type hostUnit struct {
@@ -44,20 +59,19 @@ type deliveryHost struct {
 	fingerprint string
 	listener    net.Listener
 
-	mu        sync.Mutex
-	commands  []string
-	files     map[string][]byte
-	payloads  map[string]bool
-	installed map[string]bool
-	paths     map[string]string
-	units     map[string]hostUnit
-	digests   map[string]string
-	refuse    map[string]string
-	listing   string
-	onListing func(commands []string) string
+	mu          sync.Mutex
+	connections int
+	commands    []string
+	files       map[string][]byte
+	payloads    map[string]bool
+	installed   map[string]bool
+	paths       map[string]string
+	units       map[string]hostUnit
+	digests     map[string]string
+	refuse      map[string]string
 }
 
-func newDeliveryHost(t *testing.T, authorized ssh.PublicKey) *deliveryHost {
+func newDeliveryHost(t *testing.T) *deliveryHost {
 	t.Helper()
 
 	_, private, err := ed25519.GenerateKey(rand.Reader)
@@ -86,98 +100,51 @@ func newDeliveryHost(t *testing.T, authorized ssh.PublicKey) *deliveryHost {
 		digests:     map[string]string{},
 		refuse:      map[string]string{},
 	}
-	go host.serve(signer, authorized)
+	go host.watch()
 	return host
 }
 
-func (h *deliveryHost) serve(signer ssh.Signer, authorized ssh.PublicKey) {
-	config := &ssh.ServerConfig{
-		PublicKeyCallback: func(_ ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
-			if authorized != nil && string(key.Marshal()) == string(authorized.Marshal()) {
-				return &ssh.Permissions{}, nil
-			}
-			return nil, fmt.Errorf("the presented key is not authorized")
-		},
-	}
-	config.AddHostKey(signer)
-
+func (h *deliveryHost) watch() {
 	for {
 		connection, err := h.listener.Accept()
 		if err != nil {
 			return
 		}
-		go h.handle(connection, config)
-	}
-}
-
-func (h *deliveryHost) handle(connection net.Conn, config *ssh.ServerConfig) {
-	_, channels, requests, err := ssh.NewServerConn(connection, config)
-	if err != nil {
+		h.mu.Lock()
+		h.connections++
+		h.mu.Unlock()
 		_ = connection.Close()
-		return
-	}
-	go ssh.DiscardRequests(requests)
-
-	for newChannel := range channels {
-		if newChannel.ChannelType() != "session" {
-			_ = newChannel.Reject(ssh.UnknownChannelType, "only sessions are served")
-			continue
-		}
-		channel, channelRequests, err := newChannel.Accept()
-		if err != nil {
-			return
-		}
-		go h.session(channel, channelRequests)
 	}
 }
 
-func (h *deliveryHost) session(channel ssh.Channel, requests <-chan *ssh.Request) {
-	for request := range requests {
-		if request.Type != "exec" {
-			if request.WantReply {
-				_ = request.Reply(false, nil)
-			}
-			continue
-		}
-		command := string(request.Payload[4:])
-		if request.WantReply {
-			_ = request.Reply(true, nil)
-		}
-		_, _ = io.ReadAll(channel)
-
-		stdout, stderr, status := h.answer(command)
-		if stdout != "" {
-			_, _ = channel.Write([]byte(stdout))
-		}
-		if stderr != "" {
-			_, _ = channel.Stderr().Write([]byte(stderr))
-		}
-		_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{Status: uint32(status)}))
-		_ = channel.Close()
-		return
-	}
+func (h *deliveryHost) sshConnections() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.connections
 }
 
-func (h *deliveryHost) answer(command string) (string, string, int) {
+func (h *deliveryHost) run(_ context.Context, stdin []byte, path string, arguments ...string) (string, string, error) {
+	stdout, stderr, status := h.answer(append([]string{path}, arguments...))
+	if status != 0 {
+		return stdout, stderr, agentclient.Exit{Status: int32(status)}
+	}
+	return stdout, stderr, nil
+}
+
+func (h *deliveryHost) answer(argv []string) (string, string, int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
+	command := strings.Join(argv, " ")
 	h.commands = append(h.commands, command)
 	if message, refused := h.refuse[command]; refused {
 		return "", message, 1
 	}
-
-	argv := strings.Fields(command)
 	if len(argv) == 0 {
 		return "", "bash: no command\n", 127
 	}
 
 	switch {
-	case len(argv) >= 3 && argv[0] == entry.SudoPath && argv[1] == entry.NonInteractive && argv[2] == "--list":
-		if h.onListing != nil {
-			return h.onListing(append([]string{}, h.commands...)), "", 0
-		}
-		return h.listing, "", 0
 	case argv[0] == "/usr/bin/cat" && len(argv) == 2:
 		if content, present := h.files[argv[1]]; present {
 			return string(content), "", 0
@@ -209,7 +176,12 @@ func (h *deliveryHost) answer(command string) (string, string, int) {
 	case argv[0] == "/usr/bin/sha256sum" && len(argv) == 2:
 		digest, present := h.digests[argv[1]]
 		if !present {
-			return "", "sha256sum: " + argv[1] + ": No such file or directory\n", 1
+			content, carried := h.files[argv[1]]
+			if !carried {
+				return "", "sha256sum: " + argv[1] + ": No such file or directory\n", 1
+			}
+			sum := sha256.Sum256(content)
+			digest = hex.EncodeToString(sum[:])
 		}
 		return digest + "  " + argv[1] + "\n", "", 0
 	case argv[0] == "/usr/bin/systemctl" && len(argv) >= 3 && argv[1] == "show":
@@ -222,13 +194,16 @@ func (h *deliveryHost) answer(command string) (string, string, int) {
 			execStart = "{ path=" + unit.execStart + " ; argv[]=" + unit.execStart + " ; ignore_errors=no ; pid=" + unit.mainPID + " ; status=0 }"
 		}
 		return "ActiveState=" + unit.active + "\nMainPID=" + unit.mainPID + "\nExecStart=" + execStart + "\n", "", 0
-	case argv[0] == entry.SudoPath && argv[1] == entry.NonInteractive:
+	case argv[0] == entry.SudoPath && len(argv) > 1 && argv[1] == entry.NonInteractive:
 		return h.privileged(argv[2:])
 	}
 	return "", "bash: " + argv[0] + ": command not found\n", 127
 }
 
 func (h *deliveryHost) privileged(argv []string) (string, string, int) {
+	if len(argv) == 0 {
+		return "", "sudo: no command\n", 1
+	}
 	switch argv[0] {
 	case entry.DnfPath:
 		for index, argument := range argv {
@@ -265,6 +240,28 @@ func (h *deliveryHost) install(argv []string) (string, string, int) {
 	return "", "", 0
 }
 
+func (h *deliveryHost) placedFiles() map[string]string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	placed := make(map[string]string, len(h.files))
+	for path, content := range h.files {
+		placed[path] = string(content)
+	}
+	return placed
+}
+
+func (h *deliveryHost) installedPackages() map[string]string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	packages := make(map[string]string, len(h.installed))
+	for name, installed := range h.installed {
+		packages[name] = strconv.FormatBool(installed)
+	}
+	return packages
+}
+
 func (h *deliveryHost) executed() []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -274,7 +271,7 @@ func (h *deliveryHost) executed() []string {
 func (h *deliveryHost) privilegedCommands() []string {
 	found := make([]string, 0, 8)
 	for _, command := range h.executed() {
-		if strings.HasPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" ") && !strings.HasSuffix(command, " --list") {
+		if strings.HasPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" ") {
 			found = append(found, command)
 		}
 	}
@@ -353,10 +350,145 @@ func (h *deliveryHost) refuseCommand(command, message string) {
 	h.refuse[command] = message
 }
 
+type agentStand struct {
+	attempts *attempt.Manager
+	agentID  string
+	hostName string
+	cancel   context.CancelFunc
+	done     chan struct{}
+
+	mu     sync.Mutex
+	failed error
+}
+
+type hostRunner func(ctx context.Context, stdin []byte, path string, arguments ...string) (string, string, error)
+
+func serveAgent(t *testing.T, attempts *attempt.Manager, admission privilege.Admission, runner hostRunner, agentID, hostName string) *agentStand {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	stand := &agentStand{
+		attempts: attempts,
+		agentID:  agentID,
+		hostName: hostName,
+		cancel:   cancel,
+		done:     make(chan struct{}),
+	}
+	executor := agentclient.Executor{Admission: admission, Run: func(ctx context.Context, stdin []byte, path string, arguments ...string) (string, string, error) {
+		return runner(ctx, stdin, path, arguments...)
+	}}
+	go stand.serve(ctx, executor)
+	t.Cleanup(func() {
+		stand.stop()
+		if err := stand.failure(); err != nil {
+			t.Errorf("the agent standing in for the host stopped: %v", err)
+		}
+	})
+	return stand
+}
+
+func (a *agentStand) serve(ctx context.Context, executor agentclient.Executor) {
+	defer close(a.done)
+
+	idle := time.Millisecond
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		default:
+		}
+		claimed, err := a.attempts.Claim(ctx, attempt.ClaimInput{AgentID: a.agentID, Host: a.hostName})
+		if err != nil {
+			if ctx.Err() == nil {
+				a.fail(err)
+			}
+			return
+		}
+		if !claimed.HasWork {
+			time.Sleep(idle)
+			if idle < 32*time.Millisecond {
+				idle *= 2
+			}
+			continue
+		}
+		idle = time.Millisecond
+		acknowledged, err := a.attempts.Ack(ctx, a.agentID, claimed.AttemptID, claimed.Fence)
+		if err != nil {
+			if ctx.Err() == nil {
+				a.fail(err)
+			}
+			return
+		}
+		if !acknowledged.Accepted {
+			continue
+		}
+		worked := executor.Execute(ctx, &agentv1.Effect{
+			Kind:   claimed.Effect.Kind,
+			Unit:   claimed.Effect.Unit,
+			Target: claimed.Effect.Target,
+			Argv:   claimed.Effect.Argv,
+			Stdin:  claimed.Effect.Stdin,
+		}, claimed.Probe)
+		outcome := effect.OutcomeObserved
+		if worked.RefusalKind != "" {
+			outcome = effect.OutcomeFailed
+		}
+		recorded, err := a.attempts.Result(ctx, attempt.ResultInput{
+			AgentID:           a.agentID,
+			AttemptID:         claimed.AttemptID,
+			Fence:             claimed.Fence,
+			Outcome:           outcome,
+			RefusalKind:       worked.RefusalKind,
+			Probe:             worked.Probe,
+			ObservedState:     worked.ObservedState,
+			MissingPrivileges: worked.MissingPrivileges,
+			Operation:         worked.Operation,
+			Command:           worked.Command,
+			MissingList:       worked.MissingList,
+			ExitStatus:        worked.ExitStatus,
+			Stdout:            worked.Stdout,
+			Stderr:            worked.Stderr,
+			StdoutTruncated:   worked.StdoutTruncated,
+			StderrTruncated:   worked.StderrTruncated,
+			Source:            attempt.SourceAgent,
+		})
+		if err != nil {
+			if ctx.Err() == nil {
+				a.fail(err)
+			}
+			return
+		}
+		if !recorded.Accepted {
+			a.fail(fmt.Errorf("the manager refused the agent's result: %s", recorded.Reason))
+			return
+		}
+	}
+}
+
+func (a *agentStand) fail(err error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.failed == nil {
+		a.failed = err
+	}
+}
+
+func (a *agentStand) failure() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.failed
+}
+
+func (a *agentStand) stop() {
+	a.cancel()
+	<-a.done
+}
+
 type deliveryFixture struct {
 	*fixture
 	host      *deliveryHost
 	mediaRoot string
+	agent     *agentStand
 }
 
 func completeBundles(manifest rolemanifest.Manifest, given map[string]map[string]string) map[string]map[string]string {
@@ -474,12 +606,8 @@ func signedTestDistribution(t *testing.T, mediaRoot string, bundles map[string]m
 	}, pinned
 }
 
-func newDeliveryFixture(t *testing.T, db *store.DB, host *deliveryHost, manifest rolemanifest.Manifest, roleSource, schemaSource []byte, emitted privilege.Emitted, verification distribution.Verification, mediaRoot, keyPath string) *deliveryFixture {
+func newDeliveryFixture(t *testing.T, db *store.DB, host *deliveryHost, manifest rolemanifest.Manifest, roleSource, schemaSource []byte, admission privilege.Admission, verification distribution.Verification, mediaRoot string) *deliveryFixture {
 	t.Helper()
-
-	host.mu.Lock()
-	host.listing = listingOf(emitted)
-	host.mu.Unlock()
 
 	service, err := auth.New(auth.Options{
 		DB:              db,
@@ -504,14 +632,14 @@ func newDeliveryFixture(t *testing.T, db *store.DB, host *deliveryHost, manifest
 	if err != nil {
 		t.Fatalf("build the operation service: %v", err)
 	}
-
-	_, port, err := net.SplitHostPort(host.address)
+	commands, err := agentcommand.New(agentcommand.Options{
+		Operations: operations,
+		Attempts:   attempts,
+		Interval:   5 * time.Millisecond,
+		Timeout:    60 * time.Second,
+	})
 	if err != nil {
-		t.Fatalf("split the host address: %v", err)
-	}
-	number := 0
-	if _, err := fmt.Sscanf(port, "%d", &number); err != nil {
-		t.Fatalf("read the host port: %v", err)
+		t.Fatalf("build the command service: %v", err)
 	}
 
 	deliveryService, err := delivery.New(delivery.Options{
@@ -521,13 +649,21 @@ func newDeliveryFixture(t *testing.T, db *store.DB, host *deliveryHost, manifest
 		Attempts:           attempts,
 		Operations:         operations,
 		Manifest:           manifest,
-		Emitted:            emitted,
 		Verification:       verification,
 		MediaRoot:          mediaRoot,
 		RoleManifest:       roleSource,
 		RoleManifestSchema: schemaSource,
-		SSHKeyPath:         keyPath,
-		Port:               number,
+		Target: func(host inventory.Host, label string, principal api.Principal, correlationID string) adapter.Target {
+			return agenttarget.New(agenttarget.Options{
+				Commands:      commands,
+				Scope:         host.Cluster,
+				Hostname:      host.DNSName,
+				Operation:     label,
+				Actor:         principal.Identity,
+				Effective:     principal.Effective,
+				CorrelationID: correlationID,
+			})
+		},
 	})
 	if err != nil {
 		t.Fatalf("build the delivery service: %v", err)
@@ -547,6 +683,7 @@ func newDeliveryFixture(t *testing.T, db *store.DB, host *deliveryHost, manifest
 		fixture:   &fixture{db: db, service: service, server: server, client: newClient(t), guest: newClient(t), attempts: attempts},
 		host:      host,
 		mediaRoot: mediaRoot,
+		agent:     serveAgent(t, attempts, admission, host.run, deliveryAgentID, deliveryHostName),
 	}
 }
 

@@ -92,7 +92,7 @@ func (s *Service) Run(ctx context.Context, request Request) (adapter.Result, err
 	scope := strings.TrimSpace(request.Scope)
 	host := strings.TrimSpace(request.Hostname)
 	command := strings.TrimSpace(request.Operation)
-	if scope == "" || host == "" || command == "" || !literal(request.Argv) || len(request.Stdin) > maxStdin {
+	if scope == "" || host == "" || command == "" || !structural(request.Argv) || len(request.Stdin) > maxStdin {
 		return adapter.Result{}, Failure{Reason: ReasonMalformed, Command: strings.Join(request.Argv, " ")}
 	}
 
@@ -223,12 +223,12 @@ func idempotencyKey(request Request) string {
 	return key[:maxRefLength]
 }
 
-func literal(argv []string) bool {
+func structural(argv []string) bool {
 	if len(argv) == 0 || len(argv) > maxArguments {
 		return false
 	}
 	for _, argument := range argv {
-		if argument == "" || len(argument) > maxArgument || strings.ContainsAny(argument, "*?[") {
+		if argument == "" || len(argument) > maxArgument {
 			return false
 		}
 	}

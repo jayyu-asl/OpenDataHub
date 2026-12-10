@@ -49,19 +49,35 @@ type Admission struct {
 func Admit(manifest rolemanifest.Manifest) Admission {
 	payload, _ := manifest.Roots.Get(rolemanifest.RootPayload)
 	admission := Admission{
-		Account: manifest.Accounts[rolemanifest.Agent].Name,
-		payload: payload,
+		Account:   manifest.Accounts[rolemanifest.Agent].Name,
+		payload:   payload,
+		units:     unitControls(manifest),
+		actuators: actuatorControls(manifest),
 	}
+	commands, err := DeclaredCommands(manifest)
+	if err == nil {
+		admission.declared = commands
+	}
+	return admission.withDeclaredCommands().withInstallationEntries(manifest)
+}
+
+func unitControls(manifest rolemanifest.Manifest) []declaredControl {
+	controls := make([]declaredControl, 0, len(manifest.RoleInstances())*len(controlVerbs))
 	for _, instance := range manifest.RoleInstances() {
 		for _, verb := range controlVerbs {
-			admission.units = append(admission.units, declaredFor(manifest, verb, instance.Unit, instance.Authority))
+			controls = append(controls, declaredFor(manifest, verb, instance.Unit, instance.Authority))
 		}
 	}
 	for _, pattern := range manifest.RoleInstancePatterns() {
 		for _, verb := range controlVerbs {
-			admission.units = append(admission.units, declaredFor(manifest, verb, pattern.Unit, pattern.Authority))
+			controls = append(controls, declaredFor(manifest, verb, pattern.Unit, pattern.Authority))
 		}
 	}
+	return controls
+}
+
+func actuatorControls(manifest rolemanifest.Manifest) []declaredControl {
+	controls := make([]declaredControl, 0, len(manifest.NativeActions)*len(actuatorVerbs))
 	for _, action := range manifest.NativeActions {
 		authority, declared := roleAuthority(manifest, action.Role)
 		if !declared {
@@ -69,15 +85,36 @@ func Admit(manifest rolemanifest.Manifest) Admission {
 		}
 		for _, instance := range action.Instances {
 			for _, verb := range actuatorVerbs {
-				admission.actuators = append(admission.actuators, declaredFor(manifest, verb, action.ActuatorUnitName(instance), authority))
+				controls = append(controls, declaredFor(manifest, verb, action.ActuatorUnitName(instance), authority))
 			}
 		}
 	}
-	commands, err := DeclaredCommands(manifest)
-	if err == nil {
-		admission.declared = commands
+	return controls
+}
+
+func (a Admission) withInstallationEntries(manifest rolemanifest.Manifest) Admission {
+	emitted, err := agentShape(manifest)
+	if err != nil {
+		return a
 	}
-	return admission.withDeclaredCommands()
+	installed, declared := emitted.List(rolemanifest.Agent)
+	if !declared {
+		return a
+	}
+
+	admission := a
+	seen := make(map[string]bool, len(a.commands))
+	for _, command := range a.commands {
+		seen[command.Entry.Text()] = true
+	}
+	for _, item := range installed.Entries {
+		if seen[item.Command.Text()] {
+			continue
+		}
+		seen[item.Command.Text()] = true
+		admission.commands = append(admission.commands, Command{Entry: item.Command, Account: installed.Account})
+	}
+	return admission
 }
 
 func declaredFor(manifest rolemanifest.Manifest, verb, unit, authority string) declaredControl {
