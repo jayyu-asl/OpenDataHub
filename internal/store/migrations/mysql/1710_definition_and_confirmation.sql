@@ -1,0 +1,12 @@
+SET @odh_role_instance_state_definition_id = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE role_instance_state CHANGE COLUMN service definition_id varchar(128) NOT NULL', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_instance_state' AND COLUMN_NAME = 'definition_id');
+PREPARE odh_role_instance_state_definition_id_stmt FROM @odh_role_instance_state_definition_id;
+EXECUTE odh_role_instance_state_definition_id_stmt;
+DEALLOCATE PREPARE odh_role_instance_state_definition_id_stmt;
+SET @odh_configuration_drift_confirmed_by = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE configuration_drift CHANGE COLUMN approved_by confirmed_by varchar(255) NULL', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_drift' AND COLUMN_NAME = 'confirmed_by');
+PREPARE odh_configuration_drift_confirmed_by_stmt FROM @odh_configuration_drift_confirmed_by;
+EXECUTE odh_configuration_drift_confirmed_by_stmt;
+DEALLOCATE PREPARE odh_configuration_drift_confirmed_by_stmt;
+SET @odh_configuration_drift_confirmed_at = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE configuration_drift CHANGE COLUMN approved_at confirmed_at datetime(6) NULL', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_drift' AND COLUMN_NAME = 'confirmed_at');
+PREPARE odh_configuration_drift_confirmed_at_stmt FROM @odh_configuration_drift_confirmed_at;
+EXECUTE odh_configuration_drift_confirmed_at_stmt;
+DEALLOCATE PREPARE odh_configuration_drift_confirmed_at_stmt;
