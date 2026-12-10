@@ -8284,6 +8284,9 @@ var documentJSON = []byte(`{
                         "type": "string"
                       },
                       "type": "array"
+                    },
+                    "unchanged": {
+                      "type": "boolean"
                     }
                   },
                   "additionalProperties": false,
@@ -8294,7 +8297,8 @@ var documentJSON = []byte(`{
                     "state",
                     "steps",
                     "refused",
-                    "missing_privileges"
+                    "missing_privileges",
+                    "unchanged"
                   ]
                 }
               }

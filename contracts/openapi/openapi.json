@@ -8280,6 +8280,9 @@
                         "type": "string"
                       },
                       "type": "array"
+                    },
+                    "unchanged": {
+                      "type": "boolean"
                     }
                   },
                   "additionalProperties": false,
@@ -8290,7 +8293,8 @@
                     "state",
                     "steps",
                     "refused",
-                    "missing_privileges"
+                    "missing_privileges",
+                    "unchanged"
                   ]
                 }
               }

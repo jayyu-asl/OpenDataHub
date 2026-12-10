@@ -232,7 +232,12 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: err.Error()}
 	}
 
-	deliveryService, err := deliverySource(database, authority, cfg, privilegeSource, inventoryService, attempts, operations)
+	commands, err := agentcommand.New(agentcommand.Options{Operations: operations, Attempts: attempts})
+	if err != nil {
+		return Refusal{Reason: "agent: " + err.Error()}
+	}
+
+	deliveryService, err := deliverySource(database, authority, cfg, privilegeSource, inventoryService, attempts, operations, commands)
 	if err != nil {
 		return Refusal{Reason: "delivery: " + err.Error()}
 	}
@@ -242,10 +247,6 @@ func Run(ctx context.Context, opts Options) error {
 		if reference, err := signed.Manifest.Resolve(zookeeper.Artifact); err == nil {
 			payloadRoot = reference.PayloadRoot
 		}
-	}
-	commands, err := agentcommand.New(agentcommand.Options{Operations: operations, Attempts: attempts})
-	if err != nil {
-		return Refusal{Reason: "agent: " + err.Error()}
 	}
 	configurationService, err := configuration.New(configurationOptions(database, authority, cfg, definitions, manifest, declared, privilegeSource, inventoryService, attempts, operations, commands))
 	if err != nil {
@@ -500,8 +501,8 @@ func coverageService(database *store.DB, source *privilegeSources) (*coverage.Se
 	return coverage.New(coverage.Options{DB: database, Manifest: source.manifest, Emitted: source.emitted})
 }
 
-func deliverySource(database *store.DB, authority *epoch.Service, cfg config.Config, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service) (*delivery.Service, error) {
-	if source == nil || cfg.Bootstrap.SSHKeyPath == "" || cfg.DistributionManifest.MediaRoot == "" {
+func deliverySource(database *store.DB, authority *epoch.Service, cfg config.Config, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service, commands *agentcommand.Service) (*delivery.Service, error) {
+	if source == nil || cfg.DistributionManifest.MediaRoot == "" {
 		return nil, nil
 	}
 
@@ -512,13 +513,21 @@ func deliverySource(database *store.DB, authority *epoch.Service, cfg config.Con
 		Attempts:           attempts,
 		Operations:         operations,
 		Manifest:           source.manifest,
-		Emitted:            source.emitted,
 		Verification:       source.verification,
 		MediaRoot:          cfg.DistributionManifest.MediaRoot,
 		RoleManifest:       source.manifestSource,
 		RoleManifestSchema: source.schemaSource,
-		SSHKeyPath:         cfg.Bootstrap.SSHKeyPath,
-		Port:               portOfBootstrap(cfg),
+		Target: func(host inventory.Host, label string, principal api.Principal, correlationID string) adapter.Target {
+			return agenttarget.New(agenttarget.Options{
+				Commands:      commands,
+				Scope:         host.Cluster,
+				Hostname:      host.DNSName,
+				Operation:     label,
+				Actor:         principal.Identity,
+				Effective:     principal.Effective,
+				CorrelationID: correlationID,
+			})
+		},
 	})
 }
 

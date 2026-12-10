@@ -27,6 +27,8 @@ type Bundle struct {
 
 type Resolver func(artifact string) (Bundle, error)
 
+const ShapeIdentity = "*"
+
 func DistributionResolver(pinned distribution.Manifest) Resolver {
 	return func(artifact string) (Bundle, error) {
 		reference, err := pinned.Resolve(artifact)
@@ -104,9 +106,14 @@ type builder struct {
 	seen     map[string]bool
 	lists    map[string][]Entry
 	units    []Unit
+	shape    bool
 }
 
 func Emit(manifest rolemanifest.Manifest, resolve Resolver) (Emitted, error) {
+	return emit(manifest, resolve, false)
+}
+
+func emit(manifest rolemanifest.Manifest, resolve Resolver, shape bool) (Emitted, error) {
 	if resolve == nil {
 		return Emitted{}, refuse(RuleUnresolvedArtifact, "no artifact reference resolver was supplied")
 	}
@@ -116,6 +123,7 @@ func Emit(manifest rolemanifest.Manifest, resolve Resolver) (Emitted, error) {
 		bundles:  make(map[string]Bundle, len(manifest.Artifacts)),
 		seen:     make(map[string]bool),
 		lists:    make(map[string][]Entry, 2),
+		shape:    shape,
 	}
 	if err := b.installation(); err != nil {
 		return Emitted{}, err
@@ -123,16 +131,28 @@ func Emit(manifest rolemanifest.Manifest, resolve Resolver) (Emitted, error) {
 	if err := b.agentList(); err != nil {
 		return Emitted{}, err
 	}
-	if err := b.agentCommands(); err != nil {
-		return Emitted{}, err
-	}
-	if err := b.actuatorUnits(); err != nil {
-		return Emitted{}, err
+	if !shape {
+		if err := b.agentCommands(); err != nil {
+			return Emitted{}, err
+		}
+		if err := b.actuatorUnits(); err != nil {
+			return Emitted{}, err
+		}
 	}
 	if err := b.audit(); err != nil {
 		return Emitted{}, err
 	}
 	return b.emitted(), nil
+}
+
+func agentShape(manifest rolemanifest.Manifest) (Emitted, error) {
+	payload, declared := manifest.Roots.Get(rolemanifest.RootPayload)
+	if !declared {
+		return Emitted{}, refuse(RuleForbiddenDestination, "the manifest declares no payload root")
+	}
+	return emit(manifest, func(string) (Bundle, error) {
+		return Bundle{PayloadRoot: payload, Identity: ShapeIdentity}, nil
+	}, true)
 }
 
 func (b *builder) emitted() Emitted {
@@ -292,7 +312,7 @@ func (b *builder) payloadInstallation() error {
 		base := bundle.PayloadRoot + "/" + bundle.Identity
 
 		for _, role := range b.manifest.ArtifactRoles(artifact.ID) {
-			b.addInstallation(entry.Entry{
+			b.add(rolemanifest.Agent, entry.Entry{
 				Command: entry.InstallPath,
 				Arguments: []string{
 					"-m", ConfigurationMode, base + "/etc/*", b.manifest.ConfigurationPath(artifact.ID, role) + "/",
@@ -300,7 +320,7 @@ func (b *builder) payloadInstallation() error {
 				Note: fmt.Sprintf("Installs the role configuration shipped by the %s bundle into the configuration directory of the %s role.", bundle.Identity, role),
 			})
 		}
-		b.addInstallation(entry.Entry{
+		b.add(rolemanifest.Agent, entry.Entry{
 			Command: entry.InstallPath,
 			Arguments: []string{
 				"-m", ConfigurationMode, base + "/systemd/*", units + "/",
@@ -312,7 +332,7 @@ func (b *builder) payloadInstallation() error {
 }
 
 func (b *builder) unitInstallation() error {
-	b.addInstallation(entry.Entry{
+	b.add(rolemanifest.Agent, entry.Entry{
 		Command:   entry.SystemctlPath,
 		Arguments: []string{"daemon-reload"},
 		Note:      "Reloads the unit files that have just been installed.",

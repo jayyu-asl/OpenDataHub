@@ -12,7 +12,6 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
-	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
 	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 )
 
@@ -33,6 +32,7 @@ type payloadBundle struct {
 type payloadInstall struct {
 	bundle   payloadBundle
 	commands []entry.Entry
+	staged   bool
 }
 
 func (r *session) payload(ctx context.Context) steprun.Result {
@@ -47,25 +47,31 @@ func (r *session) payload(ctx context.Context) steprun.Result {
 	attribution := r.service.attribution(r.cluster, r.principal, "")
 	installs := make([]payloadInstall, 0, len(bundles))
 	for _, bundle := range bundles {
-		entries, refusal := r.placedPayload(ctx, bundle.reference)
+		reached, err := r.service.reachedStates(ctx, r.host.HostID, bundle.reference.ID)
+		if err != nil {
+			return refused(err)
+		}
+		entries, err := r.service.mediaEntries(bundle.reference.Directory)
+		if err != nil {
+			failed := steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+			return failed
+		}
+		observed, refusal := r.placedPayload(ctx, bundle.reference)
 		if refusal != nil {
 			return *refusal
 		}
-		if err := distribution.VerifyPayloadRecorded(ctx, r.service.db, attribution, r.service.verification, bundle.reference.ID, entries); err != nil {
+		if err := distribution.VerifyPlacedRecorded(ctx, r.service.db, attribution, r.service.verification, bundle.reference.ID, entries, observed); err != nil {
 			return refused(err)
 		}
 		commands, refusal := payloadCommands(r.service.manifest, bundle, entries)
 		if refusal != nil {
 			return *refusal
 		}
-		installs = append(installs, payloadInstall{bundle: bundle, commands: commands})
+		installs = append(installs, payloadInstall{bundle: bundle, commands: commands, staged: reached[StateDistributedStaged]})
 	}
 
 	for _, install := range installs {
 		for _, command := range install.commands {
-			if text := command.Text(); !r.List.Admits(text) {
-				return r.NotEmitted(text)
-			}
 			if refusal := r.destinationPresent(ctx, command); refusal != nil {
 				return *refusal
 			}
@@ -74,10 +80,13 @@ func (r *session) payload(ctx context.Context) steprun.Result {
 
 	reason := ""
 	for _, install := range installs {
-		for _, command := range install.commands {
-			if _, refusal := r.Privileged(ctx, command); refusal != nil {
-				return *refusal
+		if !install.staged {
+			for _, command := range install.commands {
+				if refusal := r.apply(ctx, command.Argv()); refusal != nil {
+					return *refusal
+				}
 			}
+			r.unchanged = false
 		}
 		denial, refusal := r.activate(ctx, install.bundle.reference.ID)
 		if refusal != nil {
@@ -113,63 +122,71 @@ func (r *session) payloadBundles() ([]payloadBundle, error) {
 	return bundles, nil
 }
 
-func (r *session) placedPayload(ctx context.Context, reference distribution.Reference) ([]distribution.Entry, *steprun.Result) {
-	listed, err := r.Run(ctx, []string{findPath, reference.PayloadRoot, typeArgument, fileArgument}, nil)
-	if err != nil || listed.ExitCode != 0 {
-		refusal := steprun.Failed(ReasonPayloadAbsent, effect.RefusalWrongTargetState)
-		return nil, &refusal
+func (r *session) placedPayload(ctx context.Context, reference distribution.Reference) ([]distribution.Observed, *steprun.Result) {
+	listed, refusal := r.run(ctx, []string{findPath, reference.PayloadRoot, typeArgument, fileArgument}, nil)
+	if refusal != nil {
+		return nil, refusal
+	}
+	if listed.ExitCode != 0 {
+		absent := steprun.Failed(ReasonPayloadAbsent, effect.RefusalWrongTargetState)
+		return nil, &absent
 	}
 
 	prefix := reference.PayloadRoot + "/"
-	entries := make([]distribution.Entry, 0, 16)
+	observed := make([]distribution.Observed, 0, 16)
 	for _, path := range strings.Split(listed.Stdout, "\n") {
 		if path == "" || !strings.HasPrefix(path, prefix) {
 			continue
 		}
-		content, err := r.Run(ctx, []string{catPath, path}, nil)
-		if errors.Is(err, sshroute.ErrForbiddenArgument) {
-			refusal := steprun.Failed(ReasonPayloadUnroutable, effect.RefusalWrongTargetState)
-			return nil, &refusal
+		summed, refusal := r.run(ctx, []string{sha256sumPath, path}, nil)
+		if refusal != nil {
+			return nil, refusal
 		}
-		if err != nil || content.ExitCode != 0 {
-			refusal := steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
-			return nil, &refusal
+		digest, readable := digestOf(summed.Stdout)
+		if summed.ExitCode != 0 || !readable {
+			failed := steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+			return nil, &failed
 		}
-		entries = append(entries, distribution.Entry{Path: strings.TrimPrefix(path, prefix), Content: []byte(content.Stdout)})
+		observed = append(observed, distribution.Observed{Path: path, Digest: digest})
 	}
-	return entries, nil
+	return observed, nil
 }
 
 func payloadCommands(manifest rolemanifest.Manifest, bundle payloadBundle, entries []distribution.Entry) ([]entry.Entry, *steprun.Result) {
 	base := bundle.reference.PayloadRoot
-	commands := make([]entry.Entry, 0, len(bundle.roles)+2)
+	sources := payloadSources(entries, base, configurationPrefix)
+	commands := make([]entry.Entry, 0, len(sources)*len(bundle.roles)+len(sources)+2)
 
 	for _, role := range bundle.roles {
-		sources := payloadSources(entries, base, configurationPrefix)
-		if len(sources) == 0 {
-			continue
+		destination := manifest.ConfigurationPath(bundle.reference.ID, role) + "/"
+		for _, source := range sources {
+			commands = append(commands, installEntry(source, destination))
 		}
-		commands = append(commands, installEntry(sources, manifest.ConfigurationPath(bundle.reference.ID, role)+"/"))
 	}
 
-	sources := payloadSources(entries, base, unitPrefix)
-	if len(sources) == 0 {
-		return commands, nil
-	}
 	units, declared := manifest.Roots.Get(rolemanifest.RootUnits)
 	if !declared {
+		if len(sources) == 0 {
+			return commands, nil
+		}
 		refusal := steprun.Failed(ReasonUnitUndeclared, effect.RefusalWrongTargetState)
 		return nil, &refusal
 	}
-	commands = append(commands, installEntry(sources, units+"/"))
+	unitFiles := payloadSources(entries, base, unitPrefix)
+	if len(unitFiles) == 0 {
+		return commands, nil
+	}
+	for _, source := range unitFiles {
+		commands = append(commands, installEntry(source, units+"/"))
+	}
 	return append(commands, entry.Systemctl(daemonReload, "")), nil
 }
 
-func installEntry(sources []string, destination string) entry.Entry {
-	arguments := make([]string, 0, len(sources)+3)
-	arguments = append(arguments, "-m", privilege.ConfigurationMode)
-	arguments = append(arguments, sources...)
-	return entry.Entry{Command: entry.InstallPath, Arguments: append(arguments, destination)}
+func installEntry(source, destination string) entry.Entry {
+	return entry.Entry{
+		Command:   entry.InstallPath,
+		Arguments: []string{"-m", privilege.ConfigurationMode, source, destination},
+	}
 }
 
 func payloadSources(entries []distribution.Entry, base, prefix string) []string {
@@ -189,9 +206,13 @@ func (r *session) destinationPresent(ctx context.Context, command entry.Entry) *
 		return nil
 	}
 	destination := strings.TrimSuffix(command.Arguments[len(command.Arguments)-1], "/")
-	if _, present, err := r.PathState(ctx, destination); err != nil || !present {
-		refusal := steprun.Failed(ReasonDestinationAbsent, effect.RefusalWrongTargetState)
-		return &refusal
+	state, refusal := r.run(ctx, []string{statPath, "-c", statFormat, destination}, nil)
+	if refusal != nil {
+		return refusal
+	}
+	if state.ExitCode != 0 || state.Stdout == "" {
+		absent := steprun.Failed(ReasonDestinationAbsent, effect.RefusalWrongTargetState)
+		return &absent
 	}
 	return nil
 }

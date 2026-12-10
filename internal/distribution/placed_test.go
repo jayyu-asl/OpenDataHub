@@ -173,3 +173,72 @@ func TestARunningExecutableTheReleaseDidNotPinIsRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestAPlacedDocumentIsReadByTheDigestTheHostReports(t *testing.T) {
+	manifest, _ := testDistribution(t)
+
+	documents := []distribution.PlacedDocument{{ID: "role-manifest", Digest: documentDigest([]byte("{}\n"))}}
+	if err := manifest.VerifyDocuments(documents); err != nil {
+		t.Fatalf("the document the host reports at the pinned digest was refused: %v", err)
+	}
+
+	refused := map[string]struct {
+		code      string
+		documents []distribution.PlacedDocument
+	}{
+		"a digest the distribution does not pin": {
+			code:      distribution.CodeDigestMismatch,
+			documents: []distribution.PlacedDocument{{ID: "role-manifest", Digest: documentDigest([]byte("{ }"))}},
+		},
+		"neither content nor digest": {
+			code:      distribution.CodeMediaDamaged,
+			documents: []distribution.PlacedDocument{{ID: "role-manifest"}},
+		},
+	}
+	for _, item := range refused {
+		requireRefusal(t, manifest.VerifyDocuments(item.documents), item.code)
+	}
+}
+
+func TestAPlacedTreeIsCheckedAgainstThePayloadTheDistributionPinned(t *testing.T) {
+	manifest, media := testDistribution(t)
+	entries := media.Bundles[0].Entries
+	reference, err := manifest.Resolve("one")
+	if err != nil {
+		t.Fatalf("resolve the pinned bundle: %v", err)
+	}
+	placed := []distribution.Observed{{Path: reference.PayloadRoot + "/bin/one", Digest: documentDigest(entries[0].Content)}}
+
+	if err := manifest.VerifyPlaced("one", entries, placed); err != nil {
+		t.Fatalf("the placed tree the distribution pins was refused: %v", err)
+	}
+
+	refused := map[string]struct {
+		code     string
+		observed []distribution.Observed
+	}{
+		"a file whose content moved": {
+			code:     distribution.CodeDigestMismatch,
+			observed: []distribution.Observed{{Path: reference.PayloadRoot + "/bin/one", Digest: documentDigest([]byte("one\n\n"))}},
+		},
+		"a file the bundle does not carry": {
+			code:     distribution.CodeMediaDamaged,
+			observed: append(append([]distribution.Observed{}, placed...), distribution.Observed{Path: reference.PayloadRoot + "/bin/other", Digest: documentDigest([]byte("other\n"))}),
+		},
+		"a file of the bundle that is absent": {
+			code:     distribution.CodeMediaDamaged,
+			observed: []distribution.Observed{},
+		},
+		"a file outside the immutable payload": {
+			code:     distribution.CodePathTraversal,
+			observed: []distribution.Observed{{Path: "/var/lib/odh/roles/cluster-a-namenode-nn1/bin/one", Digest: documentDigest(entries[0].Content)}},
+		},
+		"one path twice": {
+			code:     distribution.CodeMediaDamaged,
+			observed: append(append([]distribution.Observed{}, placed...), placed...),
+		},
+	}
+	for _, item := range refused {
+		requireRefusal(t, manifest.VerifyPlaced("one", entries, item.observed), item.code)
+	}
+}

@@ -7,9 +7,13 @@ const (
 	runUserAccount   = "-u"
 	runUserSeparator = "--"
 	zooKeeperClient  = "/zkCli.sh"
+	queryArgument    = "--query"
+	showVerb         = "show"
 )
 
 var readOnlyZooKeeperVerbs = []string{"listquota", "srvr", "ruok", "conf", "get", "ls"}
+
+var findActions = []string{"-exec", "-execdir", "-delete", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
 
 func ReadOnly(argv []string) bool {
 	if len(argv) == 0 {
@@ -30,6 +34,14 @@ func ReadOnly(argv []string) bool {
 	switch baseOf(argv[0]) {
 	case "cat", "getent", "nc":
 		return true
+	case "rpm":
+		return len(argv) == 3 && argv[1] == queryArgument
+	case "find":
+		return readsOnly(argv[1:])
+	case "systemctl":
+		return len(argv) >= 3 && argv[1] == showVerb
+	case "sha256sum":
+		return len(argv) >= 2
 	case "stat":
 		return len(argv) >= 2 && argv[1] == "-c"
 	case "test":
@@ -46,6 +58,17 @@ func ReadOnly(argv []string) bool {
 		}
 	}
 	return false
+}
+
+func readsOnly(arguments []string) bool {
+	for _, argument := range arguments {
+		for _, action := range findActions {
+			if argument == action {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func baseOf(command string) string {

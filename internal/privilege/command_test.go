@@ -38,8 +38,6 @@ func TestACommandIsAdmittedOnlyThroughTheLiteralLineTheListCarries(t *testing.T)
 		{"/opt/odh/bundles/zookeeper-3.10.0/zookeeper/bin/zkServer.sh", "--config", "/etc/zookeeper/zookeeper-voter/conf", "stop"},
 		{"/opt/odh/bundles/zookeeper-3.10.0/bin/zkServer.sh", "--config", "/etc/zookeeper/zookeeper-voter/conf", "start-foreground"},
 		{"/opt/odh/bundles/zookeeper-3.10.0/bin/zkCli.sh", "-server", "127.0.0.1:2181", "setquota", "-n", "1000", "/zookeeper"},
-		{"/usr/bin/systemctl", "enable", "odh-zookeeper-voter-zk1.service"},
-		{"/usr/bin/systemctl", "daemon-reload"},
 		{"/usr/bin/systemctl", "start", "odh-agent-enrollment.service"},
 		{},
 	} {
@@ -154,6 +152,75 @@ func TestTheAgentAdmitsTheConfigurationPlacementAndNothingWider(t *testing.T) {
 		}
 		if _, granted := admission.Command([]string{entry.InstallPath, "-m", placement.Mode, "-o", placement.Owner, "-g", placement.Group, "/var/lib/odh-manager/bootstrap/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg", placement.Destination}); granted {
 			t.Fatalf("an install from the manager's staging path was admitted")
+		}
+	}
+}
+
+func TestTheInstallationEntriesAdmitTheCommandTheyPinAndNothingElse(t *testing.T) {
+	manifest := starterSet(t)
+	admission := privilege.Admit(manifest)
+
+	install := []string{entry.DnfPath, "-y", "--disablerepo=*", "--enablerepo=" + manifest.OfflineRepository, "install", "hadoop", "zookeeper"}
+	command, admitted := admission.Command(install)
+	if !admitted {
+		t.Fatalf("the W3 install %q was refused", strings.Join(install, " "))
+	}
+	if command.Account != agentAccount || command.Entry.RunAs != "" {
+		t.Fatalf("admitted command = %+v, want the agent's list as root", command)
+	}
+	if sudo := command.Entry.SudoArgv(); sudo[0] != entry.SudoPath || sudo[2] != entry.DnfPath {
+		t.Fatalf("sudo argv = %v, want the pinned install behind sudo -n", sudo)
+	}
+
+	payload := []string{entry.InstallPath, "-m", "0644", "/opt/odh/bundles/hadoop-3.5.0/etc/core-site.xml", "/etc/hadoop/namenode/conf/"}
+	if _, admitted := admission.Command(payload); !admitted {
+		t.Fatalf("the W2 payload install %q was refused", strings.Join(payload, " "))
+	}
+	if _, admitted := admission.Command(entry.Systemctl("daemon-reload", "").Argv()); !admitted {
+		t.Fatal("the daemon reload was refused")
+	}
+	if _, admitted := admission.Command(entry.Systemctl("enable", "odh-zookeeper-voter-zk1.service").Argv()); !admitted {
+		t.Fatal("the unit enablement was refused")
+	}
+}
+
+func TestACommandNoEntryAdmitsIsRefusedWhateverItLooksLike(t *testing.T) {
+	manifest := starterSet(t)
+	admission := privilege.Admit(manifest)
+
+	refused := map[string][]string{
+		"a shell":                              {"/bin/sh", "-c", "dnf -y install hadoop"},
+		"a chained command":                    {entry.DnfPath, "-y", "install", "hadoop", "&&", "/usr/bin/id"},
+		"a separated command":                  {entry.DnfPath, "-y", "install", "hadoop", ";"},
+		"an environment":                       {"/usr/bin/env", "LC_ALL=C", entry.DnfPath, "-y", "install", "hadoop"},
+		"an action on a find":                  {"/usr/bin/find", "/opt/odh/bundles", "-exec", "/bin/sh", "-c", "id", ";"},
+		"an option the entry does not pin":     {entry.DnfPath, "-y", "--enablerepo=" + manifest.OfflineRepository, "install", "hadoop"},
+		"a shell wildcard in the packages":     {entry.DnfPath, "-y", "--disablerepo=*", "--enablerepo=" + manifest.OfflineRepository, "install", "*"},
+		"a unit the manifest does not declare": entry.Systemctl("restart", "odh-hdfs-namenode-nn9.service").Argv(),
+	}
+	for name, argv := range refused {
+		if command, admitted := admission.Command(argv); admitted {
+			t.Fatalf("%s was admitted through %q", name, command.Entry.Text())
+		}
+	}
+}
+
+func TestACommandVectorThatIsNotStructuralIsRefused(t *testing.T) {
+	admission := privilege.Admit(starterSet(t))
+
+	sixtyFive := make([]string, 65)
+	for index := range sixtyFive {
+		sixtyFive[index] = entry.SystemctlPath
+	}
+	refused := map[string][]string{
+		"no argument vector": nil,
+		"an empty argument":  {entry.SystemctlPath, ""},
+		"sixty-five entries": sixtyFive,
+		"an oversized token": {entry.SystemctlPath, strings.Repeat("a", 1025)},
+	}
+	for name, argv := range refused {
+		if _, admitted := admission.Command(argv); admitted {
+			t.Fatalf("%s was admitted", name)
 		}
 	}
 }

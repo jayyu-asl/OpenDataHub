@@ -202,9 +202,6 @@ func validateCommand(field string, target Target) error {
 		if argument == "" || len(argument) > maxCommandArgument {
 			return &FieldError{Field: fmt.Sprintf("%s.command[%d]", field, index), Reason: ReasonMalformed}
 		}
-		if strings.ContainsAny(argument, "*?[") {
-			return &FieldError{Field: fmt.Sprintf("%s.command[%d]", field, index), Reason: ReasonMalformed}
-		}
 	}
 	if len(target.Stdin) > maxCommandStdin {
 		return &FieldError{Field: field + ".stdin", Reason: ReasonTooLong}

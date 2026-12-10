@@ -18,7 +18,6 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
-	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
@@ -160,13 +159,6 @@ func (c *t0Container) Close() error { return nil }
 
 func (c *t0Container) rolePreparationDialer() roleprep.Dialer {
 	return func(_ context.Context, target sshroute.Target) (roleprep.Route, error) {
-		c.addressed(target)
-		return c, nil
-	}
-}
-
-func (c *t0Container) deliveryDialer() delivery.Dialer {
-	return func(_ context.Context, target sshroute.Target) (delivery.Route, error) {
 		c.addressed(target)
 		return c, nil
 	}
