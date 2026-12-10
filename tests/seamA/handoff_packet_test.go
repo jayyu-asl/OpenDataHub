@@ -257,7 +257,10 @@ func (h *handoffHost) digestOfPath(path, digest string) {
 	h.digests[path] = strings.TrimPrefix(digest, "sha256:")
 }
 
-const handoffAgentID = "agent-handoff"
+const (
+	handoffAgentID      = "agent-handoff"
+	handoffDeliveryHost = "delivery.example.test"
+)
 
 func clusterHandoffPacketPath(cluster string) string {
 	return "/api/v1/clusters/" + cluster + "/handoff-packet"
@@ -407,7 +410,7 @@ func newHandoffEnvironment(t *testing.T, db *store.DB) *handoffEnvironment {
 	})
 	server := httptest.NewServer(registry.Handler(service))
 	t.Cleanup(server.Close)
-	serveAgent(t, attempts, privilege.Admit(manifest), host.execute, deliveryAgentID, deliveryHostName)
+	serveAgent(t, attempts, privilege.Admit(manifest), host.execute, deliveryAgentID, handoffDeliveryHost)
 
 	return &handoffEnvironment{
 		fixture:  &fixture{db: db, service: service, server: server, client: newClient(t), guest: newClient(t), attempts: attempts},
@@ -842,7 +845,7 @@ func TestTheArtifactAndRuntimeIdentitiesComeFromThePinnedDistributionAndTheRecor
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
 		token := operatorToken(t, env.fixture)
-		hostID := seedHandoffHost(t, env, token, "localhost", roleReference("namenode", "nn1"))
+		hostID := seedHandoffHost(t, env, token, handoffDeliveryHost, roleReference("namenode", "nn1"))
 
 		reference, err := env.pinned.Resolve("hadoop")
 		if err != nil {
@@ -909,7 +912,7 @@ func TestTheArtifactAndRuntimeIdentitiesComeFromThePinnedDistributionAndTheRecor
 			t.Fatalf("the packet carries %d host runtimes: %v", len(hosts), artifacts["hosts"])
 		}
 		runtime := object(t, hosts[0])
-		if runtime["host"] != "localhost" || runtime["state"] != "recorded" {
+		if runtime["host"] != handoffDeliveryHost || runtime["state"] != "recorded" {
 			t.Fatalf("the host runtime = %v", runtime)
 		}
 		bundles := items(t, runtime["bundles"])
