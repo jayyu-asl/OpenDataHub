@@ -106,6 +106,25 @@ type builder struct {
 	units    []Unit
 }
 
+func DeclaredFamilyInstallation(manifest rolemanifest.Manifest) ([]entry.Entry, error) {
+	b := &builder{
+		manifest: manifest,
+		bundles:  make(map[string]Bundle),
+		seen:     make(map[string]bool),
+		lists:    make(map[string][]Entry, 2),
+	}
+	for _, family := range manifest.Families {
+		if err := b.familyInstallation(family); err != nil {
+			return nil, err
+		}
+	}
+	entries := make([]entry.Entry, 0, len(b.lists[rolemanifest.Agent]))
+	for _, item := range b.lists[rolemanifest.Agent] {
+		entries = append(entries, item.Command)
+	}
+	return entries, nil
+}
+
 func Emit(manifest rolemanifest.Manifest, resolve Resolver) (Emitted, error) {
 	if resolve == nil {
 		return Emitted{}, refuse(RuleUnresolvedArtifact, "no artifact reference resolver was supplied")

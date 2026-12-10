@@ -77,7 +77,19 @@ func Admit(manifest rolemanifest.Manifest) Admission {
 	if err == nil {
 		admission.declared = commands
 	}
-	return admission.withDeclaredCommands()
+	return admission.withDeclaredCommands().withFamilyInstallation(manifest)
+}
+
+func (a Admission) withFamilyInstallation(manifest rolemanifest.Manifest) Admission {
+	installation, err := DeclaredFamilyInstallation(manifest)
+	if err != nil {
+		return a
+	}
+	admission := a
+	for _, command := range installation {
+		admission.commands = append(admission.commands, Command{Entry: command, Account: admission.Account})
+	}
+	return admission
 }
 
 func declaredFor(manifest rolemanifest.Manifest, verb, unit, authority string) declaredControl {

@@ -49,6 +49,35 @@ func TestACommandIsAdmittedOnlyThroughTheLiteralLineTheListCarries(t *testing.T)
 	}
 }
 
+func TestAnActuatorUnitControlIsAdmittedOnlyThroughItsLiteralEntry(t *testing.T) {
+	admission := privilege.Admit(starterSet(t))
+	unit := "odh-zookeeper-actuator-zookeeper-setquota@zk2.service"
+
+	command, admitted := admission.Command(entry.Systemctl("start", unit).Argv())
+	if !admitted {
+		t.Fatalf("the actuator control %q was refused", unit)
+	}
+	if command.Entry.Text() != entry.Systemctl("start", unit).Text() {
+		t.Fatalf("command text = %q, want the literal line", command.Entry.Text())
+	}
+	if command.Entry.RunAs != "" {
+		t.Fatalf("the actuator control runs as %q, want the list's root entry", command.Entry.RunAs)
+	}
+	if command.Account != agentAccount {
+		t.Fatalf("command account = %q, want the list %q", command.Account, agentAccount)
+	}
+
+	for _, refused := range [][]string{
+		entry.Systemctl("start", "odh-zookeeper-actuator-zookeeper-setquota@zk9.service").Argv(),
+		entry.Systemctl("restart", unit).Argv(),
+		entry.Systemctl("start", "odh-hdfs-actuator-namenode-transition-to-active@zk2.service").Argv(),
+	} {
+		if command, admitted := admission.Command(refused); admitted {
+			t.Fatalf("%q was admitted through %q, want a refusal", strings.Join(refused, " "), command.Entry.Text())
+		}
+	}
+}
+
 func TestAVariableCountUnitIsAdmittedOnlyThroughTheDeclaredWildcard(t *testing.T) {
 	admission := privilege.Admit(starterSet(t))
 
