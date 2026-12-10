@@ -68,6 +68,12 @@ func buildT0Image(t *testing.T, tag string, dockerfile string, files map[string]
 func startT0Container(t *testing.T, image string, account string, arguments ...string) *t0Container {
 	t.Helper()
 
+	return startT0ContainerOn(t, image, account, verifyNetwork, arguments...)
+}
+
+func startT0ContainerOn(t *testing.T, image string, account, network string, arguments ...string) *t0Container {
+	t.Helper()
+
 	if !effect.Literal(account) {
 		t.Fatalf("the principal account %q is not a literal token", account)
 	}
@@ -79,7 +85,7 @@ func startT0Container(t *testing.T, image string, account string, arguments ...s
 	name := "odh-t0-" + fmt.Sprintf("%x", suffix)
 
 	run := append([]string{
-		"run", "-d", "--name", name, "--network", verifyNetwork,
+		"run", "-d", "--name", name, "--network", network,
 		"-v", staging + ":" + t0Artifacts,
 	}, arguments...)
 	run = append(run, image, "sleep", "infinity")

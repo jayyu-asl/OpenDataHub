@@ -265,6 +265,7 @@ agent:
 		dependencies.Delivery = extra.Delivery
 		dependencies.Coverage = extra.Coverage
 		dependencies.Component = extra.Component
+		dependencies.Configuration = extra.Configuration
 	}
 
 	registry := app.Registry(dependencies)

@@ -43,7 +43,6 @@ const (
 	drainSelf        = "127.0.0.2"
 	drainFollower    = "127.0.0.1"
 	drainLeader      = "127.0.0.3"
-	drainAccount     = "odh-zookeeper"
 	drainStopStdout  = "ZooKeeper JMX enabled by default\nStopping zookeeper ... STOPPED\n"
 	drainStopStderr  = "WARN the ensemble recorded the withdrawal of the follower vote\n"
 	drainProbeAnswer = "Zookeeper version: 3.10.0\nMode: follower\n"
@@ -53,6 +52,7 @@ const (
 type drainCall struct {
 	command  string
 	answered bool
+	runAs    string
 }
 
 type drainHost struct {
@@ -60,7 +60,6 @@ type drainHost struct {
 	serving map[string]bool
 	pending int
 	calls   []drainCall
-	account string
 }
 
 func newDrainHost() *drainHost {
@@ -84,21 +83,29 @@ func (h *drainHost) run(_ context.Context, stdin []byte, path string, arguments 
 	defer h.mu.Unlock()
 
 	argv := append([]string{path}, arguments...)
+	account := ""
 	if path == entry.SudoPath {
-		if len(argv) < 5 || argv[1] != entry.NonInteractive || argv[2] != "-u" {
+		switch {
+		case len(argv) >= 5 && argv[1] == entry.NonInteractive && argv[2] == "-u":
+			account = argv[3]
+			argv = argv[4:]
+		case len(argv) >= 3 && argv[1] == entry.NonInteractive:
+			argv = argv[2:]
+		default:
 			return "", "", errors.New("the command did not use the declared run-as form")
 		}
-		h.account = argv[3]
-		argv = argv[4:]
 		path = argv[0]
 	}
 	line := strings.Join(argv, " ")
 	switch {
+	case path == entry.SystemctlPath && len(argv) == 3 && argv[1] == "stop":
+		h.calls = append(h.calls, drainCall{command: line, answered: true, runAs: account})
+		return drainStopStdout, drainStopStderr, nil
 	case path == "/usr/bin/cat" && len(argv) == 2 && argv[1] == drainConfigPath:
-		h.calls = append(h.calls, drainCall{command: line, answered: true})
+		h.calls = append(h.calls, drainCall{command: line, answered: true, runAs: account})
 		return drainConfig, "", nil
 	case path == "/usr/bin/cat" && len(argv) == 2 && argv[1] == drainMyIDPath:
-		h.calls = append(h.calls, drainCall{command: line, answered: true})
+		h.calls = append(h.calls, drainCall{command: line, answered: true, runAs: account})
 		return "2\n", "", nil
 	case path == "/usr/bin/nc" && len(argv) == 5:
 		address := argv[3]
@@ -109,23 +116,19 @@ func (h *drainHost) run(_ context.Context, stdin []byte, path string, arguments 
 		} else if answered && address == drainSelf && h.pending > 0 {
 			h.pending--
 		}
-		h.calls = append(h.calls, drainCall{command: line, answered: answered})
+		h.calls = append(h.calls, drainCall{command: line, answered: answered, runAs: account})
 		if !answered {
 			return "", "", agentclient.Exit{Status: 1}
 		}
 		return drainProbeAnswer, "", nil
-	case strings.HasSuffix(path, "/bin/zkServer.sh"):
-		h.calls = append(h.calls, drainCall{command: line, answered: true})
-		return drainStopStdout, drainStopStderr, nil
 	}
 	return "", "", errors.New("the host does not know the command " + line)
 }
 
-func (h *drainHost) snapshot() ([]drainCall, string) {
+func (h *drainHost) snapshot() []drainCall {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	calls := append([]drainCall{}, h.calls...)
-	return calls, h.account
+	return append([]drainCall{}, h.calls...)
 }
 
 type managerRoute struct {

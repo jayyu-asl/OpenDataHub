@@ -23,7 +23,7 @@ The manager's list keeps every entry a manager-side runtime still executes, and 
 
 Some entry texts are on both lists, and none of them is a handover. The role account, directory and home entries are shared because host preparation creates the account and the directory the component needs before an Agent exists on the host, and installing a component creates them where they are absent. The package entry is shared because host preparation installs the package that makes a host managed, while a delivery installs a component's packages. Delivery's other entries left the manager's list with [#163](https://github.com/jayyu-asl/OpenDataHub/issues/163), and configuration placement's have left it with [#164](https://github.com/jayyu-asl/OpenDataHub/issues/164). When the onboarding spec removes the Manager's key for good, the role-account entries leave it too. The agent list keeps them.
 
-The component's own commands are not a handover but a boundary: the drain's stop and the native action's readback are **run-as entries** on the agent's list, one entry each, rendered `ALL=(<role account>)`. No manager-side runtime ever ran them, so they appear on one list only.
+A component's own command is not a handover but a boundary: a native action's readback is a **run-as entry** on the agent's list, rendered `ALL=(<role account>)`, and the drain's stop is the declared role unit's own `systemctl stop` on that same list. No manager-side runtime ever ran either, so they appear on one list only.
 
 ## Two lists, one file each, the same on every host
 
@@ -54,7 +54,7 @@ Agent (the agent account, non-root):
 
 - Receives typed requests, installs and configures the components of the roles a host carries — packages from the signed offline repository, payload and unit files, directories, configuration files, unit enablement — creates a role account when it is absent, changes the state of data-plane and foundation role units, runs the admitted role actuator units, and reports results and observations.
 - Places configuration on the host: it creates the staging directory under its own account, writes the rendered file into it, installs that file to its declared literal destination, and reads the digest of the installed file back, one command per file and no wildcard in any of them.
-- Runs the component's own commands — the drain's stop and a native action's readback — as the role account their entries name, never as itself and never with a wrapper the adapter composed.
+- Runs a native action's readback as the role account its entry names, never as itself and never with a wrapper the adapter composed, and stops a drained role instance through the declared unit's own control on its own list.
 - Never chooses a component binary: the only component executables it may run are the entries that name them, and it never holds a component principal.
 
 Neither process becomes a component. A component runs as its own account because its unit says so.
@@ -89,7 +89,7 @@ Both files ship in the handoff packet, reviewable once and stable across hosts.
 ### Generation rules
 
 1. One entry per command and argument vector. Wildcards are admitted only in the positions below; every other position is literal.
-2. An entry runs as `(root)` unless it is the component's own command. The drain's stop and a native action's readback are run-as entries: they name the role account their declaration carries, the rendered line carries it as its run-as target, and its effect note says which account runs it and why. Everything else is a host installation effect or `systemctl` unit control, and a component's identity for those comes from its unit's `User=`, never from a sudoers run-as clause.
+2. An entry runs as `(root)` unless it is the component's own command. A native action's readback is the run-as entry: it names the role account its declaration carries, the rendered line carries it as its run-as target, and its effect note says which account runs it and why. Everything else is a host installation effect or `systemctl` unit control — the drain's stop among them, because it stops the declared role unit — and a component's identity for those comes from its unit's `User=`, never from a sudoers run-as clause.
 3. No `ALL` command token, no `sudo sh -c`, no `env`, no interpreter, no `find -exec`, and no caller-supplied executable path, destination root, keytab or account.
 4. File effects name a literal mode and owner; the only admitted source wildcard is a digest-verified bundle subtree, and the destination root is one of the admitted prefixes, never a caller-chosen path.
 5. Package entries use the signed offline repository, not a package name chosen at runtime.
@@ -125,8 +125,9 @@ The two lists belong to two accounts: the manager prepares the host and controls
 | Start, stop or restart a management role — Manager, management database, single-active authority | `systemctl` entry on the manager's list | Authority is single-active; the Agent never moves it |
 | Package, account, directory, payload, configuration and unit installation | Literal entries on the agent's list | Component installation is the Agent's work ([ADR-0036](../../adr/0036-the-agent-is-the-executor-and-admission-is-the-list.md)); the manager's list keeps a copy only while a manager-side runtime still executes it — host preparation, and the offline install until [#163](https://github.com/jayyu-asl/OpenDataHub/issues/163). Configuration placement keeps no copy: the manager places nothing on the host itself |
 | Native administrative action — the actuation: planned NameNode or ResourceManager transition, safe-mode change, namespace save | **No sudo entry of its own.** The agent's list carries `systemctl start` and `stop` on the role's actuator unit, and the unit runs the literal command as the role's own account | The action needs that service's superuser principal, keytab and local configuration; root has none of them, and the Agent is not that account |
-| Native action readback, and the drain's withdrawal of a role instance | A **run-as entry** on the agent's list: the component's own executable inside its bundle, with the declared arguments, rendered `ALL=(<role account>)` | The answer and the withdrawal must be the component's own, so the entry names the account and the Agent runs it that way. The adapter issues the literal argv and names no account |
-| Running a component's own executable any other way | No entry | The only component executables on either list are the declared drain stop and readback, one entry each, run as the role account |
+| Native action readback | A **run-as entry** on the agent's list: the component's own executable inside its bundle, with the declared arguments, rendered `ALL=(<role account>)` | The answer must be the component's own, so the entry names the account and the Agent runs it that way. The adapter issues the literal argv and names no account |
+| The drain's withdrawal of a role instance | The `systemctl stop` unit-control entry the agent's list already carries for that role's unit | The instance is stopped by the control its own unit answers to, so it stops as the account the unit declares; the declared `start-foreground` never writes the pid file a control script's `stop` reads |
+| Running a component's own executable any other way | No entry | The only component executable on either list is the native action's readback, run as the role account |
 | Reading unit state, health, metrics, logs and world-readable configuration | No entry | Unprivileged; see the collection table above |
 | Patroni switchover or failover | No entry | The Agent calls the local Patroni REST interface with mutual TLS |
 | Mount, capacity, unit-state and log probes | No entry | Unprivileged |
@@ -213,7 +214,7 @@ The entries the manager keeps and the reason each stays:
 
 ## The agent's list — installation, configuration and routine operation
 
-Shared by every host, granted to the non-root agent account. It carries the component installation of every role family the deployment can place, the component's own commands run as the role account, and the routine operation of the role units:
+Shared by every host, granted to the non-root agent account. It carries the component installation of every role family the deployment can place, the native action's readback run as the role account, and the routine operation of the role units:
 
 ```
 Defaults:odh-agent !requiretty
@@ -236,15 +237,15 @@ odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-namenode-nn1.servi
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-namenode-nn2.service
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-hdfs-actuator-namenode-transition-to-active@nn1.service
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-hdfs-actuator-namenode-transition-to-active@nn1.service
-odh-agent ALL=(odh-zookeeper) NOPASSWD: /opt/odh/bundles/zookeeper-3.10.0/bin/zkServer.sh --config /etc/zookeeper/zookeeper-voter/conf stop
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-zookeeper-voter-zk1.service
 odh-agent ALL=(odh-zookeeper) NOPASSWD: /opt/odh/bundles/zookeeper-3.10.0/bin/zkCli.sh -server 127.0.0.1\:2181 listquota /zookeeper
 ```
 
-Two run-as entries are the component's own commands: the drain's stop is the declared unit's own control script with its trailing verb replaced by `stop`, and the readback is the declared actuator's executable with the arguments that report what the effect left behind. Each names the role account its declaration carries, so the command runs inside that account's permissions and not as root. The adapter names no account and issues the literal argv; the entry supplies the run-as. `contracts/privilege/golden/etc/sudoers.d/odh-agent` is the complete emitted list, and its companion `.md` states, per entry, which account runs it and why.
+One run-as entry is the component's own command: the readback is the declared actuator's executable with the arguments that report what the effect left behind. It names the role account its declaration carries, so the command runs inside that account's permissions and not as root. The drain's stop is unit control rather than a component command: it is the `systemctl stop` the agent's list already carries for that role's unit, so the instance stops as the account its unit declares. The adapter names no account and issues the literal argv; the list supplies the privilege. `contracts/privilege/golden/etc/sudoers.d/odh-agent` is the complete emitted list, and its companion `.md` states, per entry, which account runs it and why.
 
 The agent's list carries `dnf`, `groupadd`, `useradd`, `install`, `tee`, `systemctl enable` and `systemctl daemon-reload` because component installation and configuration placement are its work; what it never carries is the management plane — the manager's and agent's own units, the management directories, the enrollment the manager performs — or a `restart` of an actuator unit. `tee` appears once per declared configuration file and only with that file's literal staging path as its operand, so a staging write creates that one file and nothing else.
 
-There is no general component repertoire on this list: no `hdfs`, `yarn`, `kinit`, `patronictl` or arbitrary component binary, and no `zkCli.sh setquota`. Everything a component does under its own identity runs inside an actuator unit or through one declared run-as entry, as its own account, and no entry names a keytab or a certificate. The two run-as entries name a bundle executable and the declared configuration directory as arguments; neither writes anything, and neither reaches a directory the role manifest does not declare.
+There is no general component repertoire on this list: no `hdfs`, `yarn`, `kinit`, `patronictl` or arbitrary component binary, and no `zkCli.sh setquota`. Everything a component does under its own identity runs inside an actuator unit or through one declared run-as entry, as its own account, and no entry names a keytab or a certificate. The one run-as entry names a bundle executable and the declared configuration directory as arguments; it writes nothing and reaches no directory the role manifest does not declare.
 
 ### Where a rendered configuration file waits
 

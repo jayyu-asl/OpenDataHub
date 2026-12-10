@@ -131,7 +131,7 @@ func (h *opsHost) run(_ context.Context, stdin []byte, path string, arguments ..
 			return opsServing, "", nil
 		}
 		return "", "", agentclient.Exit{Status: 1}
-	case strings.HasSuffix(argv[0], "/bin/zkServer.sh"):
+	case argv[0] == entry.SystemctlPath && len(argv) == 3 && argv[1] == "stop":
 		h.serving = false
 		return opsStopped, "", nil
 	case argv[0] == entry.SystemctlPath && len(argv) == 3 && argv[1] == "start" && argv[2] == opsActuator:

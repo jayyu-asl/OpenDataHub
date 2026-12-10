@@ -9,16 +9,16 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 )
 
-const zookeeperConfDirectoryValue = "/etc/zookeeper/zookeeper-voter/conf"
+const zookeeperReadbackArguments = "-server 127.0.0.1:2181 listquota /zookeeper"
 
-func zookeeperStopArgv(bundle string) []string {
-	return []string{bundle + "/bin/zkServer.sh", "--config", zookeeperConfDirectoryValue, "stop"}
+func zookeeperReadbackArgv(bundle string) []string {
+	return []string{bundle + "/bin/zkCli.sh", "-server", "127.0.0.1:2181", "listquota", "/zookeeper"}
 }
 
 func TestTheDeclaredComponentCommandRunsThroughItsRunAsAccount(t *testing.T) {
-	argv := zookeeperStopArgv("/opt/odh/bundles/zookeeper-3.10.0")
+	argv := zookeeperReadbackArgv("/opt/odh/bundles/zookeeper-3.10.0")
 	line := "/usr/bin/sudo -n -u " + roleAccount + " " + strings.Join(argv, " ")
-	host := &commandHost{answer: map[string]string{line: "stopped\n"}}
+	host := &commandHost{answer: map[string]string{line: "count=1000,bytes=0\n"}}
 	executor := agentclient.Executor{Admission: admission(t), Run: host.run}
 
 	worked := executor.Execute(context.Background(), runEffect(argv...), effect.ProbeCommandCompleted)
@@ -28,16 +28,16 @@ func TestTheDeclaredComponentCommandRunsThroughItsRunAsAccount(t *testing.T) {
 	if got := host.lines(); len(got) != 1 || got[0] != line {
 		t.Fatalf("the agent ran %v, want the entry's run-as account and nothing else", got)
 	}
-	if string(worked.Stdout) != "stopped\n" {
+	if string(worked.Stdout) != "count=1000,bytes=0\n" {
 		t.Fatalf("worked stdout = %q, want what the command wrote", worked.Stdout)
 	}
 }
 
 func TestABundleDirectoryTheListDoesNotPinIsRefusedByTheHostAndRecorded(t *testing.T) {
-	argv := zookeeperStopArgv("/opt/odh/bundles/zookeeper-3.10.0-rebuilt")
+	argv := zookeeperReadbackArgv("/opt/odh/bundles/zookeeper-3.10.0-rebuilt")
 	line := "/usr/bin/sudo -n -u " + roleAccount + " " + strings.Join(argv, " ")
 	host := &commandHost{failure: map[string]string{line: "Sorry, user odh-agent is not allowed to execute '" +
-		argv[0] + " --config " + zookeeperConfDirectoryValue + " stop' as odh-zookeeper."}}
+		argv[0] + " " + zookeeperReadbackArguments + "' as " + roleAccount + "."}}
 	executor := agentclient.Executor{Admission: admission(t), Run: host.run}
 
 	worked := executor.Execute(context.Background(), runEffect(argv...), effect.ProbeCommandCompleted)
