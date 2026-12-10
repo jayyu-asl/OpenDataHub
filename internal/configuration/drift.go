@@ -442,13 +442,17 @@ WHERE drift_id = ?`)
 func (s *Service) recordObservation(ctx context.Context, drift Drift, observed string) error {
 	return s.db.WithTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		return s.recordDrift(ctx, tx, observedInstance{
-			instance: drift.Instance,
-			host:     drift.Host,
-			hostID:   drift.hostID,
-			version:  drift.Version,
-			changeID: drift.ChangeID,
-			expected: map[string]string{drift.Path: drift.ExpectedDigest},
-			observed: map[string]string{drift.Path: observed},
+			cluster:         drift.Cluster,
+			definition:      drift.Definition,
+			definitionMajor: drift.DefinitionMajor,
+			role:            drift.Role,
+			instance:        drift.Instance,
+			host:            drift.Host,
+			hostID:          drift.hostID,
+			version:         drift.Version,
+			changeID:        drift.ChangeID,
+			expected:        map[string]string{drift.Path: drift.ExpectedDigest},
+			observed:        map[string]string{drift.Path: observed},
 		})
 	})
 }

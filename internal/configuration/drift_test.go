@@ -485,3 +485,51 @@ func TestARenamedHostKeepsItsDriftAndTheRestoreRecordsTheConfirmation(t *testing
 		}
 	})
 }
+
+func TestAConfirmationTheHostNoLongerHoldsIsRefusedWithItsStableCode(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		fixture := newDrifting(t, db)
+		placeVoters(t, db, zkHostA, zkHostB, zkHostC)
+		distributed(t, fixture, "first")
+		fixture.route.content[zooConfigPath] = "clientPort=9999\n"
+		verifyDrift(t, fixture)
+		confirmed := openDrift(t, fixture)
+		written := len(fixture.route.written)
+
+		fixture.route.content[zooConfigPath] = "clientPort=8888\n"
+
+		_, err := fixture.service.Restore(context.Background(), configuration.RestoreInput{
+			Cluster:                testCluster,
+			Definition:             "zookeeper",
+			Role:                   zookeeperRole,
+			DriftID:                confirmed.DriftID,
+			ApprovedObservedDigest: confirmed.ObservedDigest,
+			IdempotencyKey:         "restore-stale",
+			Actor:                  testActor,
+			Effective:              testActor,
+		})
+		requireRefused(t, err, configuration.ReasonApprovalStale)
+		var refusal *configuration.Refusal
+		if errors.As(err, &refusal) {
+			if refusal.Params["approved"] != confirmed.ObservedDigest || refusal.Params["observed"] == "" {
+				t.Fatalf("refusal params = %v, want the confirmed digest against the one the host now holds", refusal.Params)
+			}
+		}
+		if len(fixture.route.written) != written {
+			t.Fatal("the refused restore wrote to the host")
+		}
+		if count(t, db, "SELECT count(*) FROM operation WHERE kind = ?", driftRestoreKind) != 0 {
+			t.Fatal("the refused restore submitted an operation")
+		}
+		if count(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", driftRestoreAction) != 0 {
+			t.Fatal("the refused restore recorded an audit row that claims a change")
+		}
+		observed := openDrift(t, fixture)
+		if observed.State != configuration.DriftOpen {
+			t.Fatalf("drift = %+v, want the drift still open", observed)
+		}
+		if observed.ObservedDigest == confirmed.ObservedDigest {
+			t.Fatal("the stale confirmation did not record the digest the host now holds")
+		}
+	})
+}
