@@ -10,7 +10,6 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter/zookeeper"
 	"github.com/jayyu-asl/OpenDataHub/internal/component"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
-	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/observation"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
@@ -187,14 +186,14 @@ func TestAPlacedVoterDrainsThroughTheAgentIntoMaintenance(t *testing.T) {
 			}
 		}
 
-		if dialled := f.dialer.count(); dialled != 0 {
-			t.Fatalf("the drain dialled the SSH route %d times, want no role operation to open it", dialled)
+		if ran := f.managerRoute.commands(); len(ran) != 0 {
+			t.Fatalf("the drain ran %d commands through the manager's own target, want no role operation to reach it: %v", len(ran), ran)
 		}
-		if _, err := f.route(context.Background(), inventory.Host{HostID: hostID, Cluster: clusterA, DNSName: drainHostName, SSHHostKeyFingerprint: drainFingerprint}, "op-1/drain"); err == nil {
-			t.Fatal("the route tripwire did not fire when it was asked to bind")
+		if _, err := f.managerRoute.Run(context.Background(), []string{"/usr/bin/systemctl", "restart", effect.UnitName(drainService, drainInstance)}, nil); err == nil {
+			t.Fatal("the manager's target did not fire when it was asked to run a command")
 		}
-		if dialled := f.dialer.count(); dialled != 1 {
-			t.Fatalf("the route tripwire counted %d dials, want the one it was asked for", dialled)
+		if ran := f.managerRoute.commands(); len(ran) != 1 {
+			t.Fatalf("the manager's target recorded %d commands, want the one it was asked to run: %v", len(ran), ran)
 		}
 
 		if commands := countDrainRows(t, db, "SELECT count(*) FROM operation WHERE kind = 'agent_command'"); commands != len(calls) {
@@ -258,8 +257,8 @@ func TestADrainThatCannotKeepAQuorumIsRefusedAndLeavesTheVoterAsItWas(t *testing
 			t.Fatalf("placed state was rewritten by the refused drain: operation %q, want %q", recorded, observed)
 		}
 
-		if dialled := f.dialer.count(); dialled != 0 {
-			t.Fatalf("the refused drain dialled the SSH route %d times, want none", dialled)
+		if ran := f.managerRoute.commands(); len(ran) != 0 {
+			t.Fatalf("the refused drain ran %d commands through the manager's own target, want none: %v", len(ran), ran)
 		}
 	})
 }
