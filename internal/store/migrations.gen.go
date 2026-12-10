@@ -496,6 +496,20 @@ CREATE TABLE IF NOT EXISTS configuration_change_file (
     CONSTRAINT configuration_native_snippet_layer CHECK (layer = 'native')
 );
 `},
+		{Version: "1750", Name: "agent_command", SQL: `ALTER TABLE target_intent ADD COLUMN IF NOT EXISTS command text;
+
+ALTER TABLE target_intent ADD COLUMN IF NOT EXISTS stdin text;
+`},
+		{Version: "1760", Name: "command_output", SQL: `ALTER TABLE observation ADD COLUMN IF NOT EXISTS exit_status integer NOT NULL DEFAULT 0;
+
+ALTER TABLE observation ADD COLUMN IF NOT EXISTS stdout text;
+
+ALTER TABLE observation ADD COLUMN IF NOT EXISTS stderr text;
+
+ALTER TABLE observation ADD COLUMN IF NOT EXISTS stdout_truncated boolean NOT NULL DEFAULT false;
+
+ALTER TABLE observation ADD COLUMN IF NOT EXISTS stderr_truncated boolean NOT NULL DEFAULT false;
+`},
 	},
 	EngineMySQL: {
 		{Version: "0001", Name: "core_records", SQL: `CREATE TABLE IF NOT EXISTS operation (
@@ -1033,6 +1047,36 @@ CREATE TABLE IF NOT EXISTS configuration_change_file (
     UNIQUE KEY configuration_native_snippet_once (cluster_name, definition_id, definition_major, role, instance, snippet_key),
     CONSTRAINT configuration_native_snippet_layer CHECK (layer = 'native')
 ) ENGINE = InnoDB;
+`},
+		{Version: "1750", Name: "agent_command", SQL: `SET @odh_target_intent_command = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE target_intent ADD COLUMN command text', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_intent' AND COLUMN_NAME = 'command');
+PREPARE odh_target_intent_command_stmt FROM @odh_target_intent_command;
+EXECUTE odh_target_intent_command_stmt;
+DEALLOCATE PREPARE odh_target_intent_command_stmt;
+SET @odh_target_intent_stdin = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE target_intent ADD COLUMN stdin text', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_intent' AND COLUMN_NAME = 'stdin');
+PREPARE odh_target_intent_stdin_stmt FROM @odh_target_intent_stdin;
+EXECUTE odh_target_intent_stdin_stmt;
+DEALLOCATE PREPARE odh_target_intent_stdin_stmt;
+`},
+		{Version: "1760", Name: "command_output", SQL: `SET @odh_observation_exit_status = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE observation ADD COLUMN exit_status int NOT NULL DEFAULT 0', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'observation' AND COLUMN_NAME = 'exit_status');
+PREPARE odh_observation_exit_status_stmt FROM @odh_observation_exit_status;
+EXECUTE odh_observation_exit_status_stmt;
+DEALLOCATE PREPARE odh_observation_exit_status_stmt;
+SET @odh_observation_stdout = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE observation ADD COLUMN stdout text', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'observation' AND COLUMN_NAME = 'stdout');
+PREPARE odh_observation_stdout_stmt FROM @odh_observation_stdout;
+EXECUTE odh_observation_stdout_stmt;
+DEALLOCATE PREPARE odh_observation_stdout_stmt;
+SET @odh_observation_stderr = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE observation ADD COLUMN stderr text', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'observation' AND COLUMN_NAME = 'stderr');
+PREPARE odh_observation_stderr_stmt FROM @odh_observation_stderr;
+EXECUTE odh_observation_stderr_stmt;
+DEALLOCATE PREPARE odh_observation_stderr_stmt;
+SET @odh_observation_stdout_truncated = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE observation ADD COLUMN stdout_truncated tinyint(1) NOT NULL DEFAULT 0', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'observation' AND COLUMN_NAME = 'stdout_truncated');
+PREPARE odh_observation_stdout_truncated_stmt FROM @odh_observation_stdout_truncated;
+EXECUTE odh_observation_stdout_truncated_stmt;
+DEALLOCATE PREPARE odh_observation_stdout_truncated_stmt;
+SET @odh_observation_stderr_truncated = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE observation ADD COLUMN stderr_truncated tinyint(1) NOT NULL DEFAULT 0', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'observation' AND COLUMN_NAME = 'stderr_truncated');
+PREPARE odh_observation_stderr_truncated_stmt FROM @odh_observation_stderr_truncated;
+EXECUTE odh_observation_stderr_truncated_stmt;
+DEALLOCATE PREPARE odh_observation_stderr_truncated_stmt;
 `},
 	},
 }

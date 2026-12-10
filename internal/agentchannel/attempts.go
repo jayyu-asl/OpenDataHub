@@ -55,7 +55,13 @@ func (s *Server) Claim(ctx context.Context, request *agentv1.ClaimRequest) (*age
 		CancelRequested: claimed.CancelRequested,
 	}
 	if claimed.HasWork {
-		response.Effect = &agentv1.Effect{Kind: claimed.Effect.Kind, Unit: claimed.Effect.Unit, Target: claimed.Effect.Target}
+		response.Effect = &agentv1.Effect{
+			Kind:   claimed.Effect.Kind,
+			Unit:   claimed.Effect.Unit,
+			Target: claimed.Effect.Target,
+			Argv:   claimed.Effect.Argv,
+			Stdin:  claimed.Effect.Stdin,
+		}
 		if !claimed.LeaseExpiresAt.IsZero() {
 			response.LeaseExpiresAt = timestamppb.New(claimed.LeaseExpiresAt)
 		}
@@ -130,6 +136,11 @@ func (s *Server) Result(ctx context.Context, request *agentv1.ResultRequest) (*a
 		Operation:           request.GetOperation(),
 		Command:             request.GetCommand(),
 		MissingList:         request.GetMissingList(),
+		ExitStatus:          request.GetExitStatus(),
+		Stdout:              request.GetStdout(),
+		Stderr:              request.GetStderr(),
+		StdoutTruncated:     request.GetStdoutTruncated(),
+		StderrTruncated:     request.GetStderrTruncated(),
 		EvictedThroughSeq:   request.GetEvictedThroughSeq(),
 	})
 	if err != nil {

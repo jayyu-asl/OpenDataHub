@@ -3,13 +3,18 @@ package observation
 const digestLength = 64
 
 type Observation struct {
-	Operation      string
-	Probe          string
-	ObservedState  string
-	Satisfies      bool
-	EvidenceDigest string
-	ActuatorState  string
-	CommandDigest  string
+	Operation       string
+	Probe           string
+	ObservedState   string
+	Satisfies       bool
+	EvidenceDigest  string
+	ActuatorState   string
+	CommandDigest   string
+	ExitStatus      int32
+	Stdout          []byte
+	Stderr          []byte
+	StdoutTruncated bool
+	StderrTruncated bool
 }
 
 func DigestValid(value string) bool {

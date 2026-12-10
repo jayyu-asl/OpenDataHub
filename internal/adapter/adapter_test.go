@@ -146,7 +146,7 @@ func TestAnAdapterReturnsTheObservationItReadThroughTheTarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("observe through the adapter: %v", err)
 	}
-	if found != fake.observation {
+	if !sameObservation(found, fake.observation) {
 		t.Fatalf("observation = %+v, want the adapter's own reading %+v", found, fake.observation)
 	}
 	if found.Satisfies != fake.observation.Satisfies {
@@ -191,7 +191,7 @@ func TestARefusalIsTypedAndCarriesNoObservation(t *testing.T) {
 	if err == nil {
 		t.Fatalf("drain = %+v, want the adapter's refusal", found)
 	}
-	if found != (adapter.Observation{}) {
+	if !sameObservation(found, adapter.Observation{}) {
 		t.Fatalf("observation = %+v, want none beside a refusal", found)
 	}
 	var typed *adapter.Refusal
@@ -221,8 +221,8 @@ func TestTheAdapterCarriesTheSameObservationTypeAsTheOperationRecord(t *testing.
 		fields = append(fields, typed.Field(index).Name)
 	}
 	sort.Strings(fields)
-	if want := []string{"ActuatorState", "CommandDigest", "EvidenceDigest", "ObservedState", "Operation", "Probe", "Satisfies"}; !slices.Equal(fields, want) {
-		t.Fatalf("observation fields = %v, want exactly %v: no success flag, no terminal state", fields, want)
+	if want := []string{"ActuatorState", "CommandDigest", "EvidenceDigest", "ExitStatus", "ObservedState", "Operation", "Probe", "Satisfies", "Stderr", "StderrTruncated", "Stdout", "StdoutTruncated"}; !slices.Equal(fields, want) {
+		t.Fatalf("observation fields = %v, want exactly %v: the command's own answer, no success flag, no terminal state", fields, want)
 	}
 }
 
@@ -300,4 +300,13 @@ func TestTheAdapterPackageReachesNeitherTheStoreNorTheAttemptNorTheOperationLaye
 	if !reached["github.com/jayyu-asl/OpenDataHub/internal/observation"] {
 		t.Fatal("internal/adapter does not carry the operation record's observation type")
 	}
+}
+
+func sameObservation(left, right adapter.Observation) bool {
+	return left.Operation == right.Operation && left.Probe == right.Probe && left.ObservedState == right.ObservedState &&
+		left.Satisfies == right.Satisfies && left.EvidenceDigest == right.EvidenceDigest &&
+		left.ActuatorState == right.ActuatorState && left.CommandDigest == right.CommandDigest &&
+		left.ExitStatus == right.ExitStatus && string(left.Stdout) == string(right.Stdout) &&
+		string(left.Stderr) == string(right.Stderr) && left.StdoutTruncated == right.StdoutTruncated &&
+		left.StderrTruncated == right.StderrTruncated
 }
