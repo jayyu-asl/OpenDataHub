@@ -101,6 +101,9 @@ func (b *builder) auditManifest() error {
 }
 
 func (b *builder) auditEntry(key string, item Entry) error {
+	if item.Command.RunAs != "" {
+		return b.auditComponentEntry(key, item)
+	}
 	if !admittedCommands[item.Command.Command] {
 		return refuse(RuleForbiddenCommand, "the entry names an executable outside the admitted installation and unit-control set: %s", item.Command.Command)
 	}
@@ -130,6 +133,39 @@ func (b *builder) auditEntry(key string, item Entry) error {
 		}
 	}
 	return nil
+}
+
+func (b *builder) auditComponentEntry(key string, item Entry) error {
+	if key != rolemanifest.Agent {
+		return refuse(RuleForbiddenAccount, "the %s's list carries the component command %q, which only the agent runs", key, item.Text())
+	}
+	if !b.componentAccount(item.Command.RunAs) {
+		return refuse(RuleForbiddenAccount, "the entry %q runs as %s, which is no account the role manifest declares", item.Text(), item.Command.RunAs)
+	}
+	if !b.declaredBundleExecutable(item.Command.Command) {
+		return refuse(RuleForbiddenCommand, "the entry %q runs %q, which is not an executable inside a resolved bundle", item.Text(), item.Command.Command)
+	}
+	if item.Note() == "" || strings.ContainsAny(item.Note(), "\n\r") {
+		return refuse(RuleMissingEffectNote, "the entry %q carries no one-line effect note", item.Text())
+	}
+	if len(item.Command.Arguments) == 0 {
+		return refuse(RuleForbiddenArgument, "the entry %q carries no argument", item.Text())
+	}
+	for _, argument := range item.Command.Arguments {
+		if !effect.LiteralArgument(argument) {
+			return refuse(RuleForbiddenArgument, "the entry %q carries the argument %q, which is not one literal token", item.Text(), argument)
+		}
+	}
+	return nil
+}
+
+func (b *builder) componentAccount(account string) bool {
+	for _, family := range b.manifest.Families {
+		if family.Account == account {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *builder) auditArgument(key string, item Entry, argument string) error {

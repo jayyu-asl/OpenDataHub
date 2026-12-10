@@ -120,6 +120,9 @@ func TestManagementRolesAreAbsentFromTheAgentsList(t *testing.T) {
 	}
 
 	for _, item := range list.Entries {
+		if item.Command.RunAs != "" {
+			continue
+		}
 		if item.Command.Command != "/usr/bin/systemctl" {
 			t.Fatalf("the agent's list carries an installation command: %q", item.Text())
 		}
@@ -229,8 +232,9 @@ func TestEachActuatorUnitRunsOneLiteralCommandAsTheRoleAccount(t *testing.T) {
 	}
 }
 
-func TestNoListCarriesAComponentBinaryOrAKeytab(t *testing.T) {
-	emitted := emit(t, starterSet(t))
+func TestNoListRunsAComponentBinaryAsRootOrCarriesAKeytab(t *testing.T) {
+	manifest := starterSet(t)
+	emitted := emit(t, manifest)
 
 	admitted := map[string]bool{
 		"/usr/bin/systemctl": true,
@@ -239,11 +243,16 @@ func TestNoListCarriesAComponentBinaryOrAKeytab(t *testing.T) {
 		"/usr/sbin/useradd":  true,
 		"/usr/bin/dnf":       true,
 	}
+	roleAccounts := map[string]bool{}
+	for _, family := range manifest.Families {
+		roleAccounts[family.Account] = true
+	}
 
 	for _, list := range emitted.Lists {
 		for _, item := range list.Entries {
-			if !admitted[item.Command.Command] {
-				t.Fatalf("the %s list carries an executable outside the admitted installation and unit-control set: %q", list.Account, item.Text())
+			component := !admitted[item.Command.Command]
+			if component && (item.Command.RunAs == "" || !roleAccounts[item.Command.RunAs] || list.Account != manifest.Accounts[rolemanifest.Agent].Name) {
+				t.Fatalf("the %s list runs %q, a component binary outside the declared role accounts", list.Account, item.Text())
 			}
 			for _, forbidden := range []string{"keytab", "kinit", "patronictl"} {
 				if strings.Contains(item.Text(), forbidden) {
@@ -301,15 +310,15 @@ func TestEveryEmittedWildcardArgumentIsADeclaredShapeAndNoOtherIsEmitted(t *test
 	}
 }
 
-func TestEveryEntryIsOneRootCommandAndArgumentVector(t *testing.T) {
+func TestEveryEntryIsOneCommandAndArgumentVector(t *testing.T) {
 	emitted := emit(t, starterSet(t))
 
 	for _, list := range emitted.Lists {
-		prefix := list.Account + " ALL=(root) NOPASSWD: "
+		prefix := list.Account + " ALL=("
 		for _, item := range list.Entries {
 			line := list.Line(item)
-			if !strings.HasPrefix(line, prefix) {
-				t.Fatalf("the entry %q does not run as root for %s", line, list.Account)
+			if !strings.HasPrefix(line, prefix+item.Command.RunAsTarget()+") NOPASSWD: ") {
+				t.Fatalf("the entry %q does not run as the account it declares for %s", line, list.Account)
 			}
 			if strings.ContainsAny(item.Text(), "(),") {
 				t.Fatalf("the entry %q carries a run-as clause, a second command or an argument separator", item.Text())

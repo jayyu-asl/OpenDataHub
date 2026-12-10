@@ -62,7 +62,7 @@ type List struct {
 }
 
 func (l List) Line(item Entry) string {
-	return l.Account + " ALL=(" + item.Command.RunAsTarget() + ") NOPASSWD: " + item.Text()
+	return l.Account + " ALL=(" + item.Command.RunAsTarget() + ") NOPASSWD: " + item.Command.SudoText()
 }
 
 type Unit struct {
@@ -121,6 +121,9 @@ func Emit(manifest rolemanifest.Manifest, resolve Resolver) (Emitted, error) {
 		return Emitted{}, err
 	}
 	if err := b.agentList(); err != nil {
+		return Emitted{}, err
+	}
+	if err := b.agentCommands(); err != nil {
 		return Emitted{}, err
 	}
 	if err := b.actuatorUnits(); err != nil {
@@ -502,6 +505,26 @@ func (b *builder) agentList() error {
 				}
 			}
 		}
+	}
+	return nil
+}
+
+func (b *builder) agentCommands() error {
+	commands, err := DeclaredCommands(b.manifest)
+	if err != nil {
+		return err
+	}
+	for _, command := range commands {
+		bundle, err := b.bundle(command.Artifact)
+		if err != nil {
+			return err
+		}
+		b.add(rolemanifest.Agent, entry.Entry{
+			Command:   bundle.PayloadRoot + "/" + bundle.Identity + "/" + command.Executable,
+			Arguments: command.Arguments,
+			RunAs:     command.RunAs,
+			Note:      fmt.Sprintf("%s It runs as the %s account, so the component's own permissions bound it.", command.Reason, command.RunAs),
+		})
 	}
 	return nil
 }
