@@ -10,7 +10,7 @@ what_it_does_not_prove: Container behaviour is not the admitted operating system
 agent_credentials: the Agent (odh-agent) holds no ZooKeeper principal, keytab or certificate: its emitted list carries 91 entries and every one is /usr/bin/systemctl on a unit, and the shipped definition declares no keytab, certificate, passphrase or Kerberos identity
 not_a_ledger_row: true
 recorded_at: 2026-12-08T15:12:07Z
-commit: 01e7c21430c89a66f2b4a0f531cff8d6697de7f4
+commit: 8ed48833565b628a9bb429a89fd2bb95810ff76f
 run: go test -count=1 -run TestT0SelfChecks/CORE-9P ./tests/t0
 
 ## Observed
