@@ -39,6 +39,7 @@ const (
 type provisioned struct {
 	host          inventory.Host
 	operations    *operation.Service
+	attempts      *attempt.Manager
 	publicKeyPath string
 	agentDir      string
 	agentConfig   string
@@ -92,7 +93,7 @@ func provision(t *testing.T, db *store.DB, f *fixture) provisioned {
 	if err := enrollHost(t, agentConfig, issued.Token); err != nil {
 		t.Fatalf("enroll the agent: %v", err)
 	}
-	return provisioned{host: host, operations: operations, publicKeyPath: publicKeyPath, agentDir: agentDir, agentConfig: agentConfig}
+	return provisioned{host: host, operations: operations, attempts: attempts, publicKeyPath: publicKeyPath, agentDir: agentDir, agentConfig: agentConfig}
 }
 
 func enrollHost(t *testing.T, agentConfig, token string) error {
