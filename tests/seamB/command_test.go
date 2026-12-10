@@ -241,6 +241,39 @@ func TestTheManagerRunsTheAdmittedCommandThroughTheAgentAndRecordsItsOutput(t *t
 	})
 }
 
+func TestTheSameCommandUnderTheSameOperationIsOneRecordedCommand(t *testing.T) {
+	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
+		f, ready, db := commandSeam(t, database)
+		host := &commandHost{answers: map[string]string{admittedLine: "stopped\n"}, failures: map[string]string{}, status: map[string]int32{}}
+		executor := agentclient.Executor{Admission: emittedAdmission(t), Run: host.run}
+
+		first := runThroughTheManager(t, ready, admittedCommand)
+		deliverCommand(t, f, db, ready, executor)
+		answered := answer(t, first)
+		if answered.err != nil {
+			t.Fatalf("run the command: %v", answered.err)
+		}
+
+		second := runThroughTheManager(t, ready, admittedCommand)
+		replayed := answer(t, second)
+		if replayed.err != nil {
+			t.Fatalf("replay the command: %v", replayed.err)
+		}
+		if replayed.result != answered.result {
+			t.Fatalf("replay = %+v, want the recorded answer %+v", replayed.result, answered.result)
+		}
+		if n := count(t, db, "SELECT count(*) FROM operation"); n != 1 {
+			t.Fatalf("operations = %d, want one for one command under one operation", n)
+		}
+		if n := count(t, db, "SELECT count(*) FROM attempt"); n != 1 {
+			t.Fatalf("attempts = %d, want the command to have run once", n)
+		}
+		if ran := strings.Join(host.calls, "\n"); ran != admittedLine {
+			t.Fatalf("the agent ran %q, want the command run once", ran)
+		}
+	})
+}
+
 func TestTheManagerReportsTheAgentsRefusalAndRunsNothingAgain(t *testing.T) {
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f, ready, db := commandSeam(t, database)
