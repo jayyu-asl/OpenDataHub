@@ -600,8 +600,11 @@ func runDELIVOFF(t *testing.T) {
 		if n := count(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", distribution.ActionVerificationRefused); n != 3 {
 			t.Fatalf("recorded verification refusals = %d, want one per refusal that reaches the verification seam", n)
 		}
-		if n := count(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", "intent_completed"); n != 6 {
-			t.Fatalf("completed intents = %d, want one per step of the role preparation and of the install", n)
+		if n := count(t, db, "SELECT count(*) FROM management_audit a JOIN target_intent t ON t.intent_id = a.object_id JOIN operation_step s ON s.step_id = t.step_id JOIN operation o ON o.operation_id = s.operation_id WHERE a.action = ? AND o.kind <> ?", "intent_completed", "agent_command"); n != 6 {
+			t.Fatalf("completed managed intents = %d, want one per step of the role preparation and of the install", n)
+		}
+		if n := count(t, db, "SELECT count(*) FROM management_audit a JOIN target_intent t ON t.intent_id = a.object_id JOIN operation_step s ON s.step_id = t.step_id JOIN operation o ON o.operation_id = s.operation_id WHERE a.action = ? AND o.kind = ?", "intent_completed", "agent_command"); n == 0 {
+			t.Fatal("the install completed no command through the Agent")
 		}
 		container.assertCarried(t)
 
