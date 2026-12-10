@@ -204,7 +204,11 @@ func runPRIVB(t *testing.T) {
 			name string
 			argv []string
 		}{
-			{name: "an installer-only action", argv: entry.Systemctl("daemon-reload", "").SudoArgv()},
+			{name: "a management-plane action", argv: entry.Systemctl("restart", "odh-manager.service").SudoArgv()},
+			{name: "an account the component does not declare", argv: entry.Entry{
+				Command:   entry.GroupaddPath,
+				Arguments: []string{"--system", "odh-undeclared"},
+			}.SudoArgv()},
 			{name: "a unit outside the declared vocabulary", argv: entry.Systemctl("restart", "odh-namenode-nn3.service").SudoArgv()},
 			{name: "an argument the Agent may not choose", argv: append(entry.Systemctl("restart", refused.Unit).SudoArgv(), "--now")},
 			{name: "an unapproved native action", argv: append([]string{entry.SudoPath, entry.NonInteractive}, component...)},
@@ -212,7 +216,7 @@ func runPRIVB(t *testing.T) {
 			{name: "a mount chosen by the caller", argv: privilege.DirectoryEntry(privilege.DirectoryPlacementOf(rolemanifest.DirectoryLog, "odh-hdfs", "odh-hdfs"), "/mnt/other/odh/nn1").SudoArgv()},
 			{name: "an unapproved bundle", argv: entry.Entry{
 				Command:   entry.InstallPath,
-				Arguments: []string{"-m", "0644", t0PayloadPath(t, action.Artifact) + "/etc/core-site.xml", "/etc/hadoop/namenode/conf/"},
+				Arguments: []string{"-m", "0644", t0PayloadPath(t, action.Artifact) + "-other/etc/core-site.xml", "/etc/hadoop/namenode/conf/"},
 			}.SudoArgv()},
 		}
 		for _, negative := range negatives {
@@ -304,7 +308,7 @@ func runPRIVB(t *testing.T) {
 
 		observed = append(observed,
 			engine+": the Agent dispatched the emitted entry "+entry.Systemctl("start", admittedUnit).Text()+" as "+accountB+" over the real agent channel; the container's sudo admitted it and the control failed only because the container carries no systemd binary",
-			engine+": as "+accountB+" an installer-only action, a unit outside the declared vocabulary, a caller-chosen argument, an unapproved native action, a caller-chosen owner, a caller-chosen mount and an unapproved bundle were all refused by sudo, and no role path or configuration file appeared",
+			engine+": as "+accountB+" a management-plane action, an undeclared account, a unit outside the declared vocabulary, a caller-chosen argument, an unapproved native action, a caller-chosen owner, a caller-chosen mount and an unapproved bundle were all refused by sudo, and no role path or configuration file appeared",
 			engine+": an undeclared role was refused at plan time with "+operation.ReasonUnitNotDeclared+", and an effect carrying an argument was refused by the Agent's own admission before anything reached the host",
 			engine+": removing the line for "+removed+" from the installed agent's list produced a policy refusal that named the operation, the literal command and the list "+accountB+", was never retried, and left the installed list unchanged",
 		)
@@ -317,7 +321,7 @@ func runPRIVB(t *testing.T) {
 		Substrate:          "containers on a developer workstation or CI, one management database process per engine and one container with real sudo and visudo carrying the emitted lists, driven by the real agent channel; container sudo behaviour is not the admitted operating system's behaviour",
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
-		WhatItProves:       "Executed as the agent account in a container with real sudo, the Agent dispatches exactly the emitted agent's list entry, the host's sudo refuses an installer-only action, a unit outside the declared vocabulary, a caller-chosen argument, an unapproved native action, a caller-chosen owner or mount and an unapproved bundle with no state written, an undeclared role never leaves the plan, and a removed entry produces a typed policy refusal that names the operation, the literal command and the missing list and is never retried.",
+		WhatItProves:       "Executed as the agent account in a container with real sudo, the Agent dispatches exactly the emitted agent's list entry, the host's sudo refuses a management-plane action, an undeclared account, a unit outside the declared vocabulary, a caller-chosen argument, an unapproved native action, a caller-chosen owner or mount and an unapproved bundle with no state written, an undeclared role never leaves the plan, and a removed entry produces a typed policy refusal that names the operation, the literal command and the missing list and is never retried.",
 		WhatItDoesNotProve: "That an admitted unit action succeeds on the admitted operating system: the container has no systemd as init and the dispatched control fails on the absent binary, so no unit start, stop or restart is proved here; the container's sudo build, defaults and listpw behaviour are not those of an admitted EL8 or EL9 host, and no accepted-estate privilege case is claimed.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),

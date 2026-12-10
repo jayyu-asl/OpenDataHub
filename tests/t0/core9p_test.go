@@ -390,9 +390,15 @@ func zkT0AgentCredentials(t *testing.T) string {
 	if !declared {
 		t.Fatalf("the emitted lists carry no agent's list")
 	}
+	controls, installations := 0, 0
 	for _, item := range list.Entries {
-		if item.Command.Command != entry.SystemctlPath {
-			t.Fatalf("the Agent's list admits %q, want only the unit control the agent is granted", item.Text())
+		switch item.Command.Command {
+		case entry.SystemctlPath:
+			controls++
+		case entry.InstallPath, entry.DnfPath, entry.GroupaddPath, entry.UseraddPath:
+			installations++
+		default:
+			t.Fatalf("the Agent's list admits %q, which is neither unit control nor installation", item.Text())
 		}
 	}
 	document, err := os.ReadFile(filepath.Join(t0Definitions, t0DefinitionID+".json"))
@@ -406,7 +412,8 @@ func zkT0AgentCredentials(t *testing.T) string {
 		}
 	}
 	return "the Agent (" + list.Account + ") holds no ZooKeeper principal, keytab or certificate: its emitted list carries " +
-		fmt.Sprint(len(list.Entries)) + " entries and every one is " + entry.SystemctlPath + " on a unit, and the shipped definition declares no keytab, certificate, passphrase or Kerberos identity"
+		fmt.Sprint(len(list.Entries)) + " entries, " + fmt.Sprint(controls) + " of them unit control and " +
+		fmt.Sprint(installations) + " of them installation and account creation, and no entry names a component binary, a keytab or a certificate, and the shipped definition declares no keytab, certificate, passphrase or Kerberos identity"
 }
 
 func runCORE9P(t *testing.T) {

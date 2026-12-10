@@ -117,7 +117,7 @@ func Emit(manifest rolemanifest.Manifest, resolve Resolver) (Emitted, error) {
 		seen:     make(map[string]bool),
 		lists:    make(map[string][]Entry, 2),
 	}
-	if err := b.managerList(); err != nil {
+	if err := b.installation(); err != nil {
 		return Emitted{}, err
 	}
 	if err := b.agentList(); err != nil {
@@ -187,6 +187,11 @@ func (b *builder) add(key string, command entry.Entry) {
 	b.lists[key] = append(b.lists[key], Entry{Command: command})
 }
 
+func (b *builder) addInstallation(command entry.Entry) {
+	b.add(rolemanifest.Manager, command)
+	b.add(rolemanifest.Agent, command)
+}
+
 func (b *builder) root(name string) (string, error) {
 	path, declared := b.manifest.Roots.Get(name)
 	if !declared {
@@ -195,7 +200,7 @@ func (b *builder) root(name string) (string, error) {
 	return path, nil
 }
 
-func (b *builder) managerList() error {
+func (b *builder) installation() error {
 	for _, family := range b.manifest.Families {
 		if err := b.familyInstallation(family); err != nil {
 			return err
@@ -284,7 +289,7 @@ func (b *builder) payloadInstallation() error {
 		base := bundle.PayloadRoot + "/" + bundle.Identity
 
 		for _, role := range b.manifest.ArtifactRoles(artifact.ID) {
-			b.add(rolemanifest.Manager, entry.Entry{
+			b.addInstallation(entry.Entry{
 				Command: entry.InstallPath,
 				Arguments: []string{
 					"-m", ConfigurationMode, base + "/etc/*", b.manifest.ConfigurationPath(artifact.ID, role) + "/",
@@ -292,7 +297,7 @@ func (b *builder) payloadInstallation() error {
 				Note: fmt.Sprintf("Installs the role configuration shipped by the %s bundle into the configuration directory of the %s role.", bundle.Identity, role),
 			})
 		}
-		b.add(rolemanifest.Manager, entry.Entry{
+		b.addInstallation(entry.Entry{
 			Command: entry.InstallPath,
 			Arguments: []string{
 				"-m", ConfigurationMode, base + "/systemd/*", units + "/",
@@ -304,14 +309,14 @@ func (b *builder) payloadInstallation() error {
 }
 
 func (b *builder) unitInstallation() error {
-	b.add(rolemanifest.Manager, entry.Entry{
+	b.addInstallation(entry.Entry{
 		Command:   entry.SystemctlPath,
 		Arguments: []string{"daemon-reload"},
-		Note:      "Reloads the unit files the manager has just installed.",
+		Note:      "Reloads the unit files that have just been installed.",
 	})
 
 	for _, pattern := range b.manifest.RoleInstancePatterns() {
-		b.add(rolemanifest.Manager, entry.Entry{
+		b.addInstallation(entry.Entry{
 			Command:   entry.SystemctlPath,
 			Arguments: []string{"enable", pattern.Unit},
 			Note:      fmt.Sprintf("Enables every installed %s unit so that it starts with the host.", pattern.Role),
@@ -332,7 +337,7 @@ func (b *builder) unitInstallation() error {
 				if err != nil {
 					return err
 				}
-				b.add(rolemanifest.Manager, enableUnit(unit))
+				b.addInstallation(enableUnit(unit))
 			}
 		}
 	}
@@ -365,10 +370,10 @@ func (b *builder) packageInstallation() error {
 		if wildcard.Position != rolemanifest.PositionOfflineRepositoryInstall {
 			continue
 		}
-		if wildcard.Account != rolemanifest.Manager {
+		if wildcard.Account != rolemanifest.Manager && wildcard.Account != rolemanifest.Agent {
 			return refuse(RuleForbiddenAccount, "the offline repository install is declared for the account %q", wildcard.Account)
 		}
-		b.add(rolemanifest.Manager, entry.Entry{
+		b.addInstallation(entry.Entry{
 			Command: entry.DnfPath,
 			Arguments: []string{
 				"-y", "--disablerepo=*", "--enablerepo=" + b.manifest.OfflineRepository, "install", "*",
@@ -407,13 +412,13 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 	}
 	homePath := home + "/" + family.Account
 
-	b.add(rolemanifest.Manager, entry.Entry{
+	b.addInstallation(entry.Entry{
 		Command:   entry.GroupaddPath,
 		Arguments: []string{"--system", family.Group},
 		Note:      fmt.Sprintf("Creates the %s system group when it is absent.", family.Group),
 	})
 
-	b.add(rolemanifest.Manager, entry.Entry{
+	b.addInstallation(entry.Entry{
 		Command: entry.UseraddPath,
 		Arguments: []string{
 			"--system", "--no-create-home", "--gid", family.Group,
@@ -426,18 +431,18 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 		path := b.manifest.ConfigurationPath(family.Artifact, role.Role)
 		directory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryConfiguration, family.Account, family.Group), path)
 		directory.Note = fmt.Sprintf("Creates the configuration directory %s of the %s role %s, owned by root so that no role account can rewrite its own configuration.", path, family.Family, role.Role)
-		b.add(rolemanifest.Manager, directory)
+		b.addInstallation(directory)
 	}
 
 	logPath := b.manifest.LogPath(family.Account)
 	logDirectory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryLog, family.Account, family.Group), logPath)
 	logDirectory.Note = fmt.Sprintf("Creates the local log directory %s of the %s family, owned by %s.", logPath, family.Family, family.Account)
-	b.add(rolemanifest.Manager, logDirectory)
+	b.addInstallation(logDirectory)
 
 	if family.HomeRequired {
 		home := HomeEntry(family.Account, family.Group, homePath)
 		home.Note = fmt.Sprintf("Creates the home directory %s of %s once, when the account is created.", homePath, family.Account)
-		b.add(rolemanifest.Manager, home)
+		b.addInstallation(home)
 	}
 	return nil
 }
@@ -445,14 +450,18 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 func (b *builder) configurationDistribution() error {
 	for _, family := range b.manifest.Families {
 		for _, role := range family.Roles {
+			directory := b.manifest.ConfigurationPath(family.Artifact, role.Role)
 			for _, file := range role.ConfigurationFiles {
-				b.add(rolemanifest.Manager, entry.Entry{
+				if !strings.HasPrefix(file.Path, directory+"/") {
+					return refuse(RuleForbiddenDestination, "the configuration file %s of the %s role is outside its declared configuration directory %s", file.Path, role.Role, directory)
+				}
+				b.addInstallation(entry.Entry{
 					Command: entry.InstallPath,
 					Arguments: []string{
 						"-m", file.Mode, "-o", file.Owner, "-g", file.Group,
 						b.manifest.ConfigurationStagingPath(family.Family, role.Role, file.Path), file.Path,
 					},
-					Note: fmt.Sprintf("Installs the rendered %s of the %s role from the literal staging path the manager wrote, so one configuration change carries no wildcard.", file.Path, role.Role),
+					Note: fmt.Sprintf("Installs the rendered %s of the %s role from its literal staging path, so one configuration change carries no wildcard.", file.Path, role.Role),
 				})
 			}
 		}

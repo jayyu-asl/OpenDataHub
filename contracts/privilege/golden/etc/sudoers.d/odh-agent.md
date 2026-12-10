@@ -2,6 +2,77 @@
 #
 # One line per entry in /etc/sudoers.d/odh-agent, in the same order.
 
+- `/usr/sbin/groupadd --system odh-airflow` — Creates the odh-airflow system group when it is absent.
+- `/usr/sbin/useradd --system --no-create-home --gid odh-airflow --home-dir /var/lib/odh-airflow --shell /sbin/nologin odh-airflow` — Creates the odh-airflow system account with home /var/lib/odh-airflow and no login shell when it is absent.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/airflow/airflow-scheduler/conf` — Creates the configuration directory /etc/airflow/airflow-scheduler/conf of the airflow role airflow-scheduler, owned by root so that no role account can rewrite its own configuration.
+- `/usr/bin/install -d -m 0750 -o odh-airflow -g odh-airflow /var/log/odh-airflow` — Creates the local log directory /var/log/odh-airflow of the airflow family, owned by odh-airflow.
+- `/usr/sbin/groupadd --system odh-hdfs` — Creates the odh-hdfs system group when it is absent.
+- `/usr/sbin/useradd --system --no-create-home --gid odh-hdfs --home-dir /var/lib/odh-hdfs --shell /sbin/nologin odh-hdfs` — Creates the odh-hdfs system account with home /var/lib/odh-hdfs and no login shell when it is absent.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/namenode/conf` — Creates the configuration directory /etc/hadoop/namenode/conf of the hdfs role namenode, owned by root so that no role account can rewrite its own configuration.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/journalnode/conf` — Creates the configuration directory /etc/hadoop/journalnode/conf of the hdfs role journalnode, owned by root so that no role account can rewrite its own configuration.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/datanode/conf` — Creates the configuration directory /etc/hadoop/datanode/conf of the hdfs role datanode, owned by root so that no role account can rewrite its own configuration.
+- `/usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/log/odh-hdfs` — Creates the local log directory /var/log/odh-hdfs of the hdfs family, owned by odh-hdfs.
+- `/usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/lib/odh-hdfs` — Creates the home directory /var/lib/odh-hdfs of odh-hdfs once, when the account is created.
+- `/usr/sbin/groupadd --system odh-hms` — Creates the odh-hms system group when it is absent.
+- `/usr/sbin/useradd --system --no-create-home --gid odh-hms --home-dir /var/lib/odh-hms --shell /sbin/nologin odh-hms` — Creates the odh-hms system account with home /var/lib/odh-hms and no login shell when it is absent.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/hive/hive-metastore/conf` — Creates the configuration directory /etc/hive/hive-metastore/conf of the hive role hive-metastore, owned by root so that no role account can rewrite its own configuration.
+- `/usr/bin/install -d -m 0750 -o odh-hms -g odh-hms /var/log/odh-hms` — Creates the local log directory /var/log/odh-hms of the hive family, owned by odh-hms.
+- `/usr/sbin/groupadd --system odh-ranger` — Creates the odh-ranger system group when it is absent.
+- `/usr/sbin/useradd --system --no-create-home --gid odh-ranger --home-dir /var/lib/odh-ranger --shell /sbin/nologin odh-ranger` — Creates the odh-ranger system account with home /var/lib/odh-ranger and no login shell when it is absent.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/ranger/ranger-admin/conf` — Creates the configuration directory /etc/ranger/ranger-admin/conf of the ranger role ranger-admin, owned by root so that no role account can rewrite its own configuration.
+- `/usr/bin/install -d -m 0750 -o odh-ranger -g odh-ranger /var/log/odh-ranger` — Creates the local log directory /var/log/odh-ranger of the ranger family, owned by odh-ranger.
+- `/usr/sbin/groupadd --system odh-trino` — Creates the odh-trino system group when it is absent.
+- `/usr/sbin/useradd --system --no-create-home --gid odh-trino --home-dir /var/lib/odh-trino --shell /sbin/nologin odh-trino` — Creates the odh-trino system account with home /var/lib/odh-trino and no login shell when it is absent.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/trino/trino-worker/conf` — Creates the configuration directory /etc/trino/trino-worker/conf of the trino role trino-worker, owned by root so that no role account can rewrite its own configuration.
+- `/usr/bin/install -d -m 0750 -o odh-trino -g odh-trino /var/log/odh-trino` — Creates the local log directory /var/log/odh-trino of the trino family, owned by odh-trino.
+- `/usr/sbin/groupadd --system odh-yarn` — Creates the odh-yarn system group when it is absent.
+- `/usr/sbin/useradd --system --no-create-home --gid odh-yarn --home-dir /var/lib/odh-yarn --shell /sbin/nologin odh-yarn` — Creates the odh-yarn system account with home /var/lib/odh-yarn and no login shell when it is absent.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/resourcemanager/conf` — Creates the configuration directory /etc/hadoop/resourcemanager/conf of the yarn role resourcemanager, owned by root so that no role account can rewrite its own configuration.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/nodemanager/conf` — Creates the configuration directory /etc/hadoop/nodemanager/conf of the yarn role nodemanager, owned by root so that no role account can rewrite its own configuration.
+- `/usr/bin/install -d -m 0750 -o odh-yarn -g odh-yarn /var/log/odh-yarn` — Creates the local log directory /var/log/odh-yarn of the yarn family, owned by odh-yarn.
+- `/usr/bin/install -d -m 0750 -o odh-yarn -g odh-yarn /var/lib/odh-yarn` — Creates the home directory /var/lib/odh-yarn of odh-yarn once, when the account is created.
+- `/usr/sbin/groupadd --system odh-zookeeper` — Creates the odh-zookeeper system group when it is absent.
+- `/usr/sbin/useradd --system --no-create-home --gid odh-zookeeper --home-dir /var/lib/odh-zookeeper --shell /sbin/nologin odh-zookeeper` — Creates the odh-zookeeper system account with home /var/lib/odh-zookeeper and no login shell when it is absent.
+- `/usr/bin/install -d -m 0755 -o root -g root /etc/zookeeper/zookeeper-voter/conf` — Creates the configuration directory /etc/zookeeper/zookeeper-voter/conf of the zookeeper role zookeeper-voter, owned by root so that no role account can rewrite its own configuration.
+- `/usr/bin/install -d -m 0750 -o odh-zookeeper -g odh-zookeeper /var/log/odh-zookeeper` — Creates the local log directory /var/log/odh-zookeeper of the zookeeper family, owned by odh-zookeeper.
+- `/usr/bin/install -m 0644 -o root -g root /var/lib/odh-manager/bootstrap/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg /etc/zookeeper/zookeeper-voter/conf/zoo.cfg` — Installs the rendered /etc/zookeeper/zookeeper-voter/conf/zoo.cfg of the zookeeper-voter role from its literal staging path, so one configuration change carries no wildcard.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/namenode/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the namenode role.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/journalnode/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the journalnode role.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/datanode/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the datanode role.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/resourcemanager/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the resourcemanager role.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/nodemanager/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the nodemanager role.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/systemd/* /etc/systemd/system/` — Installs the unit files shipped by the hadoop-3.5.0 bundle into /etc/systemd/system.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/zookeeper-3.10.0/etc/* /etc/zookeeper/zookeeper-voter/conf/` — Installs the role configuration shipped by the zookeeper-3.10.0 bundle into the configuration directory of the zookeeper-voter role.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/zookeeper-3.10.0/systemd/* /etc/systemd/system/` — Installs the unit files shipped by the zookeeper-3.10.0 bundle into /etc/systemd/system.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/hive-4.2.1/etc/* /etc/hive/hive-metastore/conf/` — Installs the role configuration shipped by the hive-4.2.1 bundle into the configuration directory of the hive-metastore role.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/hive-4.2.1/systemd/* /etc/systemd/system/` — Installs the unit files shipped by the hive-4.2.1 bundle into /etc/systemd/system.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/ranger-2.9.0/etc/* /etc/ranger/ranger-admin/conf/` — Installs the role configuration shipped by the ranger-2.9.0 bundle into the configuration directory of the ranger-admin role.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/ranger-2.9.0/systemd/* /etc/systemd/system/` — Installs the unit files shipped by the ranger-2.9.0 bundle into /etc/systemd/system.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/trino-484/etc/* /etc/trino/trino-worker/conf/` — Installs the role configuration shipped by the trino-484 bundle into the configuration directory of the trino-worker role.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/trino-484/systemd/* /etc/systemd/system/` — Installs the unit files shipped by the trino-484 bundle into /etc/systemd/system.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/airflow-3.4.0/etc/* /etc/airflow/airflow-scheduler/conf/` — Installs the role configuration shipped by the airflow-3.4.0 bundle into the configuration directory of the airflow-scheduler role.
+- `/usr/bin/install -m 0644 /opt/odh/bundles/airflow-3.4.0/systemd/* /etc/systemd/system/` — Installs the unit files shipped by the airflow-3.4.0 bundle into /etc/systemd/system.
+- `/usr/bin/systemctl daemon-reload` — Reloads the unit files that have just been installed.
+- `/usr/bin/systemctl enable odh-datanode-*.service` — Enables every installed datanode unit so that it starts with the host.
+- `/usr/bin/systemctl enable odh-trino-worker-*.service` — Enables every installed trino-worker unit so that it starts with the host.
+- `/usr/bin/systemctl enable odh-nodemanager-*.service` — Enables every installed nodemanager unit so that it starts with the host.
+- `/usr/bin/systemctl enable odh-airflow-scheduler-af-sch1.service` — Enables the installed unit odh-airflow-scheduler-af-sch1.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-airflow-scheduler-af-sch2.service` — Enables the installed unit odh-airflow-scheduler-af-sch2.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-namenode-nn1.service` — Enables the installed unit odh-namenode-nn1.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-namenode-nn2.service` — Enables the installed unit odh-namenode-nn2.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-journalnode-jn1.service` — Enables the installed unit odh-journalnode-jn1.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-journalnode-jn2.service` — Enables the installed unit odh-journalnode-jn2.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-journalnode-jn3.service` — Enables the installed unit odh-journalnode-jn3.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-hive-metastore-hms1.service` — Enables the installed unit odh-hive-metastore-hms1.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-hive-metastore-hms2.service` — Enables the installed unit odh-hive-metastore-hms2.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-ranger-admin-rng1.service` — Enables the installed unit odh-ranger-admin-rng1.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-ranger-admin-rng2.service` — Enables the installed unit odh-ranger-admin-rng2.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-resourcemanager-rm1.service` — Enables the installed unit odh-resourcemanager-rm1.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-resourcemanager-rm2.service` — Enables the installed unit odh-resourcemanager-rm2.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-zookeeper-voter-zk1.service` — Enables the installed unit odh-zookeeper-voter-zk1.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-zookeeper-voter-zk2.service` — Enables the installed unit odh-zookeeper-voter-zk2.service so that it starts with the host.
+- `/usr/bin/systemctl enable odh-zookeeper-voter-zk3.service` — Enables the installed unit odh-zookeeper-voter-zk3.service so that it starts with the host.
+- `/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *` — Installs packages from the signed offline repository odh-offline with every other repository disabled.
 - `/usr/bin/systemctl start odh-airflow-scheduler-af-sch1.service` — Starts odh-airflow-scheduler-af-sch1.service, which runs as the odh-airflow account its own unit declares.
 - `/usr/bin/systemctl stop odh-airflow-scheduler-af-sch1.service` — Stops odh-airflow-scheduler-af-sch1.service, which runs as the odh-airflow account its own unit declares.
 - `/usr/bin/systemctl restart odh-airflow-scheduler-af-sch1.service` — Restarts odh-airflow-scheduler-af-sch1.service, which runs as the odh-airflow account its own unit declares.

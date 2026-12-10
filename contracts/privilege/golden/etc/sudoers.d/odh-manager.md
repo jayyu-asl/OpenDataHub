@@ -41,7 +41,7 @@
 - `/usr/bin/install -d -m 0755 -o root -g root /etc/odh-agent/conf` — Creates the agent configuration directory /etc/odh-agent/conf, owned by root so that only the manager writes into it.
 - `/usr/bin/install -d -m 0755 -o root -g root /etc/odh-agent/ca` — Creates the agent configuration directory /etc/odh-agent/ca, owned by root so that only the manager writes into it.
 - `/usr/bin/install -d -m 0750 -o odh-agent -g odh-agent /var/log/odh-agent` — Creates the local log directory /var/log/odh-agent of the agent role, owned by odh-agent.
-- `/usr/bin/install -m 0644 -o root -g root /var/lib/odh-manager/bootstrap/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg /etc/zookeeper/zookeeper-voter/conf/zoo.cfg` — Installs the rendered /etc/zookeeper/zookeeper-voter/conf/zoo.cfg of the zookeeper-voter role from the literal staging path the manager wrote, so one configuration change carries no wildcard.
+- `/usr/bin/install -m 0644 -o root -g root /var/lib/odh-manager/bootstrap/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg /etc/zookeeper/zookeeper-voter/conf/zoo.cfg` — Installs the rendered /etc/zookeeper/zookeeper-voter/conf/zoo.cfg of the zookeeper-voter role from its literal staging path, so one configuration change carries no wildcard.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/namenode/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the namenode role.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/journalnode/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the journalnode role.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/datanode/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the datanode role.
@@ -58,7 +58,7 @@
 - `/usr/bin/install -m 0644 /opt/odh/bundles/trino-484/systemd/* /etc/systemd/system/` — Installs the unit files shipped by the trino-484 bundle into /etc/systemd/system.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/airflow-3.4.0/etc/* /etc/airflow/airflow-scheduler/conf/` — Installs the role configuration shipped by the airflow-3.4.0 bundle into the configuration directory of the airflow-scheduler role.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/airflow-3.4.0/systemd/* /etc/systemd/system/` — Installs the unit files shipped by the airflow-3.4.0 bundle into /etc/systemd/system.
-- `/usr/bin/systemctl daemon-reload` — Reloads the unit files the manager has just installed.
+- `/usr/bin/systemctl daemon-reload` — Reloads the unit files that have just been installed.
 - `/usr/bin/systemctl enable odh-datanode-*.service` — Enables every installed datanode unit so that it starts with the host.
 - `/usr/bin/systemctl enable odh-trino-worker-*.service` — Enables every installed trino-worker unit so that it starts with the host.
 - `/usr/bin/systemctl enable odh-nodemanager-*.service` — Enables every installed nodemanager unit so that it starts with the host.

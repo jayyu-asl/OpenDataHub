@@ -115,21 +115,27 @@ func TestManagementRolesAreAbsentFromTheAgentsList(t *testing.T) {
 	list := listFor(t, emitted, rolemanifest.Agent)
 
 	managementUnits := make(map[string]bool, len(manifest.ManagementRoles))
+	managementDirectories := make(map[string]bool, len(manifest.ManagementRoles)*3)
 	for _, management := range manifest.ManagementRoles {
 		managementUnits["odh-"+management.Role+".service"] = true
+		for _, path := range management.Directories {
+			managementDirectories[path] = true
+		}
+		managementDirectories[manifest.LogPath(management.Account)] = true
+		managementDirectories[manifest.LogPath(manifest.Accounts[rolemanifest.Manager].Name)] = true
 	}
 
 	for _, item := range list.Entries {
-		if item.Command.Command != "/usr/bin/systemctl" {
-			t.Fatalf("the agent's list carries an installation command: %q", item.Text())
-		}
 		for _, argument := range item.Command.Arguments {
 			if managementUnits[argument] {
 				t.Fatalf("the agent's list carries the unit of a management role: %q", item.Text())
 			}
+			if managementDirectories[argument] {
+				t.Fatalf("the agent's list carries a management-plane directory: %q", item.Text())
+			}
 		}
-		if item.Command.Arguments[0] == "enable" || item.Command.Arguments[0] == "daemon-reload" {
-			t.Fatalf("the agent's list carries an installation verb: %q", item.Text())
+		if strings.Contains(item.Text(), manifest.Bootstrap.Agent.EnrollmentUnit) {
+			t.Fatalf("the agent's list carries the enrollment the manager performs: %q", item.Text())
 		}
 	}
 }
@@ -285,7 +291,7 @@ func TestEveryEmittedWildcardArgumentIsADeclaredShapeAndNoOtherIsEmitted(t *test
 				}
 				wildcards++
 				if argument == "*" {
-					if item.Command.Command != "/usr/bin/dnf" || list.Account != "odh-manager" {
+					if item.Command.Command != "/usr/bin/dnf" {
 						t.Fatalf("a bare wildcard is granted outside the offline repository install: %q", item.Text())
 					}
 					continue
