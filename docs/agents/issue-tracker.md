@@ -6,6 +6,7 @@ Release specs and decision tickets for this repo live as GitHub issues. The cons
 
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
 - **Read an issue**: `gh issue view <number> --comments`, filtering comments by `jq` and also fetching labels.
+- **Read dependencies**: `gh issue view <number> --json blockedBy` prints `{"nodes":[…],"totalCount":N}`, so iterate `.blockedBy.nodes[]`. Print a nested field's shape with `jq 'keys'` before indexing it — `.[]` over that object yields the array and the count, and `.number` then fails with `expected an object but got: array`.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
