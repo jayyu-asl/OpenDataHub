@@ -116,9 +116,33 @@ func (c *zkT0Container) write(t *testing.T, path, content string) {
 
 type zkT0Target struct {
 	container *zkT0Container
+	actuators map[string][]string
+}
+
+func zkT0Actuators(declaration definition.Definition) map[string][]string {
+	role, declared := declaration.Role(zkT0Role)
+	if !declared {
+		return nil
+	}
+	actuators := map[string][]string{}
+	for _, action := range role.Actions {
+		for _, instance := range action.Instances {
+			argv := []string{zkT0Payload + "/" + action.Actuator.Executable}
+			for _, argument := range action.Actuator.Arguments {
+				argv = append(argv, strings.ReplaceAll(argument, definition.InstancePlaceholder, instance))
+			}
+			actuators[effect.ActuatorActionUnitName(declaration.ID, action.ID, instance)] = argv
+		}
+	}
+	return actuators
 }
 
 func (t zkT0Target) Run(ctx context.Context, argv []string, stdin []byte) (adapter.Result, error) {
+	if len(argv) == 3 && argv[0] == entry.SystemctlPath && argv[1] == "start" {
+		if unit, declared := t.actuators[argv[2]]; declared {
+			argv = append([]string{"/usr/sbin/runuser", "-u", zkT0RoleAccount, "--"}, unit...)
+		}
+	}
 	arguments := []string{"exec"}
 	if stdin != nil {
 		arguments = append(arguments, "-i")
@@ -466,7 +490,7 @@ func runCORE9P(t *testing.T) {
 				Adapters:    adapters,
 				DB:          parts.DB,
 				Target: func(context.Context, inventory.Host, string) (adapter.Target, error) {
-					return zkT0Target{container: container}, nil
+					return zkT0Target{container: container, actuators: zkT0Actuators(declaration)}, nil
 				},
 			})
 			if err != nil {
