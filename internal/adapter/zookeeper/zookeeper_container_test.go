@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -38,11 +39,37 @@ type container struct {
 type containerTarget struct {
 	container string
 	commands  []string
+	accounts  map[string]string
+}
+
+func componentAccounts(t *testing.T) map[string]string {
+	t.Helper()
+
+	manifest, err := rolemanifest.Load("../../../contracts/roles/starter-set.json", "../../../contracts/roles/role-manifest.schema.json")
+	if err != nil {
+		t.Fatalf("load the role manifest: %v", err)
+	}
+	commands, err := privilege.DeclaredCommands(manifest)
+	if err != nil {
+		t.Fatalf("derive the component commands the role manifest declares: %v", err)
+	}
+	accounts := map[string]string{}
+	for _, command := range commands {
+		if command.Artifact != zookeeper.Artifact {
+			continue
+		}
+		accounts[path.Base(command.Executable)+" "+strings.Join(command.Arguments, " ")] = command.RunAs
+	}
+	return accounts
 }
 
 func (t *containerTarget) Run(ctx context.Context, argv []string, stdin []byte) (adapter.Result, error) {
 	t.commands = append(t.commands, strings.Join(argv, " "))
-	arguments := append([]string{"exec", "-i", t.container}, argv...)
+	issued := argv
+	if account, declared := t.accounts[path.Base(argv[0])+" "+strings.Join(argv[1:], " ")]; declared {
+		issued = append([]string{"/usr/sbin/runuser", "-u", account, "--"}, argv...)
+	}
+	arguments := append([]string{"exec", "-i", t.container}, issued...)
 	return run(ctx, stdin, arguments...)
 }
 
@@ -195,7 +222,7 @@ func TestTheNativeActionRunsAsTheZooKeeperAccountAndTheEnsembleReportsTheQuota(t
 	c.start(t, "2")
 	c.start(t, "3")
 	a := newAdapter(t)
-	target := &containerTarget{container: c.name}
+	target := &containerTarget{container: c.name, accounts: componentAccounts(t)}
 
 	action := adapter.ActionRequest{
 		Request: request(adapter.OperationObserve, "zk1", nil),
@@ -224,8 +251,22 @@ func TestTheNativeActionRunsAsTheZooKeeperAccountAndTheEnsembleReportsTheQuota(t
 	if !strings.Contains(answer.Stdout+answer.Stderr, "count=1000") {
 		t.Fatalf("listquota does not show the quota the actuator set: %s%s", answer.Stdout, answer.Stderr)
 	}
-	if !strings.Contains(strings.Join(target.commands, "\n"), "runuser -u odh-zookeeper -- "+payloadRoot+"/bin/zkCli.sh -server 127.0.0.1:2181 setquota -n 1000 /") {
-		t.Fatalf("the literal command did not run as odh-zookeeper: %v", target.commands)
+	issued := strings.Join(target.commands, "\n")
+	for _, line := range []string{
+		payloadRoot + "/bin/zkCli.sh -server 127.0.0.1:2181 setquota -n 1000 /zookeeper",
+		payloadRoot + "/bin/zkCli.sh -server 127.0.0.1:2181 listquota /zookeeper",
+	} {
+		if !strings.Contains(issued, line) {
+			t.Fatalf("the adapter did not issue the literal command %q: %v", line, target.commands)
+		}
+	}
+	for _, named := range []string{"runuser", "odh-zookeeper", "-u "} {
+		if strings.Contains(issued, named) {
+			t.Fatalf("the adapter named %q in a command, which the entry carries instead: %v", named, target.commands)
+		}
+	}
+	if account := target.accounts["zkCli.sh -server 127.0.0.1:2181 listquota /zookeeper"]; account != "odh-zookeeper" {
+		t.Fatalf("the readback entry runs as %q, want the ZooKeeper role account", account)
 	}
 
 	c.write(t, instanceRoot+"/zk1"+configurationRelative+"/zoo.cfg", strings.Replace(zooConfiguration("1"), "clientPort=2181", "clientPort=2182", 1))
