@@ -132,6 +132,9 @@ type StepReport struct {
 	CommandDigest  string `json:"command_digest"`
 	Command        string `json:"command"`
 	MissingList    string `json:"missing_list"`
+	ExitStatus     int32  `json:"exit_status"`
+	Stdout         string `json:"stdout"`
+	Stderr         string `json:"stderr"`
 }
 
 type ActionRecord struct {
@@ -414,6 +417,9 @@ func (s *Service) advance(ctx context.Context, found deployment, target adapter.
 		report.ObservedState = reading.ObservedState
 		report.Satisfies = reading.Satisfies
 		report.EvidenceDigest = reading.EvidenceDigest
+		report.ExitStatus = reading.ExitStatus
+		report.Stdout = string(reading.Stdout)
+		report.Stderr = string(reading.Stderr)
 	} else {
 		report.Outcome = effect.OutcomeFailed
 		report.RefusalKind = refusal.kind

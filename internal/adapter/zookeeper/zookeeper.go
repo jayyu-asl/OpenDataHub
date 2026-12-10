@@ -221,6 +221,9 @@ func (a *Adapter) Drain(ctx context.Context, request adapter.Request, target ada
 	}
 
 	reading := observation(adapter.OperationDrain, action, effect.StateDrained)
+	reading.ExitStatus = int32(stopped.ExitCode)
+	reading.Stdout = []byte(stopped.Stdout)
+	reading.Stderr = []byte(stopped.Stderr)
 	reading.EvidenceDigest = digest(instance, configuration.source, strings.Join(before, ","), strings.Join(after, ","), stopped.Stdout)
 	return reading, nil
 }
