@@ -37,14 +37,14 @@ const (
 
 	stepRestart = "restart"
 
-	upsertDesired = `INSERT INTO configuration_instance_state (cluster_name, definition_id, definition_major, role, instance, host, version, desired, distributed, effective, report, pending_restart, change_id, distribute_operation, restart_operation, evidence_digest, updated_at)
+	upsertDesired = `INSERT INTO configuration_instance_state (cluster_name, definition_id, definition_major, role, instance, host_id, version, desired, distributed, effective, report, pending_restart, change_id, distribute_operation, restart_operation, evidence_digest, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (cluster_name, definition_id, definition_major, role, instance)
-DO UPDATE SET host = EXCLUDED.host, version = EXCLUDED.version, desired = EXCLUDED.desired, change_id = EXCLUDED.change_id, distribute_operation = EXCLUDED.distribute_operation, updated_at = EXCLUDED.updated_at`
+DO UPDATE SET host_id = EXCLUDED.host_id, version = EXCLUDED.version, desired = EXCLUDED.desired, change_id = EXCLUDED.change_id, distribute_operation = EXCLUDED.distribute_operation, updated_at = EXCLUDED.updated_at`
 
-	upsertDesiredMySQL = `INSERT INTO configuration_instance_state (cluster_name, definition_id, definition_major, role, instance, host, version, desired, distributed, effective, report, pending_restart, change_id, distribute_operation, restart_operation, evidence_digest, updated_at)
+	upsertDesiredMySQL = `INSERT INTO configuration_instance_state (cluster_name, definition_id, definition_major, role, instance, host_id, version, desired, distributed, effective, report, pending_restart, change_id, distribute_operation, restart_operation, evidence_digest, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON DUPLICATE KEY UPDATE host = VALUES(host), version = VALUES(version), desired = VALUES(desired), change_id = VALUES(change_id), distribute_operation = VALUES(distribute_operation), updated_at = VALUES(updated_at)`
+ON DUPLICATE KEY UPDATE host_id = VALUES(host_id), version = VALUES(version), desired = VALUES(desired), change_id = VALUES(change_id), distribute_operation = VALUES(distribute_operation), updated_at = VALUES(updated_at)`
 
 	refSeparator    = "/"
 	intentSucceeded = attempt.IntentCompleted
@@ -107,6 +107,7 @@ type session struct {
 type distributedState struct {
 	instance    string
 	host        string
+	hostID      string
 	distributed map[string]string
 	observed    map[string]string
 	effective   map[string]string
@@ -368,6 +369,7 @@ func (r *session) distribute(ctx context.Context, change Change, instance string
 	return distributedState{
 		instance:    instance,
 		host:        r.host.DNSName,
+		hostID:      r.host.HostID,
 		distributed: distributed,
 		observed:    observed,
 		effective:   effectiveOf(observed, report, true),
@@ -450,6 +452,7 @@ func (s *Service) recordDistributed(ctx context.Context, change Change, state di
 			role:            change.Role,
 			instance:        state.instance,
 			host:            state.host,
+			hostID:          state.hostID,
 			version:         change.Version,
 			changeID:        change.ChangeID,
 			expected:        state.distributed,

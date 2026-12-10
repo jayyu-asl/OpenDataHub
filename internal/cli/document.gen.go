@@ -1792,10 +1792,10 @@ var documentJSON = []byte(`{
                             "type": "string",
                             "format": "date-time"
                           },
-                          "approved_by": {
+                          "confirmed_by": {
                             "type": "string"
                           },
-                          "approved_at": {
+                          "confirmed_at": {
                             "oneOf": [
                               {
                                 "type": "string",
@@ -1838,8 +1838,8 @@ var documentJSON = []byte(`{
                           "state",
                           "change_id",
                           "detected_at",
-                          "approved_by",
-                          "approved_at",
+                          "confirmed_by",
+                          "confirmed_at",
                           "restore_operation_id",
                           "restored_at"
                         ]
@@ -2187,10 +2187,10 @@ var documentJSON = []byte(`{
                           "type": "string",
                           "format": "date-time"
                         },
-                        "approved_by": {
+                        "confirmed_by": {
                           "type": "string"
                         },
-                        "approved_at": {
+                        "confirmed_at": {
                           "oneOf": [
                             {
                               "type": "string",
@@ -2233,8 +2233,8 @@ var documentJSON = []byte(`{
                         "state",
                         "change_id",
                         "detected_at",
-                        "approved_by",
-                        "approved_at",
+                        "confirmed_by",
+                        "confirmed_at",
                         "restore_operation_id",
                         "restored_at"
                       ]
@@ -2442,6 +2442,9 @@ var documentJSON = []byte(`{
                           "instance": {
                             "type": "string"
                           },
+                          "host": {
+                            "type": "string"
+                          },
                           "key": {
                             "type": "string"
                           },
@@ -2471,6 +2474,7 @@ var documentJSON = []byte(`{
                           "definition_major",
                           "role",
                           "instance",
+                          "host",
                           "key",
                           "layer",
                           "value",
@@ -2615,6 +2619,9 @@ var documentJSON = []byte(`{
                     "instance": {
                       "type": "string"
                     },
+                    "host": {
+                      "type": "string"
+                    },
                     "key": {
                       "type": "string"
                     },
@@ -2644,6 +2651,7 @@ var documentJSON = []byte(`{
                     "definition_major",
                     "role",
                     "instance",
+                    "host",
                     "key",
                     "layer",
                     "value",
@@ -2770,6 +2778,9 @@ var documentJSON = []byte(`{
                     "instance": {
                       "type": "string"
                     },
+                    "host": {
+                      "type": "string"
+                    },
                     "key": {
                       "type": "string"
                     },
@@ -2799,6 +2810,7 @@ var documentJSON = []byte(`{
                     "definition_major",
                     "role",
                     "instance",
+                    "host",
                     "key",
                     "layer",
                     "value",
@@ -7444,7 +7456,7 @@ var documentJSON = []byte(`{
                     "host": {
                       "type": "string"
                     },
-                    "service": {
+                    "definition": {
                       "type": "string"
                     },
                     "role": {
@@ -7475,7 +7487,7 @@ var documentJSON = []byte(`{
                   "required": [
                     "cluster",
                     "host",
-                    "service",
+                    "definition",
                     "role",
                     "instance",
                     "state",

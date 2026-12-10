@@ -109,6 +109,7 @@ func sortedNames(params map[string]string) []string {
 type Instance struct {
 	Instance string
 	Host     string
+	HostID   string
 }
 
 type Values struct {

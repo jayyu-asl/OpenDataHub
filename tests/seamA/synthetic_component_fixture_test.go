@@ -92,6 +92,7 @@ func newComponentFixture(t *testing.T, db *store.DB) *componentFixture {
 		Target: func(context.Context, inventory.Host) (adapter.Target, error) {
 			return synthetic.LocalTarget{}, nil
 		},
+		DB: db,
 	})
 	if err != nil {
 		t.Fatalf("build the component service: %v", err)

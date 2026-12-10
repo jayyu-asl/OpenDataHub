@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
@@ -288,6 +289,10 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
+type rowQueryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 func (s *Service) scanChange(ctx context.Context, query string, args ...any) (Change, error) {
 	return scanChangeRow(s.db.SQL().QueryRowContext(ctx, query, args...))
 }
@@ -386,7 +391,7 @@ func (s *Service) prepare(ctx context.Context, input PreviewInput) (prepared, er
 }
 
 func (s *Service) placement(ctx context.Context, cluster string, role string) ([]Instance, error) {
-	query := store.Bind(s.engine, `SELECT i.instance, h.dns_name FROM host_intended_role i JOIN host h ON h.host_id = i.host_id
+	query := store.Bind(s.engine, `SELECT i.instance, h.host_id, h.dns_name FROM host_intended_role i JOIN host h ON h.host_id = i.host_id
 WHERE h.cluster_name = ? AND i.role = ? ORDER BY h.dns_name, i.instance`)
 	rows, err := s.db.SQL().QueryContext(ctx, query, cluster, role)
 	if err != nil {
@@ -397,7 +402,7 @@ WHERE h.cluster_name = ? AND i.role = ? ORDER BY h.dns_name, i.instance`)
 	instances := make([]Instance, 0)
 	for rows.Next() {
 		var instance Instance
-		if err := rows.Scan(&instance.Instance, &instance.Host); err != nil {
+		if err := rows.Scan(&instance.Instance, &instance.HostID, &instance.Host); err != nil {
 			return nil, fmt.Errorf("configuration: cannot read a placement: %w", err)
 		}
 		instances = append(instances, instance)
@@ -406,6 +411,19 @@ WHERE h.cluster_name = ? AND i.role = ? ORDER BY h.dns_name, i.instance`)
 		return nil, fmt.Errorf("configuration: cannot read the placement: %w", err)
 	}
 	return instances, nil
+}
+
+func (s *Service) hostIdentity(ctx context.Context, queryer rowQueryer, cluster string, dnsName string) (string, error) {
+	query := store.Bind(s.engine, `SELECT host_id FROM host WHERE cluster_name = ? AND dns_name = ?`)
+	var hostID string
+	err := queryer.QueryRowContext(ctx, query, cluster, dnsName).Scan(&hostID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", api.Deny(api.CodePreconditionFailed, map[string]string{"reason": ReasonHostNotPlaced, "host": dnsName})
+	}
+	if err != nil {
+		return "", fmt.Errorf("configuration: cannot read the host identity: %w", err)
+	}
+	return hostID, nil
 }
 
 func (s *Service) RenderedValues(ctx context.Context, cluster string, definitionID string, role string) (map[string]map[string]string, error) {
