@@ -58,7 +58,7 @@ func Admit(manifest rolemanifest.Manifest) Admission {
 	if err == nil {
 		admission.declared = commands
 	}
-	return admission.withDeclaredCommands().withPlacements(manifest).withInstallationEntries(manifest)
+	return admission.withDeclaredCommands().withFamilyInstallation(manifest).withPlacements(manifest).withInstallationEntries(manifest)
 }
 
 func unitControls(manifest rolemanifest.Manifest) []declaredControl {
@@ -113,6 +113,18 @@ func (a Admission) withInstallationEntries(manifest rolemanifest.Manifest) Admis
 		}
 		seen[item.Command.Text()] = true
 		admission.commands = append(admission.commands, Command{Entry: item.Command, Account: installed.Account})
+	}
+	return admission
+}
+
+func (a Admission) withFamilyInstallation(manifest rolemanifest.Manifest) Admission {
+	installation, err := DeclaredFamilyInstallation(manifest)
+	if err != nil {
+		return a
+	}
+	admission := a
+	for _, command := range installation {
+		admission.commands = append(admission.commands, Command{Entry: command, Account: admission.Account})
 	}
 	return admission
 }

@@ -250,8 +250,8 @@ func TestTheBoundTargetCarriesTheZookeeperInstallAndObserveAndRefusesTheActionIt
 	if !errors.As(err, &refused) {
 		t.Fatalf("the action error %v is not a policy refusal", err)
 	}
-	if refused.Command != routePayload+"/bin/zkCli.sh -server 127.0.0.1:2181 setquota -n 1000 /zookeeper" {
-		t.Fatalf("the refusal names %q, want the literal command the actuator runs", refused.Command)
+	if want := "/usr/bin/systemctl start " + effect.ActuatorActionUnitName(zookeeper.ID, "zookeeper-setquota", "zk1"); refused.Command != want {
+		t.Fatalf("the refusal names %q, want the actuator-unit control %q", refused.Command, want)
 	}
 	if refused.List != principalList {
 		t.Fatalf("the refusal names the list %q, want %q", refused.List, principalList)

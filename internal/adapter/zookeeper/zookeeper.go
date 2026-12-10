@@ -57,6 +57,7 @@ const (
 	dataDirectoryKey   = "dataDir"
 	serverPrefix       = "server."
 	stopVerb           = "stop"
+	startVerb          = "start"
 	stoppingBudget     = 15 * time.Second
 	stoppingPoll       = 250 * time.Millisecond
 )
@@ -267,7 +268,8 @@ func (a *Adapter) Action(ctx context.Context, request adapter.ActionRequest, tar
 		return adapter.Observation{}, a.refuseAction(request, CodeReadbackUndeclared, declared.ID)
 	}
 
-	actuated, err := target.Run(ctx, a.literalAction(declared, instance), nil)
+	unit := effect.ActuatorActionUnitName(ID, declared.ID, instance)
+	actuated, err := target.Run(ctx, entry.Systemctl(startVerb, unit).Argv(), nil)
 	if err != nil {
 		return adapter.Observation{}, a.refusedActionTarget(request, err)
 	}
@@ -293,6 +295,9 @@ func (a *Adapter) Action(ctx context.Context, request adapter.ActionRequest, tar
 		ActuatorState:  actuatorState,
 		CommandDigest:  digest(strings.Join(a.literalAction(declared, instance), " ")),
 		EvidenceDigest: digest(instance, configuration.source, fmt.Sprint(actuated.ExitCode), answer.Stdout, answer.Stderr),
+		ExitStatus:     int32(answer.ExitCode),
+		Stdout:         []byte(answer.Stdout),
+		Stderr:         []byte(answer.Stderr),
 	}
 	return reading, nil
 }

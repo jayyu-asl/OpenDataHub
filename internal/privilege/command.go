@@ -32,12 +32,12 @@ func (a Admission) Command(argv []string) (Command, bool) {
 	if !structuralArgv(argv) {
 		return Command{}, false
 	}
-	text := strings.Join(argv, " ")
 	for _, command := range a.commands {
-		if command.Entry.Text() == text && pinned(argv, command.Entry) {
+		if literalControl(command.Entry.Argv(), argv) {
 			return command, true
 		}
 	}
+	text := strings.Join(argv, " ")
 	for _, command := range a.commands {
 		if sudoers.Admits([]string{command.Entry.Text()}, text) && pinned(argv, command.Entry) {
 			return command, true
@@ -64,6 +64,18 @@ func (a Admission) withDeclaredCommands() Admission {
 		})
 	}
 	return admission
+}
+
+func literalControl(declared, argv []string) bool {
+	if len(declared) != len(argv) {
+		return false
+	}
+	for index := range declared {
+		if declared[index] != argv[index] {
+			return false
+		}
+	}
+	return !strings.ContainsAny(strings.Join(argv, " "), "*?[")
 }
 
 func pinned(argv []string, subject entry.Entry) bool {

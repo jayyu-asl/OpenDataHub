@@ -258,6 +258,31 @@ func copyManagementRoles(roles []rolemanifest.ManagementRole) []rolemanifest.Man
 	return copied
 }
 
+func TestTheAdmissionRunsTheDeclaredDirectoryCreationAndNothingElse(t *testing.T) {
+	manifest := starterSet(t)
+	admission := privilege.Admit(manifest)
+
+	for _, family := range manifest.Families {
+		for _, role := range family.Roles {
+			directory := privilege.DirectoryEntry(privilege.DirectoryPlacementOf(rolemanifest.DirectoryConfiguration, family.Account, family.Group), manifest.ConfigurationPath(family.Artifact, role.Role))
+			if command, admitted := admission.Command(directory.Argv()); !admitted {
+				t.Fatalf("the configuration directory %q was refused", directory.Text())
+			} else if command.Account != agentAccount {
+				t.Fatalf("command account = %q, want the list %q", command.Account, agentAccount)
+			}
+		}
+		logDirectory := privilege.DirectoryEntry(privilege.DirectoryPlacementOf(rolemanifest.DirectoryLog, family.Account, family.Group), manifest.LogPath(family.Account))
+		if _, admitted := admission.Command(logDirectory.Argv()); !admitted {
+			t.Fatalf("the log directory %q was refused", logDirectory.Text())
+		}
+	}
+
+	undeclared := privilege.DirectoryEntry(privilege.DirectoryPlacementOf(rolemanifest.DirectoryConfiguration, "root", "root"), "/etc/undeclared")
+	if command, admitted := admission.Command(undeclared.Argv()); admitted {
+		t.Fatalf("an undeclared directory was admitted through %q", command.Entry.Text())
+	}
+}
+
 func TestTheConfigurationPlacementEntriesBelongToTheAgentsListAlone(t *testing.T) {
 	manifest := starterSet(t)
 	emitted := emit(t, manifest)

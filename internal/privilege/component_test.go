@@ -188,9 +188,14 @@ func TestTheAdapterNamesNoAccountInAnyCommand(t *testing.T) {
 	}
 
 	for _, command := range host.commands {
-		for _, named := range []string{"runuser", "odh-zookeeper", "odh-agent", "-u "} {
+		for _, named := range []string{"runuser", "-u "} {
 			if strings.Contains(command, named) {
 				t.Fatalf("the adapter named %q in %q, which the entry carries instead", named, command)
+			}
+		}
+		for _, field := range strings.Fields(command) {
+			if field == zookeeperRoleAccount || field == agentAccount {
+				t.Fatalf("the adapter named the account %q as a run-as in %q, which the entry carries instead", field, command)
 			}
 		}
 	}
