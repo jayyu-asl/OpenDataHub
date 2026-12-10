@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync/atomic"
 
@@ -110,7 +109,7 @@ type Service struct {
 	roleSource   []byte
 	schemaSource []byte
 	target       TargetBinder
-	issued       atomic.Uint64
+	requests     atomic.Uint64
 }
 
 func New(opts Options) (*Service, error) {
@@ -208,11 +207,6 @@ func (s *Service) attribution(cluster string, principal api.Principal, correlati
 		CorrelationID:   correlationID,
 		ControllerEpoch: s.epochValue(),
 	}
-}
-
-func (s *Service) commandTarget(host inventory.Host, label string, principal api.Principal, correlationID string) adapter.Target {
-	issued := s.issued.Add(1)
-	return s.target(host, label+"/"+strconv.FormatUint(issued, 10), principal, correlationID)
 }
 
 func (s *Service) epochValue() int64 {
