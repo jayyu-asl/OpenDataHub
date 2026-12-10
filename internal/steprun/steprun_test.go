@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
@@ -169,5 +170,20 @@ func TestACoveredListingIsNoRefusal(t *testing.T) {
 	}
 	if !comparison.Covers() {
 		t.Fatalf("comparison = %+v, want the listing to cover the required entries", comparison)
+	}
+}
+
+func TestATargetsPolicyRefusalBecomesOneStepRefusal(t *testing.T) {
+	refused := &adapter.PolicyRefusal{Command: "/usr/bin/systemctl stop odh-zookeeper-voter-zk2.service", List: "odh-agent"}
+	step := PolicyRefused(refused)
+
+	if step.Outcome != effect.OutcomeFailed || step.RefusalKind != effect.RefusalPolicyRefused || !step.Stop {
+		t.Fatalf("step = %+v, want a stopping policy refusal", step)
+	}
+	if step.Command != refused.Command || step.MissingList != refused.List {
+		t.Fatalf("step = %+v, want the command and the list the target named", step)
+	}
+	if len(step.Missing) != 1 || step.Missing[0] != refused.Command {
+		t.Fatalf("step = %+v, want the refused command as the one missing entry", step)
 	}
 }

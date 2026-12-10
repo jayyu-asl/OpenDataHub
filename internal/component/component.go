@@ -16,6 +16,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -461,12 +462,13 @@ type refusal struct {
 func refusalOf(err error) *refusal {
 	var policy *adapter.PolicyRefusal
 	if errors.As(err, &policy) {
+		refused := steprun.PolicyRefused(policy)
 		return &refusal{
-			code:        effect.RefusalPolicyRefused,
-			kind:        effect.RefusalPolicyRefused,
+			code:        refused.RefusalKind,
+			kind:        refused.RefusalKind,
 			detail:      policy.Error(),
-			command:     policy.Command,
-			missingList: policy.List,
+			command:     refused.Command,
+			missingList: refused.MissingList,
 		}
 	}
 	var typed *adapter.Refusal
