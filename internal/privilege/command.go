@@ -38,6 +38,15 @@ func (a Admission) Command(argv []string) (Command, bool) {
 			return command, true
 		}
 	}
+	for _, declared := range a.declared {
+		if !declared.admits(argv, a.payload) {
+			continue
+		}
+		return Command{
+			Entry:   entry.Entry{Command: argv[0], Arguments: argv[1:], RunAs: declared.RunAs},
+			Account: a.Account,
+		}, true
+	}
 	return Command{}, false
 }
 

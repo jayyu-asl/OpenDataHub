@@ -241,11 +241,11 @@ The single privilege list of the manager account, generated from the role manife
 _Avoid_: per-host list, installer sudoers, the retired letter names ([ADR-0033](docs/adr/0033-the-two-host-accounts-are-the-manager-and-the-agent.md))
 
 **Agent's List**:
-The single privilege list of the agent account, generated from the role manifest and identical on every host of a Customer Deployment, granting routine unit control of data-plane and foundation roles and of the admitted actuator units.
+The single privilege list of the agent account, generated from the role manifest and identical on every host of a Customer Deployment, granting routine unit control of data-plane and foundation roles and of the admitted actuator units, and the component's own declared drain stop and native readback, each run as the role account its declaration names.
 _Avoid_: per-host list, agent sudoers, the retired letter names ([ADR-0033](docs/adr/0033-the-two-host-accounts-are-the-manager-and-the-agent.md))
 
 **Privilege Entry**:
-One literal command and argument vector a host account may run as root without a password, emitted from the role manifest into that account's list. The command the Agent executes is this entry, character for character.
+One literal command and argument vector a host account may run without a password, emitted from the role manifest into that account's list, as root unless the entry is the component's own command and names the role account as its run-as target. The command the Agent executes is this entry, character for character.
 _Avoid_: sudo rule, template, privileged helper
 
 **Effect Note**:

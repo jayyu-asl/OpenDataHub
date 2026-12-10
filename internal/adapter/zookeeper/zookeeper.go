@@ -32,20 +32,18 @@ const (
 	CodeConfigurationGone    = "configuration_absent"
 	CodeActionUnknown        = "action_unknown"
 	CodeActionPortNotLiteral = "action_port_not_literal"
+	CodeReadbackUndeclared   = "readback_undeclared"
 
 	payloadPlaceholder = "{payload}"
 	configArgument     = "--config"
 	myidFile           = "myid"
 
-	runUserPath    = "/usr/sbin/runuser"
 	installPath    = entry.InstallPath
 	catPath        = "/usr/bin/cat"
 	ncPath         = "/usr/bin/nc"
 	statPath       = "/usr/bin/stat"
 	testPath       = "/usr/bin/test"
-	quotaVerb      = "setquota"
 	quotaFlag      = "-n"
-	listQuotaVerb  = "listquota"
 	quotaCountMark = "count="
 
 	defaultPayloadRoot = "/opt/odh/bundles/zookeeper"
@@ -262,7 +260,11 @@ func (a *Adapter) Action(ctx context.Context, request adapter.ActionRequest, tar
 		return adapter.Observation{}, a.refuseAction(request, CodeActionPortNotLiteral, configuration.port())
 	}
 
-	actuated, err := a.asAccount(ctx, a.literalAction(declared, instance), target)
+	if declared.Readback == nil || len(declared.Readback.Arguments) == 0 {
+		return adapter.Observation{}, a.refuseAction(request, CodeReadbackUndeclared, declared.ID)
+	}
+
+	actuated, err := target.Run(ctx, a.literalAction(declared, instance), nil)
 	if err != nil {
 		return adapter.Observation{}, a.refusedActionTarget(request, err)
 	}
@@ -271,7 +273,7 @@ func (a *Adapter) Action(ctx context.Context, request adapter.ActionRequest, tar
 		actuatorState = effect.StateStopped
 	}
 
-	answer, err := a.asAccount(ctx, a.listQuota(declared), target)
+	answer, err := target.Run(ctx, a.readback(declared, instance), nil)
 	if err != nil {
 		return adapter.Observation{}, a.refusedActionTarget(request, err)
 	}
@@ -309,26 +311,9 @@ func (a *Adapter) literalAction(action definition.Action, instance string) []str
 	return line
 }
 
-func (a *Adapter) listQuota(action definition.Action) []string {
+func (a *Adapter) readback(action definition.Action, instance string) []string {
 	line := []string{a.payloadRoot + "/" + action.Actuator.Executable}
-	arguments := action.Actuator.Arguments
-	for index, argument := range arguments {
-		switch {
-		case argument == quotaVerb:
-			line = append(line, listQuotaVerb)
-		case argument == quotaFlag:
-			continue
-		case index > 0 && arguments[index-1] == quotaFlag:
-			continue
-		default:
-			line = append(line, argument)
-		}
-	}
-	return line
-}
-
-func (a *Adapter) asAccount(ctx context.Context, line []string, target adapter.Target) (adapter.Result, error) {
-	return target.Run(ctx, append([]string{runUserPath, "-u", a.role.Account.Name, "--"}, line...), nil)
+	return append(line, action.Readback.ArgumentsFor(instance)...)
 }
 
 func quotaOf(action definition.Action) string {

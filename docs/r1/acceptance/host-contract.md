@@ -13,7 +13,7 @@ What a managed host must look like, what the two host accounts may do, and the e
 
 The manager and the agent are distinct host accounts with independently scoped lists. The manager's list is never copied to the agent's ([ADR-0033](../../adr/0033-the-two-host-accounts-are-the-manager-and-the-agent.md)).
 
-Which entry belongs in which list follows the division of labour: the manager places, enables and controls the management plane; the agent operates the role units. An entry exists in exactly one list because one responsibility requires it. When a responsibility moves, its entries move with it and the reason is recorded. The two lists are not required to be disjoint by command text.
+Which entry belongs in which list follows the division of labour: the manager places, enables and controls the management plane; the agent operates the role units and runs the component's own declared commands as the role account. An entry exists in exactly one list because one responsibility requires it. When a responsibility moves, its entries move with it and the reason is recorded. The two lists are not required to be disjoint by command text.
 
 ## Two lists, one file each, the same on every host
 
@@ -41,7 +41,8 @@ Manager (the manager account on its host):
 Agent (the agent account, non-root):
 
 - Receives typed requests, changes the state of data-plane and foundation role units, runs the admitted role actuator units, and reports results and observations.
-- Never installs anything, never writes configuration or bundles, never runs a component binary, never holds a component principal.
+- Runs the component's own commands — the drain's stop and a native action's readback — as the role account their entries name, never as itself and never with a wrapper the adapter composed.
+- Never installs anything, never writes configuration or bundles, never chooses a component binary: the only component executables it may run are the entries that name them, and never holds a component principal.
 
 Neither process becomes a component. A component runs as its own account because its unit says so.
 
@@ -75,12 +76,17 @@ Both files ship in the handoff packet, reviewable once and stable across hosts.
 ### Generation rules
 
 1. One entry per command and argument vector. Wildcards are admitted only in the positions below; every other position is literal.
-2. Every entry in both lists runs as `(root)`, because every entry is either a host installation effect or `systemctl` unit control. A component's identity comes from its unit's `User=`, never from a sudoers run-as clause.
+2. An entry runs as `(root)` unless it is the component's own command. The drain's stop and a native action's readback are run-as entries: they name the role account their declaration carries, the rendered line carries it as its run-as target, and its effect note says which account runs it and why. Everything else is a host installation effect or `systemctl` unit control, and a component's identity for those comes from its unit's `User=`, never from a sudoers run-as clause.
 3. No `ALL` command token, no `sudo sh -c`, no `env`, no interpreter, no `find -exec`, and no caller-supplied executable path, destination root, keytab or account.
 4. File effects name a literal mode and owner; the only admitted source wildcard is a digest-verified bundle subtree, and the destination root is one of the admitted prefixes, never a caller-chosen path.
 5. Package entries use the signed offline repository, not a package name chosen at runtime.
 6. `check`-style probes need no entry: `findmnt`, `df`, `stat`, `systemctl show`, `journalctl` through group membership, REST reads and hashing are unprivileged.
 7. The generated files are verified with `visudo -c` before handoff.
+8. A run-as entry's executable is one literal path inside a digest-verified bundle, and its arguments are the ones the declaration names. The adapter that issues it composes them from the same declaration and names no account: it issues the argv, the entry supplies the run-as.
+
+### Admission and the versioned bundle directory
+
+The emitted line pins the exact versioned bundle directory — `<payload root>/<bundle directory>/<executable> <arguments>` — because review must read the real command. The Agent's admission is derived from the same declarations, and matches the declared shape rather than one directory name: the payload root the role manifest declares, one literal directory beneath it, the declared executable, exactly its arguments, run as the account the declaration names. The reviewed line stays the statement of what can execute, and the operating system is what enforces the line: a command whose bundle directory the emitted line does not pin is refused by `sudo`, recorded as `policy_refused` naming the command and the list, and never retried. There is no wildcard in an executable path and none in a component binary, on either list.
 
 ### Wildcard policy
 
@@ -105,7 +111,9 @@ The two lists belong to two accounts: the manager installs and controls manageme
 | Start, stop or restart a data-plane or foundation role | `systemctl` entry on the agent's list | The unit already declares its own `User=`; the Agent only changes unit state |
 | Start, stop or restart a management role — Manager, management database, single-active authority | `systemctl` entry on the manager's list | Authority is single-active; the Agent never moves it |
 | Package, account, directory, payload, configuration and unit installation | Literal entries on the manager's list | Host installation |
-| Native administrative action — planned NameNode or ResourceManager transition, safe-mode change, namespace save | **No sudo entry at all.** A role actuator unit runs the literal command as the role's own account | The action needs that service's superuser principal, keytab and local configuration; root has none of them, and the Agent is not that account |
+| Native administrative action — the actuation: planned NameNode or ResourceManager transition, safe-mode change, namespace save | **No sudo entry of its own.** The agent's list carries `systemctl start` and `stop` on the role's actuator unit, and the unit runs the literal command as the role's own account | The action needs that service's superuser principal, keytab and local configuration; root has none of them, and the Agent is not that account |
+| Native action readback, and the drain's withdrawal of a role instance | A **run-as entry** on the agent's list: the component's own executable inside its bundle, with the declared arguments, rendered `ALL=(<role account>)` | The answer and the withdrawal must be the component's own, so the entry names the account and the Agent runs it that way. The adapter issues the literal argv and names no account |
+| Running a component's own executable any other way | No entry | The only component executables on either list are the declared drain stop and readback, one entry each, run as the role account |
 | Reading unit state, health, metrics, logs and world-readable configuration | No entry | Unprivileged; see the collection table above |
 | Patroni switchover or failover | No entry | The Agent calls the local Patroni REST interface with mutual TLS |
 | Mount, capacity, unit-state and log probes | No entry | Unprivileged |
@@ -116,6 +124,7 @@ An action that must run with a component's identity is packaged as an **actuator
 
 - The unit file ships inside the signed bundle and is reviewed with it; the handoff packet lists one `ExecStart` line per actuator.
 - The Agent may only start or stop the unit. It passes no argument, selects no name and supplies no path, so the actuator's command cannot vary at runtime.
+- The readback that proves the effect is declared beside its actuator, in the same definition: the actuator's own executable with the arguments that report what the effect left behind. It runs as the role account through the agent's list entry, the adapter issues the literal argv, and the action's evidence is that answer rather than the actuator's exit status.
 - The same approval, fencing and audit rules apply as for any operation: the actuator is started as the effect of an approved record, and its exit status is evidence, not an outcome.
 - `kinit` needs no entry either: the actuator unit runs as the role account and uses that account's keytab and private credential cache.
 
@@ -178,7 +187,7 @@ Account, directory, payload and unit entries are repeated once per role and per 
 
 ## The agent's list — routine operation
 
-Shared by every host, granted to the non-root agent account. Unit state only:
+Shared by every host, granted to the non-root agent account. Unit state, and the component's own commands run as the role account:
 
 ```
 Defaults:odh-agent !requiretty
@@ -191,11 +200,15 @@ odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-hdfs-actuator@*.serv
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-hdfs-actuator@*.service
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-yarn-actuator@*.service
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-yarn-actuator@*.service
+odh-agent ALL=(odh-zookeeper) NOPASSWD: /opt/odh/bundles/zookeeper-3.10.0/bin/zkServer.sh --config /etc/zookeeper/zookeeper-voter/conf stop
+odh-agent ALL=(odh-zookeeper) NOPASSWD: /opt/odh/bundles/zookeeper-3.10.0/bin/zkCli.sh -server 127.0.0.1\:2181 listquota /zookeeper
 ```
 
-There is no `hdfs`, `yarn`, `kinit`, `patronictl` or other component binary on this list. Those run inside their own units, as their own accounts.
+Two run-as entries are the component's own commands: the drain's stop is the declared unit's own control script with its trailing verb replaced by `stop`, and the readback is the declared actuator's executable with the arguments that report what the effect left behind. Each names the role account its declaration carries, so the command runs inside that account's permissions and not as root. The adapter names no account and issues the literal argv; the entry supplies the run-as. `contracts/privilege/golden/etc/sudoers.d/odh-agent` is the complete emitted list, and its companion `.md` states, per entry, which account runs it and why.
 
-The agent's list never contains `dnf`, `useradd`, `groupadd`, `install`, `tar`, `systemctl enable`, `systemctl daemon-reload`, any write into `/etc/systemd/system`, an `/etc/<artifact>/` configuration directory or `/opt/odh/bundles`, or the unit of a management role.
+There is no general component repertoire on this list: no `hdfs`, `yarn`, `kinit`, `patronictl` or arbitrary component binary, and no `zkCli.sh setquota`. Everything a component does under its own identity runs inside an actuator unit or through the one declared readback entry, as its own account.
+
+The agent's list never contains `dnf`, `useradd`, `groupadd`, `install`, `tar`, `systemctl enable`, `systemctl daemon-reload`, an entry that writes into `/etc/systemd/system`, `/etc/<artifact>/` or `/opt/odh/bundles`, or the unit of a management role. The two run-as entries name a bundle executable and the declared configuration directory as arguments; neither writes anything, and neither reaches a directory the role manifest does not declare.
 
 ## Discovering what is missing
 
@@ -211,7 +224,7 @@ Close the gap means changing the shared list through review — never the Agent 
 
 - The shared list grants a family on every host. On a host that does not run the family the entry is inert — no unit, no configuration, no account — so the practical blast radius is the units present on that host. The coverage check and the manifest remain the record of intent, and management roles are absent from the agent's list by construction rather than by placement.
 - The package entry trusts the approved offline repository and the signed closure, not the argv: a compromised manager account may install any package the signed repository contains.
-- Starting an actuator is, in effect, acting with the role's identity for one fixed command. That is the admitted boundary: the command is literal, shipped with the bundle, reviewed with it, and cannot be parameterised by the Agent. Approval, fencing and audit stay in the operation record.
+- Starting an actuator, withdrawing an instance with the role's own control script, and reading a native action back are, in effect, acting with the role's identity for one fixed command each. That is the admitted boundary: each command is literal, shipped with the bundle, reviewed with it, and cannot be parameterised by the Agent. Approval, fencing and audit stay in the operation record.
 - A shared list cannot express an exception for one host. A shape that needs one gets its own reviewed addition to the list, not a per-host file.
 
 ### When a shape seems to need a per-host exception

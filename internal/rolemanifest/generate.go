@@ -171,11 +171,19 @@ func familyOf(declared definition.Definition) (Family, []NativeAction, error) {
 				Artifact:   declared.Artifact,
 				Executable: action.Actuator.Executable,
 				Arguments:  append([]string{}, action.Actuator.Arguments...),
+				Readback:   readbackOf(action),
 				EffectNote: action.EffectNote,
 			})
 		}
 	}
 	return family, actions, nil
+}
+
+func readbackOf(action definition.Action) *Readback {
+	if action.Readback == nil {
+		return nil
+	}
+	return &Readback{Arguments: append([]string{}, action.Readback.Arguments...)}
 }
 
 func roleOf(declared definition.Role) Role {

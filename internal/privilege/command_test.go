@@ -36,6 +36,8 @@ func TestACommandIsAdmittedOnlyThroughTheLiteralLineTheListCarries(t *testing.T)
 
 	for _, refused := range [][]string{
 		{"/opt/odh/bundles/zookeeper-3.10.0/zookeeper/bin/zkServer.sh", "--config", "/etc/zookeeper/zookeeper-voter/conf", "stop"},
+		{"/opt/odh/bundles/zookeeper-3.10.0/bin/zkServer.sh", "--config", "/etc/zookeeper/zookeeper-voter/conf", "start-foreground"},
+		{"/opt/odh/bundles/zookeeper-3.10.0/bin/zkCli.sh", "-server", "127.0.0.1:2181", "setquota", "-n", "1000", "/zookeeper"},
 		{"/usr/bin/systemctl", "enable", "odh-zookeeper-voter-zk1.service"},
 		{"/usr/bin/systemctl", "daemon-reload"},
 		{"/usr/bin/systemctl", "start", "odh-agent-enrollment.service"},

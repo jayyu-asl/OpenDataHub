@@ -169,12 +169,25 @@ type Actuator struct {
 	User       string   `json:"user"`
 }
 
+type Readback struct {
+	Arguments []string `json:"arguments"`
+}
+
+func (r Readback) ArgumentsFor(instance string) []string {
+	arguments := make([]string, 0, len(r.Arguments))
+	for _, argument := range r.Arguments {
+		arguments = append(arguments, strings.ReplaceAll(argument, InstancePlaceholder, instance))
+	}
+	return arguments
+}
+
 type Action struct {
-	ID          string   `json:"id"`
-	Instances   []string `json:"instances"`
-	EffectClass string   `json:"effect_class"`
-	EffectNote  string   `json:"effect_note"`
-	Actuator    Actuator `json:"actuator"`
+	ID          string    `json:"id"`
+	Instances   []string  `json:"instances"`
+	EffectClass string    `json:"effect_class"`
+	EffectNote  string    `json:"effect_note"`
+	Actuator    Actuator  `json:"actuator"`
+	Readback    *Readback `json:"readback"`
 }
 
 type Privilege struct {

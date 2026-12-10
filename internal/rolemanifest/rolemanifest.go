@@ -178,15 +178,28 @@ type ManagementRole struct {
 }
 
 type NativeAction struct {
-	ID         string   `json:"id"`
-	Family     string   `json:"family"`
-	Role       string   `json:"role"`
-	Instances  []string `json:"instances"`
-	Account    string   `json:"account"`
-	Artifact   string   `json:"artifact"`
-	Executable string   `json:"executable"`
-	Arguments  []string `json:"arguments"`
-	EffectNote string   `json:"effect_note"`
+	ID         string    `json:"id"`
+	Family     string    `json:"family"`
+	Role       string    `json:"role"`
+	Instances  []string  `json:"instances"`
+	Account    string    `json:"account"`
+	Artifact   string    `json:"artifact"`
+	Executable string    `json:"executable"`
+	Arguments  []string  `json:"arguments"`
+	Readback   *Readback `json:"readback,omitempty"`
+	EffectNote string    `json:"effect_note"`
+}
+
+type Readback struct {
+	Arguments []string `json:"arguments"`
+}
+
+func (r Readback) ArgumentsFor(instance string) []string {
+	arguments := make([]string, 0, len(r.Arguments))
+	for _, argument := range r.Arguments {
+		arguments = append(arguments, strings.ReplaceAll(argument, InstancePlaceholder, instance))
+	}
+	return arguments
 }
 
 func (a NativeAction) ActuatorUnitName(instance string) string {

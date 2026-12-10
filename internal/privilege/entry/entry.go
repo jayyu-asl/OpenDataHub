@@ -67,6 +67,12 @@ func (e Entry) Text() string {
 	return strings.Join(e.Argv(), " ")
 }
 
+var sudoEscapes = strings.NewReplacer("\\", "\\\\", ",", "\\,", ":", "\\:", "#", "\\#", "!", "\\!")
+
+func (e Entry) SudoText() string {
+	return sudoEscapes.Replace(e.Text())
+}
+
 func ListArgv() []string {
 	return []string{SudoPath, NonInteractive, listFlag}
 }
