@@ -77,6 +77,11 @@ run_worktrees() {
 }
 
 run_go() {
+	echo '== gofmt'
+	unformatted="$(git ls-files -z --cached --others --exclude-standard -- '*.go' | xargs -0 -r gofmt -l)"
+	[ -z "$unformatted" ] ||
+		fail "gofmt wants to rewrite: ${unformatted//$'\n'/ }; run gofmt -w on those files"
+
 	echo '== go build'
 	go build ./... ||
 		fail 'go build failed: fix the build before running the gates again'
