@@ -6,7 +6,7 @@ What a managed host must look like, what the two host accounts may do, and the e
 
 | Account | Who it is | Scope |
 | --- | --- | --- |
-| **Manager** | `odh-manager`, the preparation account. The Manager runs as it on its own host; on every other host it prepares the host on the Manager's behalf over the verified SSH route | Host preparation and the management plane: the agent account, bootstrap staging and the placements it makes, role accounts, directories and homes, the management-plane units — and, until delivery and configuration placement move to the Agent, the installation entries those two still execute |
+| **Manager** | `odh-manager`, the preparation account. The Manager runs as it on its own host; on every other host it prepares the host on the Manager's behalf over the verified SSH route | Host preparation and the management plane: the agent account, bootstrap staging and the placements it makes, role accounts, directories and homes, the management-plane units — and, until delivery moves to the Agent, the package, payload and unit entries delivery still executes |
 | **Agent** | `odh-agent`, a non-root system account on every managed host | Component installation, configuration and account creation: packages, payload, directories, configuration files, unit files and their enablement, the role accounts — and routine role actions: service state and native administrative commands |
 | **Role accounts** | Per-service non-login accounts, listed below | Own one service's processes, configuration and state |
 | **Acceptance account** | A human or automation account with elevated rights, used only on the acceptance estate | Not a product model. The product's own least privilege is what `PRIV-A`, `PRIV-B` and `ACCT` test |
@@ -19,9 +19,9 @@ Which entry belongs in which list follows the division of labour: the manager pr
 
 Component installation is the Agent's work. [ADR-0036](../../adr/0036-the-agent-is-the-executor-and-admission-is-the-list.md) makes the Agent the executor: an adapter still issues literal argv, the Agent runs a command only when the agent list admits it, and the Manager renders, plans, records and audits. Installing a component is therefore an agent-list family: its OS packages from the signed offline repository, its payload files and unit files, its directories with their owner, group and mode, its configuration files at their declared literal destinations, its unit enablement and `daemon-reload`, and the role account that owns it — each derived from the Component Definitions through the role manifest, per instance where the definition declares instances, and refused when a definition names an account, unit or path the manifest does not declare.
 
-The manager's list keeps every entry a manager-side runtime still executes. Host preparation is one of them: the agent account, bootstrap staging and the placements, role accounts, directories and homes. Delivery and configuration placement are the others, and they still dial as the manager account, so the package, payload, configuration-file and unit entries stay on the manager's list until each moves to the Agent ([#163](https://github.com/jayyu-asl/OpenDataHub/issues/163) for delivery, [#164](https://github.com/jayyu-asl/OpenDataHub/issues/164) for configuration placement). Removing them earlier would leave a live manager-side runtime admitting against a list that no longer carries the command it runs.
+The manager's list keeps every entry a manager-side runtime still executes. Host preparation is one of them: the agent account, bootstrap staging and the placements, role accounts, directories and homes. Delivery is the other, and it still dials as the manager account, so the package, payload and unit entries stay on the manager's list until it moves to the Agent ([#163](https://github.com/jayyu-asl/OpenDataHub/issues/163)). Configuration placement has moved ([#164](https://github.com/jayyu-asl/OpenDataHub/issues/164)): the manager renders, plans, records and audits, and every command that touches the host file — create the staging directory, write the staged file, install it, read the effective digest back — is an entry on the agent's list that the Agent runs. The manager's list carries none of them, so a manager-dialed placement would be refused by the host rather than silently allowed.
 
-That is why one entry text can appear on both lists in this change: it is the before and the after of a handover that has two ends. The agent's copy is what makes the Agent able to install; the manager's copy is what the operation that has not moved yet still runs. When delivery and configuration placement move, their entries leave the manager's list, and when the onboarding spec removes the Manager's key for good, the role-account entries leave it too. The agent list keeps them.
+That is why one entry text can appear on both lists while a handover is in flight: it is the before and the after of a handover that has two ends. The agent's copy is what makes the Agent able to install; the manager's copy is what the operation that has not moved yet still runs. Delivery's entries leave the manager's list with [#163](https://github.com/jayyu-asl/OpenDataHub/issues/163), and configuration placement's have left it with [#164](https://github.com/jayyu-asl/OpenDataHub/issues/164). When the onboarding spec removes the Manager's key for good, the role-account entries leave it too. The agent list keeps them.
 
 The component's own commands are not a handover but a boundary: the drain's stop and the native action's readback are **run-as entries** on the agent's list, one entry each, rendered `ALL=(<role account>)`. No manager-side runtime ever ran them, so they appear on one list only.
 
@@ -46,12 +46,14 @@ Manager (the manager account on its host):
 
 - Serves the API, UI and RBAC, holds the durable operation records and the approval/fencing rules in the management database, and dispatches typed requests to Agents over mutual TLS.
 - Prepares a host by connecting to it as the manager account over the verified SSH route: the agent account, bootstrap staging and the placements, the role accounts, directories and homes.
-- Still runs the offline install and the configuration placement over that route until they move to the Agent ([#163](https://github.com/jayyu-asl/OpenDataHub/issues/163), [#164](https://github.com/jayyu-asl/OpenDataHub/issues/164)); the entries those operations execute are the manager's copies named above.
+- Still runs the offline install over that route until it moves to the Agent ([#163](https://github.com/jayyu-asl/OpenDataHub/issues/163)); the entries that operation executes are the manager's copies named above.
+- Places no configuration. A configuration change is rendered, planned and recorded here, and every command that writes or reads a host file is dispatched to the Agent as a command operation.
 - Controls management-role units on its own host.
 
 Agent (the agent account, non-root):
 
 - Receives typed requests, installs and configures the components of the roles a host carries — packages from the signed offline repository, payload and unit files, directories, configuration files, unit enablement — creates a role account when it is absent, changes the state of data-plane and foundation role units, runs the admitted role actuator units, and reports results and observations.
+- Places configuration on the host: it creates the staging directory under its own account, writes the rendered file into it, installs that file to its declared literal destination, and reads the digest of the installed file back, one command per file and no wildcard in any of them.
 - Runs the component's own commands — the drain's stop and a native action's readback — as the role account their entries name, never as itself and never with a wrapper the adapter composed.
 - Never chooses a component binary: the only component executables it may run are the entries that name them, and it never holds a component principal.
 
@@ -121,7 +123,7 @@ The two lists belong to two accounts: the manager prepares the host and controls
 | --- | --- | --- |
 | Start, stop or restart a data-plane or foundation role | `systemctl` entry on the agent's list | The unit already declares its own `User=`; the Agent only changes unit state |
 | Start, stop or restart a management role — Manager, management database, single-active authority | `systemctl` entry on the manager's list | Authority is single-active; the Agent never moves it |
-| Package, account, directory, payload, configuration and unit installation | Literal entries on the agent's list | Component installation is the Agent's work ([ADR-0036](../../adr/0036-the-agent-is-the-executor-and-admission-is-the-list.md)); the manager's list keeps a copy only while a manager-side runtime still executes it — host preparation, and the offline install until [#163](https://github.com/jayyu-asl/OpenDataHub/issues/163) |
+| Package, account, directory, payload, configuration and unit installation | Literal entries on the agent's list | Component installation is the Agent's work ([ADR-0036](../../adr/0036-the-agent-is-the-executor-and-admission-is-the-list.md)); the manager's list keeps a copy only while a manager-side runtime still executes it — host preparation, and the offline install until [#163](https://github.com/jayyu-asl/OpenDataHub/issues/163). Configuration placement keeps no copy: the manager places nothing on the host itself |
 | Native administrative action — the actuation: planned NameNode or ResourceManager transition, safe-mode change, namespace save | **No sudo entry of its own.** The agent's list carries `systemctl start` and `stop` on the role's actuator unit, and the unit runs the literal command as the role's own account | The action needs that service's superuser principal, keytab and local configuration; root has none of them, and the Agent is not that account |
 | Native action readback, and the drain's withdrawal of a role instance | A **run-as entry** on the agent's list: the component's own executable inside its bundle, with the declared arguments, rendered `ALL=(<role account>)` | The answer and the withdrawal must be the component's own, so the entry names the account and the Agent runs it that way. The adapter issues the literal argv and names no account |
 | Running a component's own executable any other way | No entry | The only component executables on either list are the declared drain stop and readback, one entry each, run as the role account |
@@ -170,7 +172,7 @@ The product's value is generated and validated configuration, operation records,
 
 ## The manager's list — host preparation and the management plane
 
-Shared by every host, granted to the manager account. It carries what host preparation executes, the management plane, and — until their transport moves — the entries delivery and configuration placement still run:
+Shared by every host, granted to the manager account. It carries what host preparation executes, the management plane, and — until its transport moves — the entries delivery still runs:
 
 ```
 Defaults:odh-manager !requiretty
@@ -200,10 +202,10 @@ The entries the manager keeps and the reason each stays:
 
 | Family | Why it is still on the manager's list |
 | --- | --- |
-| The agent account, bootstrap staging, the placements, the enrollment unit start | Host preparation is the manager's: it places the agent's configuration, trust anchor, role manifest and enrollment token, and starts the unit that enrolls the host |
+| The agent account, bootstrap staging, the placements, the enrollment unit start | Host preparation is the manager's: it places the agent's configuration, trust anchor, role manifest and enrollment token, and starts the unit that enrolls the host. The bootstrap staging directory stays the manager's because host preparation writes the placement sources there |
 | Role accounts, directories, homes | Host preparation creates them over the verified SSH route today; the agent's list carries the same text, because creating the account is part of installing the component |
 | Packages, payload, unit files, `daemon-reload`, `systemctl enable` | Delivery still dials as the manager. These leave this list with [#163](https://github.com/jayyu-asl/OpenDataHub/issues/163) |
-| Configuration-file installs | Configuration placement still dials as the manager. These leave this list with [#164](https://github.com/jayyu-asl/OpenDataHub/issues/164) |
+| Configuration-file installs | Gone with [#164](https://github.com/jayyu-asl/OpenDataHub/issues/164): configuration placement runs on the host by the Agent. The staging write, the staging directory and the install entry are on the agent's list only |
 | Management-plane directories and units | The manager places, enables and controls the management plane; the agent never moves it |
 
 ## The agent's list — installation, configuration and routine operation
@@ -216,7 +218,9 @@ odh-agent ALL=(root) NOPASSWD: /usr/sbin/groupadd --system odh-hdfs
 odh-agent ALL=(root) NOPASSWD: /usr/sbin/useradd --system --no-create-home --gid odh-hdfs --home-dir /var/lib/odh-hdfs --shell /sbin/nologin odh-hdfs
 odh-agent ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/datanode/conf
 odh-agent ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/log/odh-hdfs
-odh-agent ALL=(root) NOPASSWD: /usr/bin/install -m 0644 -o root -g root /var/lib/odh-manager/bootstrap/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg /etc/zookeeper/zookeeper-voter/conf/zoo.cfg
+odh-agent ALL=(root) NOPASSWD: /usr/bin/install -d -m 0700 -o odh-agent -g odh-agent /var/lib/odh-agent/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf
+odh-agent ALL=(root) NOPASSWD: /usr/bin/tee /var/lib/odh-agent/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg
+odh-agent ALL=(root) NOPASSWD: /usr/bin/install -m 0644 -o root -g root /var/lib/odh-agent/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg /etc/zookeeper/zookeeper-voter/conf/zoo.cfg
 odh-agent ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/datanode/conf/
 odh-agent ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/systemd/* /etc/systemd/system/
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload
@@ -235,9 +239,13 @@ odh-agent ALL=(odh-zookeeper) NOPASSWD: /opt/odh/bundles/zookeeper-3.10.0/bin/zk
 
 Two run-as entries are the component's own commands: the drain's stop is the declared unit's own control script with its trailing verb replaced by `stop`, and the readback is the declared actuator's executable with the arguments that report what the effect left behind. Each names the role account its declaration carries, so the command runs inside that account's permissions and not as root. The adapter names no account and issues the literal argv; the entry supplies the run-as. `contracts/privilege/golden/etc/sudoers.d/odh-agent` is the complete emitted list, and its companion `.md` states, per entry, which account runs it and why.
 
-The agent's list carries `dnf`, `groupadd`, `useradd`, `install`, `systemctl enable` and `systemctl daemon-reload` because component installation is its work; what it never carries is the management plane — the manager's and agent's own units, the management directories, the enrollment the manager performs — or a `restart` of an actuator unit.
+The agent's list carries `dnf`, `groupadd`, `useradd`, `install`, `tee`, `systemctl enable` and `systemctl daemon-reload` because component installation and configuration placement are its work; what it never carries is the management plane — the manager's and agent's own units, the management directories, the enrollment the manager performs — or a `restart` of an actuator unit. `tee` appears once per declared configuration file and only with that file's literal staging path as its operand, so a staging write creates that one file and nothing else.
 
 There is no general component repertoire on this list: no `hdfs`, `yarn`, `kinit`, `patronictl` or arbitrary component binary, and no `zkCli.sh setquota`. Everything a component does under its own identity runs inside an actuator unit or through one declared run-as entry, as its own account, and no entry names a keytab or a certificate. The two run-as entries name a bundle executable and the declared configuration directory as arguments; neither writes anything, and neither reaches a directory the role manifest does not declare.
+
+### Where a rendered configuration file waits
+
+A configuration change is staged under the **agent's** own staging root, `/var/lib/odh-agent/configuration/<family>/<role>/<declared path>`, and installed from there to the file's declared literal destination. The staging root belongs to the agent account, inside the directory the role manifest already declares as its home, and each staged parent directory is created by the agent's own `install -d` entry — so placing a configuration file needs no manager account, no path only the manager can write, and no wildcard. The bootstrap staging directory under `/var/lib/odh-manager/bootstrap` stays the manager's, because host preparation writes the agent's own placement sources there; the two staging trees are separate so that neither account needs the other's.
 
 ## Discovering what is missing
 
@@ -282,7 +290,7 @@ Defaults for platform-packaged services. Native packages keep their own tested a
 | Platform-managed FreeIPA and OS components | package-native accounts, groups and units | native directory, KDC, CA and log locations |
 | Prometheus, Alertmanager, Alloy, VictoriaLogs | `odh-prometheus`, `odh-alertmanager`, `odh-alloy`, `odh-victorialogs` | explicit TSDB, alert state, spool, retention and storage paths |
 
-Layout defaults: immutable payload under `/opt/odh/bundles/<bundle-identity>/`; role configuration under `/etc/<artifact>/<role>/conf/` (0755, `root:root`); local logs under `/var/log/<account>/` (0750, the family account) where the journal is not used; homes under `/var/lib/<account>` only where the manifest declares `home_required`. The Manager and the Agent use `/etc/odh-manager/conf`, `/etc/odh-manager/ca`, `/var/log/odh-manager`, `/etc/odh-agent/conf`, `/etc/odh-agent/ca`, `/var/log/odh-agent`, and the Agent's own state and enrollment token live in `/var/lib/odh-agent`. Every one of those directories is literal: no directory the platform creates carries a wildcard, a cluster name or a role-instance id. Root-owned executable and policy areas stay separate from daemon-writable state and from delivery repositories.
+Layout defaults: immutable payload under `/opt/odh/bundles/<bundle-identity>/`; role configuration under `/etc/<artifact>/<role>/conf/` (0755, `root:root`); local logs under `/var/log/<account>/` (0750, the family account) where the journal is not used; homes under `/var/lib/<account>` only where the manifest declares `home_required`. The Manager and the Agent use `/etc/odh-manager/conf`, `/etc/odh-manager/ca`, `/var/log/odh-manager`, `/etc/odh-agent/conf`, `/etc/odh-agent/ca`, `/var/log/odh-agent`, and the Agent's own state, staging root (`/var/lib/odh-agent/configuration/`) and enrollment token live in `/var/lib/odh-agent`; the manager's bootstrap staging root is `/var/lib/odh-manager/bootstrap/`. Every one of those directories is literal: no directory the platform creates carries a wildcard, a cluster name or a role-instance id. Root-owned executable and policy areas stay separate from daemon-writable state and from delivery repositories.
 
 The role-instance id stays an identity — it names the ledger row and the operation step — and appears in no path. A component's local persistent content is its home where the manifest requires one, otherwise an operator-confirmed data path. Nothing is created under a per-role state root, because the platform has no state to keep there.
 

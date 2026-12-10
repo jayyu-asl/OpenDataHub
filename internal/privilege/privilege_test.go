@@ -242,6 +242,7 @@ func TestNoListRunsAComponentBinaryAsRootOrCarriesAKeytab(t *testing.T) {
 	admitted := map[string]bool{
 		"/usr/bin/systemctl": true,
 		"/usr/bin/install":   true,
+		"/usr/bin/tee":       true,
 		"/usr/sbin/groupadd": true,
 		"/usr/sbin/useradd":  true,
 		"/usr/bin/dnf":       true,

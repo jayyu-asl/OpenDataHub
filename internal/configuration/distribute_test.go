@@ -9,14 +9,9 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/configuration"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
-	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
-	"github.com/jayyu-asl/OpenDataHub/internal/operation"
-	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
-	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
-	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
@@ -26,101 +21,12 @@ const (
 	roleSchemaPath           = "../../contracts/roles/role-manifest.schema.json"
 	distributionManifestPath = "../../contracts/distribution/distribution-manifest.json"
 	distributionSchemaPath   = "../../contracts/distribution/distribution-manifest.schema.json"
-	ddPath                   = "/usr/bin/dd"
 	catPath                  = "/usr/bin/cat"
-	sudoPath                 = "/usr/bin/sudo"
-	installPath              = "/usr/bin/install"
-	agentIdentity            = "agent-a"
 )
 
-type stageRoute struct {
-	content map[string]string
-	asked   [][]string
-	written []string
-}
-
-func (r *stageRoute) Run(_ context.Context, argv []string, stdin []byte) (sshroute.Result, error) {
-	r.asked = append(r.asked, argv)
-	switch argv[0] {
-	case ddPath:
-		path := strings.TrimPrefix(argv[1], "of=")
-		r.content[path] = string(stdin)
-		r.written = append(r.written, path)
-		return sshroute.Result{}, nil
-	case catPath:
-		return sshroute.Result{Stdout: r.content[argv[1]]}, nil
-	case sudoPath:
-		if len(argv) > 3 && argv[2] == installPath {
-			staged, destination := argv[len(argv)-2], argv[len(argv)-1]
-			r.content[destination] = r.content[staged]
-		}
-		return sshroute.Result{}, nil
-	}
-	return sshroute.Result{}, nil
-}
-
-func (r *stageRoute) Close() error { return nil }
-
-type distributing struct {
-	service  *configuration.Service
-	attempts *attempt.Manager
-	route    *stageRoute
-}
-
-func newDistributing(t *testing.T, db *store.DB) distributing {
+func newDistributing(t *testing.T, db *store.DB) placing {
 	t.Helper()
-	return newObserved(t, db, nil)
-}
-
-func newObserved(t *testing.T, db *store.DB, observation configuration.ObservationBinder) distributing {
-	t.Helper()
-
-	manifest, err := rolemanifest.Load(roleManifestPath, roleSchemaPath)
-	if err != nil {
-		t.Fatalf("load the role manifest: %v", err)
-	}
-	pinned, err := distribution.Load(distributionManifestPath, distributionSchemaPath)
-	if err != nil {
-		t.Fatalf("load the pinned distribution: %v", err)
-	}
-	emitted, err := privilege.Emit(manifest, privilege.DistributionResolver(pinned))
-	if err != nil {
-		t.Fatalf("emit the shared lists: %v", err)
-	}
-	registry, err := definition.LoadAll(definitionsDir, definitionSchema)
-	if err != nil {
-		t.Fatalf("load the shipped definitions: %v", err)
-	}
-	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: stubEpoch{}, Derivation: privilege.NewDerivation(manifest)})
-	if err != nil {
-		t.Fatalf("build the attempt engine: %v", err)
-	}
-	operations, err := operation.New(operation.Options{DB: db, Epoch: stubEpoch{}, Attempts: attempts, Derivation: privilege.NewDerivation(manifest)})
-	if err != nil {
-		t.Fatalf("build the operation service: %v", err)
-	}
-	hosts, err := inventory.New(inventory.Options{DB: db, Epoch: stubEpoch{}})
-	if err != nil {
-		t.Fatalf("build the inventory service: %v", err)
-	}
-	route := &stageRoute{content: map[string]string{}}
-	service, err := configuration.New(configuration.Options{
-		DB:             db,
-		Definitions:    registry,
-		DefinitionRoot: definitionsDir,
-		Operations:     operations,
-		Attempts:       attempts,
-		Inventory:      hosts,
-		Manifest:       &manifest,
-		Emitted:        emitted,
-		OpenRoute:      func(context.Context, inventory.Host) (steprun.Route, error) { return route, nil },
-		Observation:    observation,
-		Epoch:          stubEpoch{},
-	})
-	if err != nil {
-		t.Fatalf("build the configuration service: %v", err)
-	}
-	return distributing{service: service, attempts: attempts, route: route}
+	return newPlacing(t, db, nil)
 }
 
 func TestDistributionRunsThroughTheManagerAndLeavesTheRestartPendingUntilItIsObserved(t *testing.T) {
@@ -161,27 +67,23 @@ func TestDistributionRunsThroughTheManagerAndLeavesTheRestartPendingUntilItIsObs
 			t.Fatal("the distribution submitted no agent restart intent")
 		}
 
-		placed := fixture.route.written
-		if len(placed) != 3 {
-			t.Fatalf("the staged files = %v, want one per voter", placed)
+		staged := fixture.staged(zooConfigPath)
+		if !strings.HasPrefix(staged, fixture.manifest.Accounts[rolemanifest.Agent].Home+"/") {
+			t.Fatalf("the staging path %q is not inside the agent's own home", staged)
 		}
-		staging := roleStaging(t)
-		for _, path := range placed {
-			if !strings.HasPrefix(path, staging) {
-				t.Fatalf("the staged path %q is not under %q", path, staging)
+		for index, host := range fixture.voters() {
+			if !host.ran(teePath + " " + staged) {
+				t.Fatalf("voter %d staged nothing: %v", index, host.commands())
 			}
-			if path != staging+"/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg" {
-				t.Fatalf("the staged path %q is not the literal staging path", path)
+			if !host.ran(installPath + " -m 0644 -o root -g root " + staged + " " + zooConfigPath) {
+				t.Fatalf("voter %d never ran the emitted install entry: %v", index, host.commands())
 			}
-		}
-		installed := false
-		for _, argv := range fixture.route.asked {
-			if argv[0] == sudoPath && len(argv) > 3 && argv[2] == installPath {
-				installed = true
+			if host.content(zooConfigPath) != approvedFile(t, change, []string{"zk1", "zk2", "zk3"}[index]).Content {
+				t.Fatalf("voter %d does not hold the rendered file at its literal destination", index)
 			}
-		}
-		if !installed {
-			t.Fatalf("the manager never ran the emitted install entry: %v", fixture.route.asked)
+			if !host.ran(catPath + " " + zooConfigPath) {
+				t.Fatalf("voter %d never read the effective digest back: %v", index, host.commands())
+			}
 		}
 		if count(t, db, "SELECT count(*) FROM observation WHERE source = 'manager'") != 3 {
 			t.Fatal("the distribution is not recorded as a manager observation per voter")
@@ -268,7 +170,7 @@ func TestDistributionRunsThroughTheManagerAndLeavesTheRestartPendingUntilItIsObs
 func TestAChangeIsEffectiveOnlyFromASatisfiedComponentReportAndAfterItsRestart(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		reading := adapter.Observation{Operation: string(adapter.OperationObserve), Probe: effect.ProbeComponentServing, ObservedState: effect.StateStopped, Satisfies: false}
-		fixture := newObserved(t, db, func(context.Context, definition.Identity, string, string, string, inventory.Host) (adapter.Observation, error) {
+		fixture := newPlacing(t, db, func(context.Context, definition.Identity, string, string, string, inventory.Host) (adapter.Observation, error) {
 			return reading, nil
 		})
 		placeVoters(t, db, zkHostA, zkHostB, zkHostC)

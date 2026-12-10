@@ -41,7 +41,6 @@
 - `/usr/bin/install -d -m 0755 -o root -g root /etc/odh-agent/conf` — Creates the agent configuration directory /etc/odh-agent/conf, owned by root so that only the manager writes into it.
 - `/usr/bin/install -d -m 0755 -o root -g root /etc/odh-agent/ca` — Creates the agent configuration directory /etc/odh-agent/ca, owned by root so that only the manager writes into it.
 - `/usr/bin/install -d -m 0750 -o odh-agent -g odh-agent /var/log/odh-agent` — Creates the local log directory /var/log/odh-agent of the agent role, owned by odh-agent.
-- `/usr/bin/install -m 0644 -o root -g root /var/lib/odh-manager/bootstrap/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg /etc/zookeeper/zookeeper-voter/conf/zoo.cfg` — Installs the rendered /etc/zookeeper/zookeeper-voter/conf/zoo.cfg of the zookeeper-voter role from its literal staging path, so one configuration change carries no wildcard.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/namenode/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the namenode role.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/journalnode/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the journalnode role.
 - `/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/datanode/conf/` — Installs the role configuration shipped by the hadoop-3.5.0 bundle into the configuration directory of the datanode role.

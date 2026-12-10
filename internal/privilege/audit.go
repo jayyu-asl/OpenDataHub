@@ -14,6 +14,7 @@ var admittedCommands = map[string]bool{
 	entry.GroupaddPath:  true,
 	entry.UseraddPath:   true,
 	entry.DnfPath:       true,
+	entry.TeePath:       true,
 }
 
 func (b *builder) audit() error {
@@ -138,6 +139,8 @@ func (b *builder) auditEntry(key string, item Entry) error {
 		return b.auditUnitEntry(key, item)
 	case entry.InstallPath:
 		return b.auditInstallation(item)
+	case entry.TeePath:
+		return b.auditStaging(item)
 	case entry.GroupaddPath, entry.UseraddPath:
 		return b.auditAccountCreation(item)
 	}
@@ -234,6 +237,17 @@ func (b *builder) auditInstallation(item Entry) error {
 	return nil
 }
 
+func (b *builder) auditStaging(item Entry) error {
+	if len(item.Command.Arguments) != 1 {
+		return refuse(RuleForbiddenArgument, "the entry %q writes a staging file and names nothing else", item.Text())
+	}
+	_, _, sources := b.declaredPaths()
+	if !sources[item.Command.Arguments[0]] {
+		return refuse(RuleForbiddenDestination, "the entry %q writes %s, which is no declared staging path", item.Text(), item.Command.Arguments[0])
+	}
+	return nil
+}
+
 func (b *builder) auditAccountCreation(item Entry) error {
 	if item.Command.Command == entry.GroupaddPath {
 		group := item.Command.Arguments[len(item.Command.Arguments)-1]
@@ -324,6 +338,13 @@ func (b *builder) declaredPaths() (map[string]bool, map[string]bool, map[string]
 		for _, family := range b.manifest.Families {
 			if family.HomeRequired {
 				directories[home+"/"+family.Account] = true
+			}
+		}
+	}
+	for _, family := range b.manifest.Families {
+		for _, role := range family.Roles {
+			for _, file := range role.ConfigurationFiles {
+				directories[b.manifest.ConfigurationStagedDirectory(family.Family, role.Role, file.Path)] = true
 			}
 		}
 	}
