@@ -2,9 +2,10 @@
   "schema_version": 1,
   "distribution": {
     "id": "odh",
-    "version": "1.0.0"
+    "version": "0.1.0"
   },
-  "media_revision": "1.0.0-r1",
+  "media_revision": "0.1.0-r1",
+  "plan_only": true,
   "payload_root": "/opt/odh/bundles",
   "admitted_cells": [
     {
@@ -63,7 +64,8 @@
       "id": "hadoop",
       "kind": "component_bundle",
       "version": "3.5.0",
-      "identity": "sha256:f59692e771cf72f119577d2694fe78d7c0544c5948b262c3ca148980a0724ad3",
+      "planned_version": "3.5.0",
+      "identity": "sha256:0183bf060292d8f58f55449ad9c0cd4ffb75fbe6ef9a6e5d612ab179a14e5cce",
       "manifest": "bundle-manifest.json",
       "notices": [
         "LICENSE",
@@ -72,288 +74,213 @@
       "sources": [
         "apache-hadoop-3.5.0"
       ],
-      "evidence": [
-        {
-          "id": "hadoop-spdx-inventory",
-          "kind": "inventory",
-          "tool": "syft",
-          "scope": "integrity_aid",
-          "digest": "sha256:75b424f3f9ff755b201fafe7b5323addd5a371a44c91d07117276867db7a15bc"
-        },
-        {
-          "id": "hadoop-vulnerability-check",
-          "kind": "vulnerability_check",
-          "tool": "trivy",
-          "scope": "integrity_aid",
-          "digest": "sha256:9a5f5a9548a2935380c4fc679d0a691ef554d9a24a8dce216a822217c2547684"
-        },
-        {
-          "id": "hadoop-checksums",
-          "kind": "checksum",
-          "tool": "sha256sum",
-          "scope": "integrity_aid",
-          "digest": "sha256:4431158dff206fe6a87e8b4989f55353e0741637566970ce22807d98122c49c8"
-        }
-      ]
+      "evidence": []
     },
     {
       "id": "zookeeper",
       "kind": "component_bundle",
-      "version": "3.9.3",
-      "identity": "sha256:f3da7a38ba8e22ac057d4fdb21d809bc85a9897c4f36f7644e4c69f8107241ba",
+      "version": "3.10.0",
+      "planned_version": "3.10.0",
+      "identity": "sha256:82401534fdcc9c0e2f5f75c6a60929cdc483a3820d52119e2d41def543f62ce4",
       "manifest": "bundle-manifest.json",
       "notices": [
         "LICENSE",
         "NOTICE"
       ],
       "sources": [
-        "apache-zookeeper-3.9.3"
+        "apache-zookeeper-3.10.0"
       ],
-      "evidence": [
-        {
-          "id": "zookeeper-spdx-inventory",
-          "kind": "inventory",
-          "tool": "syft",
-          "scope": "integrity_aid",
-          "digest": "sha256:7cfb5063ed3dfd0662be4d1ee31f9c8d5e447bb6117528e045c51f560bb4e311"
-        },
-        {
-          "id": "zookeeper-vulnerability-check",
-          "kind": "vulnerability_check",
-          "tool": "trivy",
-          "scope": "integrity_aid",
-          "digest": "sha256:d549e793796ad9a15128a239696b3a1edd4882a207c7137279183e77cb928e23"
-        },
-        {
-          "id": "zookeeper-checksums",
-          "kind": "checksum",
-          "tool": "sha256sum",
-          "scope": "integrity_aid",
-          "digest": "sha256:2f8b9076d59fe1d495033cd4262cce330bf2128708cb727fa6af3ba2ff74e1c5"
-        }
-      ]
+      "evidence": []
     },
     {
       "id": "hive",
       "kind": "component_bundle",
-      "version": "4.0.1",
-      "identity": "sha256:49173be0a0b536543ec38c5d412442ae2c240466ddcf4af807adc8cc10b01889",
+      "version": "4.2.1",
+      "planned_version": "4.2.1",
+      "identity": "sha256:86306908fdaa9e2b2b08cd6881b2c99e8caf8d2ad6ca422b6884850cc4a6b2a8",
       "manifest": "bundle-manifest.json",
       "notices": [
         "LICENSE",
         "NOTICE"
       ],
       "sources": [
-        "apache-hive-4.0.1"
+        "apache-hive-4.2.1"
       ],
-      "evidence": [
-        {
-          "id": "hive-spdx-inventory",
-          "kind": "inventory",
-          "tool": "syft",
-          "scope": "integrity_aid",
-          "digest": "sha256:0633567bce22f2574e189bcbb4ae58f7f6fd46c95f53cc1d84f87f43de7c63be"
-        },
-        {
-          "id": "hive-vulnerability-check",
-          "kind": "vulnerability_check",
-          "tool": "trivy",
-          "scope": "integrity_aid",
-          "digest": "sha256:16bf9118251a5fc7dd9e475ede5101e4cadc4454cc2295a1fd0def35e6ce0d5e"
-        },
-        {
-          "id": "hive-checksums",
-          "kind": "checksum",
-          "tool": "sha256sum",
-          "scope": "integrity_aid",
-          "digest": "sha256:a78c44b243563f05893537d2c29d5aa8e7d6b30d8b3c7cff8b92d411f983ced1"
-        }
-      ]
+      "evidence": []
     },
     {
       "id": "ranger",
       "kind": "component_bundle",
-      "version": "2.6.0",
-      "identity": "sha256:17c8baf05f41d5af5d21ac446e518563531d7dad5ea869c04b9a5437d6010fad",
+      "version": "2.9.0",
+      "planned_version": "2.9.0",
+      "identity": "sha256:078833d427105cf73ad58e9a34cc48cdf4b792443902a497d0bfb9ea75a7b6a6",
       "manifest": "bundle-manifest.json",
       "notices": [
         "LICENSE",
         "NOTICE"
       ],
       "sources": [
-        "apache-ranger-2.6.0"
+        "apache-ranger-2.9.0"
       ],
-      "evidence": [
-        {
-          "id": "ranger-spdx-inventory",
-          "kind": "inventory",
-          "tool": "syft",
-          "scope": "integrity_aid",
-          "digest": "sha256:620c0375a237966f9eea89e142ef4e91a2b2cc6e801202efef03c999e9d84e52"
-        },
-        {
-          "id": "ranger-vulnerability-check",
-          "kind": "vulnerability_check",
-          "tool": "trivy",
-          "scope": "integrity_aid",
-          "digest": "sha256:d4ee5a14edf3b4ceb7da8c02aa64eb0066f29addacca1a57f3a0d9d538e7f44f"
-        },
-        {
-          "id": "ranger-checksums",
-          "kind": "checksum",
-          "tool": "sha256sum",
-          "scope": "integrity_aid",
-          "digest": "sha256:b59e2810c64821d2856e2ea57790d0a12866498319213f5a06bb080ec73e4ee4"
-        }
-      ]
+      "evidence": []
     },
     {
       "id": "trino",
       "kind": "component_bundle",
-      "version": "468",
-      "identity": "sha256:57c6d369580587eb7a1b8b1844eb3ae05f463267e002168d99cfde161e18500c",
+      "version": "484",
+      "planned_version": "484",
+      "identity": "sha256:01f8e64d02c0bf48af520b2c1965c841351daa49225883bd31f250c609d8b2c1",
       "manifest": "bundle-manifest.json",
       "notices": [
         "LICENSE",
         "NOTICE"
       ],
       "sources": [
-        "trino-468"
+        "trino-484"
       ],
-      "evidence": [
-        {
-          "id": "trino-spdx-inventory",
-          "kind": "inventory",
-          "tool": "syft",
-          "scope": "integrity_aid",
-          "digest": "sha256:645b92f1a118db0dde9d97a0c88ade5f67364cd928653696073544129d889736"
-        },
-        {
-          "id": "trino-vulnerability-check",
-          "kind": "vulnerability_check",
-          "tool": "trivy",
-          "scope": "integrity_aid",
-          "digest": "sha256:ca613f8218947d5b7e819d0358025aebbf332578ea5472ec841d9e31ae6ebf24"
-        },
-        {
-          "id": "trino-checksums",
-          "kind": "checksum",
-          "tool": "sha256sum",
-          "scope": "integrity_aid",
-          "digest": "sha256:b2b132d99dd6020e54f1af21c6409e508695c84e6b96ec0ac1eebd6b67e6ec7b"
-        }
-      ]
+      "evidence": []
     },
     {
       "id": "airflow",
       "kind": "component_bundle",
-      "version": "2.10.5",
-      "identity": "sha256:caf14a248be65076662b8fc5b2a6a8c3d947c3a1fefdf32be28b760356a06647",
+      "version": "3.4.0",
+      "planned_version": "3.4.0",
+      "identity": "sha256:9e68b2b73a8882680aab10285cd0b6ce38a847160e033b1fd17d0534663005e4",
       "manifest": "bundle-manifest.json",
       "notices": [
         "LICENSE",
         "NOTICE"
       ],
       "sources": [
-        "apache-airflow-2.10.5"
+        "apache-airflow-3.4.0"
       ],
-      "evidence": [
-        {
-          "id": "airflow-spdx-inventory",
-          "kind": "inventory",
-          "tool": "syft",
-          "scope": "integrity_aid",
-          "digest": "sha256:f91bd633c120b721e9141b43448558dfd6d3600fddafa59c0df56b5b27fb3099"
-        },
-        {
-          "id": "airflow-vulnerability-check",
-          "kind": "vulnerability_check",
-          "tool": "trivy",
-          "scope": "integrity_aid",
-          "digest": "sha256:16bb89f4a8adc735b631933f3f8d6fa3839717b2984bbfb8ca883cc954219c43"
-        },
-        {
-          "id": "airflow-checksums",
-          "kind": "checksum",
-          "tool": "sha256sum",
-          "scope": "integrity_aid",
-          "digest": "sha256:c01517aeb163f381336ee01b10e3377efef12b19be999154c4af6df94309a390"
-        }
-      ]
+      "evidence": []
+    },
+    {
+      "id": "spark",
+      "kind": "runtime",
+      "version": "4.1.4",
+      "planned_version": "4.1.4",
+      "identity": "sha256:ec63c44ddab4f3d1ee3be7109649ce5f85dae84044b5f539af8a9b27f911fd81",
+      "manifest": "bundle-manifest.json",
+      "notices": [
+        "LICENSE",
+        "NOTICE"
+      ],
+      "sources": [
+        "apache-spark-4.1.4"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "iceberg",
+      "kind": "runtime",
+      "version": "1.12.0",
+      "planned_version": "1.12.0",
+      "identity": "sha256:5548eed13b199d3124dcc50c610cf6e6c0abeb695f89ea3db5f146a0f3c3e7df",
+      "manifest": "bundle-manifest.json",
+      "notices": [
+        "LICENSE",
+        "NOTICE"
+      ],
+      "sources": [
+        "apache-iceberg-1.12.0"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "temurin-17",
+      "kind": "runtime",
+      "version": "17",
+      "planned_version": "17",
+      "identity": "sha256:8683a05fcc0f734083bd01dc66950e9e68e1f84d887b98973369c64429ec6ece",
+      "manifest": "bundle-manifest.json",
+      "notices": [
+        "LICENSE",
+        "NOTICE"
+      ],
+      "sources": [
+        "eclipse-temurin-17"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "temurin-21",
+      "kind": "runtime",
+      "version": "21",
+      "planned_version": "21",
+      "identity": "sha256:9845033b142ead99367fc1a1a361819700a201a0939f54332a2cfb961df0c19e",
+      "manifest": "bundle-manifest.json",
+      "notices": [
+        "LICENSE",
+        "NOTICE"
+      ],
+      "sources": [
+        "eclipse-temurin-21"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "temurin-25",
+      "kind": "runtime",
+      "version": "25",
+      "planned_version": "25",
+      "identity": "sha256:323e93cf3928bb160f18460ac3ba4cc3efa358b700dbc9d3645b973bbba2d29d",
+      "manifest": "bundle-manifest.json",
+      "notices": [
+        "LICENSE",
+        "NOTICE"
+      ],
+      "sources": [
+        "eclipse-temurin-25"
+      ],
+      "evidence": []
+    },
+    {
+      "id": "cpython-3.13",
+      "kind": "runtime",
+      "version": "3.13",
+      "planned_version": "3.13",
+      "identity": "sha256:2c2416d669a41415c56ea6e54a1a13a7eedcad5acddc09514380cd797e8fbf32",
+      "manifest": "bundle-manifest.json",
+      "notices": [
+        "LICENSE",
+        "NOTICE"
+      ],
+      "sources": [
+        "python-3.13"
+      ],
+      "evidence": []
     },
     {
       "id": "odh-manager",
       "kind": "application",
-      "version": "1.0.0",
-      "identity": "sha256:257194678a00a1cdb66ff45c15ace26832c3e400690c372436571b5bcbe88167",
+      "version": "0.1.0",
+      "identity": "sha256:65b1e46b694141240e47f2e392e61a782cd523f35fe2045bfe0ddf9aba16fb9d",
       "manifest": "bundle-manifest.json",
       "notices": [
         "LICENSE",
         "NOTICE"
       ],
       "sources": [
-        "opendatahub-1.0.0"
+        "opendatahub-0.1.0"
       ],
-      "evidence": [
-        {
-          "id": "odh-manager-spdx-inventory",
-          "kind": "inventory",
-          "tool": "syft",
-          "scope": "integrity_aid",
-          "digest": "sha256:ed5ea10e5accf65d1f1e33d1cddeb0679adc38d8826297c94cd1d52c41db9e19"
-        },
-        {
-          "id": "odh-manager-vulnerability-check",
-          "kind": "vulnerability_check",
-          "tool": "trivy",
-          "scope": "integrity_aid",
-          "digest": "sha256:8124c87ca3e1a323b0b50f3227e487629b46ac8d4b5f5e3fdd26fec9d3c82bd1"
-        },
-        {
-          "id": "odh-manager-checksums",
-          "kind": "checksum",
-          "tool": "sha256sum",
-          "scope": "integrity_aid",
-          "digest": "sha256:453b298ff103d44966834b7febde0e6f2ce9baf4ec48eb67f1bf3ea71e9d3b60"
-        }
-      ]
+      "evidence": []
     },
     {
       "id": "odh-agent",
       "kind": "application",
-      "version": "1.0.0",
-      "identity": "sha256:cb9cbcd08f0ad8f631961ec7c3e4cf1ce38bc4a26e218fae06564be4f44da102",
+      "version": "0.1.0",
+      "identity": "sha256:0ec2024e0e11cc91c993dba4cbb3511d6a8a2fecf2ed5fb9a274204a36c270ae",
       "manifest": "bundle-manifest.json",
       "notices": [
         "LICENSE",
         "NOTICE"
       ],
       "sources": [
-        "opendatahub-1.0.0"
+        "opendatahub-0.1.0"
       ],
-      "evidence": [
-        {
-          "id": "odh-agent-spdx-inventory",
-          "kind": "inventory",
-          "tool": "syft",
-          "scope": "integrity_aid",
-          "digest": "sha256:3daab2f955967b28ee32402ad131b442192232a0f49e685067c1cb70854b4561"
-        },
-        {
-          "id": "odh-agent-vulnerability-check",
-          "kind": "vulnerability_check",
-          "tool": "trivy",
-          "scope": "integrity_aid",
-          "digest": "sha256:1effa17fd52373cd58c5d32d58d025de4482611e64fb699f4c99c24b3eabf189"
-        },
-        {
-          "id": "odh-agent-checksums",
-          "kind": "checksum",
-          "tool": "sha256sum",
-          "scope": "integrity_aid",
-          "digest": "sha256:7ca95a2947584ac828ac59a4beeffcd9d942878fc7a4f739ea8d3f40dddaa266"
-        }
-      ]
+      "evidence": []
     }
   ],
   "definitions": [

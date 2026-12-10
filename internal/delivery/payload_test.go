@@ -67,7 +67,7 @@ func TestOneBundleIsInstalledByExactlyTheEntriesTheEmittedListCarries(t *testing
 		t.Fatalf("build the commands of the bundle: %+v", refusal)
 	}
 
-	base := "/opt/odh/bundles/hadoop-3.5.0-f59692e771cf"
+	base := "/opt/odh/bundles/hadoop-3.5.0-0183bf060292"
 	want := []string{
 		entry.InstallPath + " -m 0644 " + base + "/etc/core-site.xml " + base + "/etc/hdfs-site.xml /etc/hadoop/namenode/conf/",
 		entry.InstallPath + " -m 0644 " + base + "/etc/core-site.xml " + base + "/etc/hdfs-site.xml /etc/hadoop/datanode/conf/",

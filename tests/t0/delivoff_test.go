@@ -162,13 +162,14 @@ func t0SignedDistribution(t *testing.T, mediaRoot string, bundles map[string]map
 			t.Fatalf("digest the payload of %s: %v", id, err)
 		}
 		artifacts = append(artifacts, distribution.Artifact{
-			ID:       id,
-			Kind:     distribution.KindComponentBundle,
-			Version:  "1.0.0",
-			Identity: identity,
-			Manifest: "bundle-manifest.json",
-			Notices:  []string{"NOTICE"},
-			Sources:  []string{id + "-source"},
+			ID:             id,
+			Kind:           distribution.KindComponentBundle,
+			Version:        "1.0.0",
+			PlannedVersion: "1.0.0",
+			Identity:       identity,
+			Manifest:       "bundle-manifest.json",
+			Notices:        []string{"NOTICE"},
+			Sources:        []string{id + "-source"},
 			Evidence: []distribution.Evidence{{
 				ID:     id + "-inventory",
 				Kind:   distribution.EvidenceInventory,

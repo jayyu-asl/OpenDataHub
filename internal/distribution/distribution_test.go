@@ -55,17 +55,31 @@ func TestThePinnedDistributionLoads(t *testing.T) {
 		t.Fatalf("load the pinned distribution: %v", err)
 	}
 
-	if manifest.Distribution.ID != "odh" || manifest.Distribution.Version != "1.0.0" {
-		t.Fatalf("distribution = %s %s, want odh 1.0.0", manifest.Distribution.ID, manifest.Distribution.Version)
+	if manifest.Distribution.ID != "odh" || manifest.Distribution.Version != "0.1.0" {
+		t.Fatalf("distribution = %s %s, want odh 0.1.0", manifest.Distribution.ID, manifest.Distribution.Version)
 	}
-	if manifest.MediaRevision != "1.0.0-r1" {
-		t.Fatalf("media revision = %q, want 1.0.0-r1", manifest.MediaRevision)
+	if manifest.MediaRevision != "0.1.0-r1" {
+		t.Fatalf("media revision = %q, want 0.1.0-r1", manifest.MediaRevision)
+	}
+	if !manifest.PlanOnly {
+		t.Fatal("the checked-in manifest is not marked as a plan")
 	}
 	if manifest.PayloadRoot != "/opt/odh/bundles" {
 		t.Fatalf("payload root = %q, want /opt/odh/bundles", manifest.PayloadRoot)
 	}
-	if len(manifest.Artifacts) != 8 {
-		t.Fatalf("artifacts = %d, want 8", len(manifest.Artifacts))
+	if len(manifest.Artifacts) != 14 {
+		t.Fatalf("artifacts = %d, want 14", len(manifest.Artifacts))
+	}
+	for _, artifact := range manifest.Artifacts {
+		if artifact.Kind != distribution.KindComponentBundle && artifact.Kind != distribution.KindRuntime {
+			continue
+		}
+		if artifact.PlannedVersion != artifact.Version {
+			t.Fatalf("%s carries %s and plans %s", artifact.ID, artifact.Version, artifact.PlannedVersion)
+		}
+		if artifact.Identity != distribution.PlanIdentity(artifact.ID, artifact.PlannedVersion) {
+			t.Fatalf("%s carries %s and its plan stand-in is %s", artifact.ID, artifact.Identity, distribution.PlanIdentity(artifact.ID, artifact.PlannedVersion))
+		}
 	}
 }
 
@@ -115,7 +129,7 @@ func TestAnUnpinnedArtifactReferenceIsRefused(t *testing.T) {
 		t.Fatalf("load the pinned distribution: %v", err)
 	}
 
-	_, err = manifest.Resolve("spark")
+	_, err = manifest.Resolve("kafka")
 	requireRefusal(t, err, distribution.CodeUnknownArtifact)
 }
 
@@ -248,23 +262,31 @@ func TestTheFixedTrustedMaterialsRefuseAForeignSignature(t *testing.T) {
 }
 
 func TestAManifestIsParsedOnlyAfterItsSignatureVerifies(t *testing.T) {
-	source, err := os.ReadFile(manifestPath)
-	if err != nil {
-		t.Fatalf("read the pinned distribution: %v", err)
-	}
+	source := nonPlanSource(t)
 	signature, trust := signedSource(t, "test-release", source)
 
 	manifest, err := distribution.Verified(source, schemaSource(t), signature, trust)
 	if err != nil {
 		t.Fatalf("verify and parse the signed manifest: %v", err)
 	}
-	if len(manifest.Artifacts) != 8 {
-		t.Fatalf("artifacts = %d, want 8", len(manifest.Artifacts))
+	if len(manifest.Artifacts) != 2 {
+		t.Fatalf("artifacts = %d, want 2", len(manifest.Artifacts))
 	}
 
-	tampered := bytes.Replace(source, []byte("1.0.0-r1"), []byte("1.0.0-r2"), 1)
+	tampered := bytes.Replace(source, []byte("test-r1"), []byte("test-r2"), 1)
 	_, err = distribution.Verified(tampered, schemaSource(t), signature, trust)
 	requireRefusal(t, err, distribution.CodeSignatureInvalid)
+}
+
+func nonPlanSource(t *testing.T) []byte {
+	t.Helper()
+
+	manifest, _ := testDistribution(t)
+	source, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatalf("encode the test distribution: %v", err)
+	}
+	return source
 }
 
 func testArtifact(t *testing.T, id string, entries []distribution.Entry) distribution.Artifact {
@@ -275,13 +297,14 @@ func testArtifact(t *testing.T, id string, entries []distribution.Entry) distrib
 		t.Fatalf("digest the payload of %s: %v", id, err)
 	}
 	return distribution.Artifact{
-		ID:       id,
-		Kind:     distribution.KindComponentBundle,
-		Version:  "1.0.0",
-		Identity: identity,
-		Manifest: "bundle-manifest.json",
-		Notices:  []string{"NOTICE"},
-		Sources:  []string{id + "-source"},
+		ID:             id,
+		Kind:           distribution.KindComponentBundle,
+		Version:        "1.0.0",
+		PlannedVersion: "1.0.0",
+		Identity:       identity,
+		Manifest:       "bundle-manifest.json",
+		Notices:        []string{"NOTICE"},
+		Sources:        []string{id + "-source"},
 		Evidence: []distribution.Evidence{{
 			ID:     id + "-inventory",
 			Kind:   distribution.EvidenceInventory,

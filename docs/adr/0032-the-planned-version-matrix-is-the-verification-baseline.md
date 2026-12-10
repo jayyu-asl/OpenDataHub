@@ -1,6 +1,6 @@
 # The planned version matrix is the verification baseline, and a deviation is a recorded decision
 
-- Status: accepted
+- Status: partially superseded (ADR-0035)
 - Date: 2026-12-09
 - Vocabulary: ADR-0033 — List A is the manager's list, List B the agent's.
 
