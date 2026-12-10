@@ -6,14 +6,22 @@ What a managed host must look like, what the two host accounts may do, and the e
 
 | Account | Who it is | Scope |
 | --- | --- | --- |
-| **Manager** | `odh-manager`, the installation account. The Manager runs as it on its own host; on every other host it executes the approved installation on the Manager's behalf over the verified SSH route | Installation and declared change: packages, accounts, directories, payloads, configuration, units, agent start |
-| **Agent** | `odh-agent`, a non-root system account on every managed host | Routine role actions: service state and native administrative commands |
+| **Manager** | `odh-manager`, the preparation account. The Manager runs as it on its own host; on every other host it prepares the host on the Manager's behalf over the verified SSH route | Host preparation and the management plane: the agent account, bootstrap staging and the placements it makes, role accounts, directories and homes, the management-plane units — and, until delivery and configuration placement move to the Agent, the installation entries those two still execute |
+| **Agent** | `odh-agent`, a non-root system account on every managed host | Component installation, configuration and account creation: packages, payload, directories, configuration files, unit files and their enablement, the role accounts — and routine role actions: service state and native administrative commands |
 | **Role accounts** | Per-service non-login accounts, listed below | Own one service's processes, configuration and state |
 | **Acceptance account** | A human or automation account with elevated rights, used only on the acceptance estate | Not a product model. The product's own least privilege is what `PRIV-A`, `PRIV-B` and `ACCT` test |
 
 The manager and the agent are distinct host accounts with independently scoped lists. The manager's list is never copied to the agent's ([ADR-0033](../../adr/0033-the-two-host-accounts-are-the-manager-and-the-agent.md)).
 
-Which entry belongs in which list follows the division of labour: the manager places, enables and controls the management plane; the agent operates the role units. An entry exists in exactly one list because one responsibility requires it. When a responsibility moves, its entries move with it and the reason is recorded. The two lists are not required to be disjoint by command text.
+Which entry belongs in which list follows the division of labour: the manager prepares the host and controls the management plane; the agent installs and operates the component. When a responsibility moves, its entries move with it and the reason is recorded. The two lists are not required to be disjoint by command text, and while a responsibility is being handed over they carry it on both.
+
+## What moved, and why
+
+Component installation is the Agent's work. [ADR-0036](../../adr/0036-the-agent-is-the-executor-and-admission-is-the-list.md) makes the Agent the executor: an adapter still issues literal argv, the Agent runs a command only when the agent list admits it, and the Manager renders, plans, records and audits. Installing a component is therefore an agent-list family: its OS packages from the signed offline repository, its payload files and unit files, its directories with their owner, group and mode, its configuration files at their declared literal destinations, its unit enablement and `daemon-reload`, and the role account that owns it — each derived from the Component Definitions through the role manifest, per instance where the definition declares instances, and refused when a definition names an account, unit or path the manifest does not declare.
+
+The manager's list keeps every entry a manager-side runtime still executes. Host preparation is one of them: the agent account, bootstrap staging and the placements, role accounts, directories and homes. Delivery and configuration placement are the others, and they still dial as the manager account, so the package, payload, configuration-file and unit entries stay on the manager's list until each moves to the Agent ([#163](https://github.com/jayyu-asl/OpenDataHub/issues/163) for delivery, [#164](https://github.com/jayyu-asl/OpenDataHub/issues/164) for configuration placement). Removing them earlier would leave a live manager-side runtime admitting against a list that no longer carries the command it runs.
+
+That is why one entry text can appear on both lists in this change: it is the before and the after of a handover that has two ends. The agent's copy is what makes the Agent able to install; the manager's copy is what the operation that has not moved yet still runs. When delivery and configuration placement move, their entries leave the manager's list, and when the onboarding spec removes the Manager's key for good, the role-account entries leave it too. The agent list keeps them.
 
 ## Two lists, one file each, the same on every host
 
@@ -35,13 +43,14 @@ Control-plane identifiers are a fixed product vocabulary — `nn1`/`nn2`, `rm1`/
 Manager (the manager account on its host):
 
 - Serves the API, UI and RBAC, holds the durable operation records and the approval/fencing rules in the management database, and dispatches typed requests to Agents over mutual TLS.
-- Performs host installation and declared change by connecting to each host as the manager account over the verified SSH route: packages, accounts, directories, payloads, configuration, units.
+- Prepares a host by connecting to it as the manager account over the verified SSH route: the agent account, bootstrap staging and the placements, the role accounts, directories and homes.
+- Still runs the offline install and the configuration placement over that route until they move to the Agent ([#163](https://github.com/jayyu-asl/OpenDataHub/issues/163), [#164](https://github.com/jayyu-asl/OpenDataHub/issues/164)); the entries those operations execute are the manager's copies named above.
 - Controls management-role units on its own host.
 
 Agent (the agent account, non-root):
 
-- Receives typed requests, changes the state of data-plane and foundation role units, runs the admitted role actuator units, and reports results and observations.
-- Never installs anything, never writes configuration or bundles, never runs a component binary, never holds a component principal.
+- Receives typed requests, installs and configures the components of the roles a host carries — packages from the signed offline repository, payload and unit files, directories, configuration files, unit enablement — creates a role account when it is absent, changes the state of data-plane and foundation role units, runs the admitted role actuator units, and reports results and observations.
+- Never runs a component binary and never holds a component principal.
 
 Neither process becomes a component. A component runs as its own account because its unit says so.
 
@@ -89,8 +98,8 @@ Three admitted positions. Everything else literal.
 | Id | Admitted pattern | Why the surrounding literals bound it |
 | --- | --- | --- |
 | W1 | `/usr/bin/systemctl <start\|stop\|restart> odh-<family>-*.service` for variable-count families only | The verb, path and family prefix are literal; `systemd` only acts on units present on that host, and fixed-vocabulary families are enumerated literally instead |
-| W2 | `/usr/bin/install -m <mode> /opt/odh/bundles/<bundle-id>/<subtree>/* /etc/<artifact>/<role>/conf/` | The wildcard is source-only: it names the files of an immutable, digest-verified bundle subtree, and the destination and mode are literal. Ownership is the root the entry already runs as: the entry carries no `-o` or `-g`, so `install` keeps the owner of the privileged invocation, and the wildcard cannot write outside the bundle or write anywhere but the one declared configuration directory. The digest check that backs it is the Manager's own: the offline install reads the placed tree over the unprivileged route, reproduces its content digest and refuses a mismatch before any entry runs, so the list carries no per-bundle `sha256sum --check` entry (ADR-0023) |
-| W3 | `/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *` (the manager only) | The repository is the signed closed set; the residual risk is that a compromised manager account may install any package the closure contains, which repository signing and closure review own |
+| W2 | `/usr/bin/install -m <mode> /opt/odh/bundles/<bundle-id>/<subtree>/* /etc/<artifact>/<role>/conf/` (both lists while delivery dials as the manager) | The wildcard is source-only: it names the files of an immutable, digest-verified bundle subtree, and the destination and mode are literal. Ownership is the root the entry already runs as: the entry carries no `-o` or `-g`, so `install` keeps the owner of the privileged invocation, and the wildcard cannot write outside the bundle or write anywhere but the one declared configuration directory. The digest check that backs it is the Manager's own: the offline install reads the placed tree over the unprivileged route, reproduces its content digest and refuses a mismatch before any entry runs, so the list carries no per-bundle `sha256sum --check` entry (ADR-0023) |
+| W3 | `/usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *` (both lists while delivery dials as the manager) | The repository is the signed closed set; the residual risk is that a compromised agent or manager account may install any package the closure contains, which repository signing and closure review own |
 
 Every directory the platform creates is literal, so a wildcard is never admitted in a destination. Forbidden wildcard positions: the executable path, any destination — a configuration directory, a log directory, a home or `/etc/systemd/system/`, all of which the role manifest renders to one literal path — the `systemctl` verb, any component binary (`hdfs`, `yarn`, `kinit`, `patronictl`) in a list, keytab path, account, and any `*` following `sh -c` or `env`.
 
@@ -98,13 +107,13 @@ Every directory the platform creates is literal, so a wildcard is never admitted
 
 ## Which identity each effect needs
 
-The two lists belong to two accounts: the manager installs and controls management roles, the agent controls data-plane and foundation roles. Neither ever becomes a component's identity. A role runs as its own account because its unit says so, not because the Agent is allowed to act as it.
+The two lists belong to two accounts: the manager prepares the host and controls management roles, the agent installs and operates the data-plane and foundation roles. Neither ever becomes a component's identity. A role runs as its own account because its unit says so, not because the Agent is allowed to act as it.
 
 | Effect | Privilege surface | Why |
 | --- | --- | --- |
 | Start, stop or restart a data-plane or foundation role | `systemctl` entry on the agent's list | The unit already declares its own `User=`; the Agent only changes unit state |
 | Start, stop or restart a management role — Manager, management database, single-active authority | `systemctl` entry on the manager's list | Authority is single-active; the Agent never moves it |
-| Package, account, directory, payload, configuration and unit installation | Literal entries on the manager's list | Host installation |
+| Package, account, directory, payload, configuration and unit installation | Literal entries on the agent's list | Component installation is the Agent's work ([ADR-0036](../../adr/0036-the-agent-is-the-executor-and-admission-is-the-list.md)); the manager's list keeps a copy only while a manager-side runtime still executes it — host preparation, and the offline install until [#163](https://github.com/jayyu-asl/OpenDataHub/issues/163) |
 | Native administrative action — planned NameNode or ResourceManager transition, safe-mode change, namespace save | **No sudo entry at all.** A role actuator unit runs the literal command as the role's own account | The action needs that service's superuser principal, keytab and local configuration; root has none of them, and the Agent is not that account |
 | Reading unit state, health, metrics, logs and world-readable configuration | No entry | Unprivileged; see the collection table above |
 | Patroni switchover or failover | No entry | The Agent calls the local Patroni REST interface with mutual TLS |
@@ -124,7 +133,7 @@ An action that must run with a component's identity is packaged as an **actuator
 Component management is three surfaces, and native commands are the smallest of them.
 
 1. **Declared configuration** is the main surface. ODH generates, validates and writes each role's configuration into that role's literal configuration directory, `/etc/<artifact>/<role>/conf/`, detects drift, and restarts to make a change effective. Configuration groups, role overrides, pre- and post-change validation all live here; start and stop are how configuration becomes effective, not what management is.
-2. **Unit lifecycle** covers install, enable, start, stop, restart, version replacement and retirement. The manager owns files and installation, the agent owns unit state.
+2. **Unit lifecycle** covers install, enable, start, stop, restart, version replacement and retirement. Component installation is the Agent's — it installs the file, enables the unit and starts the service; the Manager keeps the management plane's own units.
 3. **Native administrative actions** exist only where a component's own API or SQL cannot express the operation, and each is an admitted actuator unit with a literal command, shipped and reviewed with its bundle, or a component's own REST or RPC interface.
 
 R1's complete native action set:
@@ -148,9 +157,9 @@ A fourth surface touches no component at all and is still management: approval, 
 
 The product's value is generated and validated configuration, operation records, fencing and evidence — not a per-component command repertoire. Where a native command is unavoidable it becomes an enumerable actuator rather than a general shell, which is also why the PRD refuses to clone Cloudera Manager.
 
-## The manager's list — installation and declared change
+## The manager's list — host preparation and the management plane
 
-Shared by every host, granted to the manager account:
+Shared by every host, granted to the manager account. It carries what host preparation executes, the management plane, and — until their transport moves — the entries delivery and configuration placement still run:
 
 ```
 Defaults:odh-manager !requiretty
@@ -174,28 +183,45 @@ odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-manager.service
 odh-manager ALL=(root) NOPASSWD: /usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *
 ```
 
-Account, directory, payload and unit entries are repeated once per role and per family the product can deploy, not once per host. `contracts/privilege/golden/etc/sudoers.d/odh-manager` is the complete emitted list.
+Account, directory, payload, configuration and unit entries are repeated once per role and per family the product can deploy, not once per host. `contracts/privilege/golden/etc/sudoers.d/odh-manager` is the complete emitted list; `contracts/privilege/golden/etc/sudoers.d/odh-agent` is the other, and the two are compared as files so the change to what either account may do is a diff.
 
-## The agent's list — routine operation
+The entries the manager keeps and the reason each stays:
 
-Shared by every host, granted to the non-root agent account. Unit state only:
+| Family | Why it is still on the manager's list |
+| --- | --- |
+| The agent account, bootstrap staging, the placements, the enrollment unit start | Host preparation is the manager's: it places the agent's configuration, trust anchor, role manifest and enrollment token, and starts the unit that enrolls the host |
+| Role accounts, directories, homes | Host preparation creates them over the verified SSH route today; the agent's list carries the same text, because creating the account is part of installing the component |
+| Packages, payload, unit files, `daemon-reload`, `systemctl enable` | Delivery still dials as the manager. These leave this list with [#163](https://github.com/jayyu-asl/OpenDataHub/issues/163) |
+| Configuration-file installs | Configuration placement still dials as the manager. These leave this list with [#164](https://github.com/jayyu-asl/OpenDataHub/issues/164) |
+| Management-plane directories and units | The manager places, enables and controls the management plane; the agent never moves it |
+
+## The agent's list — installation, configuration and routine operation
+
+Shared by every host, granted to the non-root agent account. It carries the component installation of every role family the deployment can place, and the routine operation of the role units:
 
 ```
 Defaults:odh-agent !requiretty
+odh-agent ALL=(root) NOPASSWD: /usr/sbin/groupadd --system odh-hdfs
+odh-agent ALL=(root) NOPASSWD: /usr/sbin/useradd --system --no-create-home --gid odh-hdfs --home-dir /var/lib/odh-hdfs --shell /sbin/nologin odh-hdfs
+odh-agent ALL=(root) NOPASSWD: /usr/bin/install -d -m 0755 -o root -g root /etc/hadoop/datanode/conf
+odh-agent ALL=(root) NOPASSWD: /usr/bin/install -d -m 0750 -o odh-hdfs -g odh-hdfs /var/log/odh-hdfs
+odh-agent ALL=(root) NOPASSWD: /usr/bin/install -m 0644 -o root -g root /var/lib/odh-manager/bootstrap/configuration/zookeeper/zookeeper-voter/etc/zookeeper/zookeeper-voter/conf/zoo.cfg /etc/zookeeper/zookeeper-voter/conf/zoo.cfg
+odh-agent ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/datanode/conf/
+odh-agent ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/systemd/* /etc/systemd/system/
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-datanode-*.service
+odh-agent ALL=(root) NOPASSWD: /usr/bin/dnf -y --disablerepo=* --enablerepo=odh-offline install *
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-datanode-*.service
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-datanode-*.service
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-datanode-*.service
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-namenode-nn1.service
-odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-namenode-nn2.service
-odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-hdfs-actuator@*.service
-odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-hdfs-actuator@*.service
-odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-yarn-actuator@*.service
-odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-yarn-actuator@*.service
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-hdfs-actuator-namenode-transition-to-active@nn1.service
+odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-hdfs-actuator-namenode-transition-to-active@nn1.service
 ```
 
-There is no `hdfs`, `yarn`, `kinit`, `patronictl` or other component binary on this list. Those run inside their own units, as their own accounts.
+There is no `hdfs`, `yarn`, `kinit`, `patronictl` or other component binary on this list, and no keytab or certificate path. Those run inside their own units, as their own accounts.
 
-The agent's list never contains `dnf`, `useradd`, `groupadd`, `install`, `tar`, `systemctl enable`, `systemctl daemon-reload`, any write into `/etc/systemd/system`, an `/etc/<artifact>/` configuration directory or `/opt/odh/bundles`, or the unit of a management role.
+The agent's list carries `dnf`, `groupadd`, `useradd`, `install`, `systemctl enable` and `systemctl daemon-reload` because component installation is its work; what it never carries is the management plane — the manager's and agent's own units, the management directories, the enrollment the manager performs — or a `restart` of an actuator unit, and no entry names a component binary or a credential.
 
 ## Discovering what is missing
 
@@ -210,7 +236,8 @@ Close the gap means changing the shared list through review — never the Agent 
 ## Residual risk, stated
 
 - The shared list grants a family on every host. On a host that does not run the family the entry is inert — no unit, no configuration, no account — so the practical blast radius is the units present on that host. The coverage check and the manifest remain the record of intent, and management roles are absent from the agent's list by construction rather than by placement.
-- The package entry trusts the approved offline repository and the signed closure, not the argv: a compromised manager account may install any package the signed repository contains.
+- The package entry trusts the approved offline repository and the signed closure, not the argv: a compromised account that holds it may install any package the signed repository contains. Both host accounts hold it while delivery dials as the manager; after [#163](https://github.com/jayyu-asl/OpenDataHub/issues/163) only the agent does.
+- The agent's list now carries installation, so a compromised agent account can install a component, create the role account it owns and place its declared configuration. Every one of those entries is literal — one destination, one mode, one owner — and the run-as clause keeps them root only because the effect is a host installation. What bounds them is the same thing that bounded the manager's copy: the declared destinations, the signed closure and the reviewed list.
 - Starting an actuator is, in effect, acting with the role's identity for one fixed command. That is the admitted boundary: the command is literal, shipped with the bundle, reviewed with it, and cannot be parameterised by the Agent. Approval, fencing and audit stay in the operation record.
 - A shared list cannot express an exception for one host. A shape that needs one gets its own reviewed addition to the list, not a per-host file.
 
