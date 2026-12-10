@@ -17,6 +17,26 @@ ok_email() {
 	return 1
 }
 
+configured() {
+	env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT \
+		-u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL \
+		-u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL \
+		git config --get "$1" || true
+}
+
+ident_of() {
+	git var "$1" | sed -E 's/ [0-9]+ [-+][0-9]{4}$//'
+}
+
+expected="$(configured user.name) <$(configured user.email)>"
+if [ -n "$(configured user.email)" ]; then
+	for ident in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+		actual="$(ident_of "$ident")"
+		[ "$actual" = "$expected" ] ||
+			die "identity $actual is not the configured $expected: a subagent inherits git config and passes no -c user.name/-c user.email and no GIT_AUTHOR_*/GIT_COMMITTER_*; an author you mean to preserve takes git commit --no-verify"
+	done
+fi
+
 author="$(git var GIT_AUTHOR_IDENT | sed -n 's/.*<\(.*\)>.*/\1/p')"
 ok_email "$author" ||
 	die "author email <$author> is not a noreply address and would be published with every clone: set git config user.email '<id>+<login>@users.noreply.github.com'; an external author you mean to preserve takes git commit --no-verify"

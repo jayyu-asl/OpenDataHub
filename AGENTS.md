@@ -1,6 +1,6 @@
 ## Git hooks
 
-Enable once per clone: `git config core.hooksPath .githooks`. `pre-commit` delegates to `scripts/check.sh` — comment ratchet and ADR gates for what is staged, worktree placement and local facts always — so you can run the same gates yourself with a clean index. `commit-msg` refuses an address that is not a noreply one, in the author or in a trailer. Before saying a change is done, run `scripts/check.sh`. CI runs the same gates on every push to `main` and every pull request: `.github/workflows/check.yml`.
+Enable once per clone: `git config core.hooksPath .githooks`. `pre-commit` delegates to `scripts/check.sh` — comment ratchet and ADR gates for what is staged, worktree placement and local facts always — so you can run the same gates yourself with a clean index. `commit-msg` refuses an address that is not a noreply one, in the author or in a trailer, and refuses an identity other than the configured one — a subagent inherits `git config` and passes no `-c user.name`/`-c user.email`. Before saying a change is done, run `scripts/check.sh`. CI runs the same gates on every push to `main` and every pull request: `.github/workflows/check.yml`.
 
 The repository is public. `scripts/check-local-facts.sh` keeps hostnames, private addresses, credentials and personal details out of tracked files, and fails when an ignored developer-only file has been tracked anyway; `.local-facts` extends it with the patterns for this checkout. Add a pattern there instead of writing the fact into a document.
 
