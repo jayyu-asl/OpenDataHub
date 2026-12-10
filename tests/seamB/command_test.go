@@ -119,15 +119,28 @@ func answer(t *testing.T, delivered <-chan commandOutcome) commandOutcome {
 	}
 }
 
+func waitForCommand(t *testing.T, client agentv1.AgentChannelClient, agentID string, db *store.DB) *agentv1.ClaimResponse {
+	t.Helper()
+
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		claimed := claimWork(t, client, agentID, currentEpoch(t, db))
+		if claimed.GetHasWork() {
+			return claimed
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("claim = %+v, want the command the manager submitted", claimed)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 func deliverCommand(t *testing.T, f *fixture, db *store.DB, ready provisioned, executor agentclient.Executor) *agentv1.ClaimResponse {
 	t.Helper()
 
 	client := agentChannelClient(t, f, ready.agentDir)
 	state := agentState(t, ready.agentDir)
-	claimed := claimWork(t, client, state.AgentID, currentEpoch(t, db))
-	if !claimed.GetHasWork() {
-		t.Fatalf("claim = %+v, want the command", claimed)
-	}
+	claimed := waitForCommand(t, client, state.AgentID, db)
 	acknowledged, err := client.Ack(context.Background(), &agentv1.AckRequest{
 		AgentId:   state.AgentID,
 		AttemptId: claimed.GetAttemptId(),

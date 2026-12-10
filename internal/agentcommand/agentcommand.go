@@ -181,19 +181,21 @@ func (s *Service) cancel(scope, operationID string, request Request) {
 }
 
 func resultOf(intent operation.TargetIntent, command string) (adapter.Result, error) {
-	if intent.RefusalKind == effect.RefusalPolicyRefused {
-		return adapter.Result{}, &adapter.PolicyRefusal{Command: intent.RefusalCommand, List: intent.RefusalMissingList}
-	}
-	if intent.State != attempt.IntentCompleted {
-		return adapter.Result{}, Failure{Reason: ReasonFailed, Command: command}
-	}
-	for _, reading := range intent.Observations {
-		if reading.ID != intent.DecidingObservationID {
-			continue
+	switch intent.State {
+	case attempt.IntentFailed:
+		if intent.RefusalKind == effect.RefusalPolicyRefused {
+			return adapter.Result{}, &adapter.PolicyRefusal{Command: intent.RefusalCommand, List: intent.RefusalMissingList}
 		}
-		return adapter.Result{ExitCode: int(reading.ExitStatus), Stdout: reading.Stdout, Stderr: reading.Stderr}, nil
+		return adapter.Result{}, Failure{Reason: ReasonFailed, Command: command}
+	case attempt.IntentCompleted:
+		for _, reading := range intent.Observations {
+			if reading.ID != intent.DecidingObservationID {
+				continue
+			}
+			return adapter.Result{ExitCode: int(reading.ExitStatus), Stdout: reading.Stdout, Stderr: reading.Stderr}, nil
+		}
 	}
-	return adapter.Result{}, Failure{Reason: ReasonFailed, Command: command}
+	return adapter.Result{}, Failure{Reason: ReasonUnanswered, Command: command}
 }
 
 func targetRef(request Request) string {
