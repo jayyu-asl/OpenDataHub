@@ -12,6 +12,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/observation"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -133,13 +134,13 @@ func TestInstallObserveAdoptAndOffboardRunThroughTheAgentOnBothEngines(t *testin
 				t.Fatalf("%q ran as %q, want the list's root entry", command, account)
 			}
 		}
-		stop := f.payload + "/bin/zkServer.sh --config " + opsConfigDir + " stop"
+		stop := entry.Systemctl("stop", effect.RoleUnitName(opsRole, opsInstance)).Text()
 		account, ran := f.accountOf(stop)
 		if !ran {
 			t.Fatalf("the offboard never withdrew the instance: %v", f.calls())
 		}
-		if account != opsAccount {
-			t.Fatalf("the withdrawal ran as %q, want the run-as entry's %q", account, opsAccount)
+		if account != "root" {
+			t.Fatalf("the withdrawal ran as %q, want the list's own unit control", account)
 		}
 		f.agent.requireServed(t)
 	})

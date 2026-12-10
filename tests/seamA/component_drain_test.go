@@ -11,8 +11,11 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/component"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/observation"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
+
+const drainStopVerb = "stop"
 
 func countDrainRows(t *testing.T, db *store.DB, query string, arguments ...any) int {
 	t.Helper()
@@ -39,7 +42,7 @@ func stopIndex(t *testing.T, calls []drainCall) int {
 
 	found := -1
 	for index, call := range calls {
-		if !strings.Contains(call.command, "/bin/zkServer.sh ") {
+		if call.command != entry.Systemctl(drainStopVerb, effect.RoleUnitName(drainRole, drainInstance)).Text() {
 			continue
 		}
 		if found >= 0 {
@@ -157,11 +160,11 @@ func TestAPlacedVoterDrainsThroughTheAgentIntoMaintenance(t *testing.T) {
 			t.Fatalf("placed observed state = %q, want the drained observation", observed)
 		}
 
-		calls, account := f.host.snapshot()
-		if account != drainAccount {
-			t.Fatalf("the stop ran as %q, want the entry's run-as account %q", account, drainAccount)
-		}
+		calls := f.host.snapshot()
 		withdrawn := stopIndex(t, calls)
+		if stop := calls[withdrawn]; stop.runAs != "" {
+			t.Fatalf("the stop ran as %q, want the list's own unit control and no run-as", stop.runAs)
+		}
 		before, after := calls[:withdrawn], calls[withdrawn+1:]
 		if len(before) != 4 {
 			t.Fatalf("the drain issued %v before the withdrawal, want the configuration, the instance id and the two voters", before)
@@ -236,9 +239,8 @@ func TestADrainThatCannotKeepAQuorumIsRefusedAndLeavesTheVoterAsItWas(t *testing
 			t.Fatalf("step refusal = %q, want %q", refusal, zookeeper.CodeQuorumAtRisk)
 		}
 
-		calls, _ := f.host.snapshot()
-		for _, call := range calls {
-			if strings.Contains(call.command, "/bin/zkServer.sh ") {
+		for _, call := range f.host.snapshot() {
+			if strings.HasPrefix(call.command, entry.SystemctlPath+" "+drainStopVerb+" ") {
 				t.Fatalf("the refused drain withdrew the instance anyway: %q", call.command)
 			}
 		}

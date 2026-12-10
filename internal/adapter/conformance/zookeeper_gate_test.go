@@ -16,6 +16,8 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter/zookeeper"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
+	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 )
 
 const (
@@ -29,6 +31,9 @@ const (
 	zookeeperBudget    = 90 * time.Second
 	zookeeperPoll      = 500 * time.Millisecond
 	zookeeperClientKey = "clientPort"
+	zookeeperPidFile   = "/var/lib/zookeeper/zookeeper_server.pid"
+	zookeeperStopVerb  = "stop"
+	zookeeperSystemctl = entry.SystemctlPath
 	zookeeperImageDef  = `FROM rockylinux:9
 RUN dnf install -y -q java-17-openjdk-headless nmap-ncat tar gzip && dnf clean all
 RUN curl -fsSL https://archive.apache.org/dist/zookeeper/zookeeper-3.10.0/apache-zookeeper-3.10.0-bin.tar.gz -o /tmp/zookeeper.tar.gz \
@@ -66,7 +71,36 @@ func (p *zookeeperPoint) Substrate() string {
 }
 
 func (p *zookeeperPoint) Run(ctx context.Context, argv []string, stdin []byte) (adapter.Result, error) {
+	if len(argv) == 3 && argv[0] == zookeeperSystemctl && argv[1] == zookeeperStopVerb {
+		return p.stopUnit(ctx, argv[2])
+	}
 	return p.container.run(ctx, stdin, append([]string{"exec", "-i", p.container.name}, argv...)...)
+}
+
+func (p *zookeeperPoint) stopUnit(ctx context.Context, unit string) (adapter.Result, error) {
+	index, declared := p.voterIndex(unit)
+	if !declared {
+		return adapter.Result{ExitCode: 5, Stderr: "Unit " + unit + " not found."}, nil
+	}
+	pid, err := p.container.run(ctx, nil, "exec", "-i", p.container.name, "cat", voterRoot(index)+zookeeperPidFile)
+	if err != nil {
+		return adapter.Result{}, err
+	}
+	if pid.ExitCode != 0 || strings.TrimSpace(pid.Stdout) == "" {
+		return adapter.Result{ExitCode: 5, Stderr: "Unit " + unit + " is not running."}, nil
+	}
+	return p.container.run(ctx, nil, "exec", "-i", p.container.name, "kill", "-TERM", strings.TrimSpace(pid.Stdout))
+}
+
+func (p *zookeeperPoint) voterIndex(unit string) (string, bool) {
+	for _, role := range p.declaration.Roles {
+		for _, instance := range role.Instances.Values {
+			if effect.RoleUnitName(role.Role, instance) == unit {
+				return voterIndex(role, instance), true
+			}
+		}
+	}
+	return "", false
 }
 
 func (p *zookeeperPoint) Desired(role, instance string, variant int) map[string]string {

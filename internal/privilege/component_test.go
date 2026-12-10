@@ -8,6 +8,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter/zookeeper"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
+	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/sudoers"
@@ -16,7 +17,7 @@ import (
 
 const (
 	nativeAction = "zookeeper-setquota"
-	stopText     = "--config /etc/zookeeper/zookeeper-voter/conf stop"
+	stopVerb     = "stop"
 )
 
 type componentHost struct {
@@ -37,7 +38,7 @@ func (h *componentHost) Run(_ context.Context, argv []string, _ []byte) (adapter
 			return adapter.Result{ExitCode: 1}, nil
 		}
 		return adapter.Result{Stdout: "Mode: follower\n"}, nil
-	case strings.HasSuffix(argv[0], "/zkServer.sh"):
+	case argv[0] == entry.SystemctlPath && argv[1] == stopVerb:
 		h.stopped = true
 		return adapter.Result{}, nil
 	}
@@ -106,29 +107,40 @@ func entryOf(t *testing.T, emitted privilege.Emitted, text string) privilege.Ent
 	return privilege.Entry{}
 }
 
-func TestTheDrainStopIsAnAgentListEntryTheAdapterIssuesAndTheRoleAccountRuns(t *testing.T) {
-	emitted := emit(t, starterSet(t))
+func TestTheDrainStopIsTheDeclaredUnitsOwnControlTheAgentListAdmits(t *testing.T) {
+	manifest := starterSet(t)
+	emitted := emit(t, manifest)
 	list := listFor(t, emitted, rolemanifest.Agent)
+	admission := privilege.Admit(manifest)
 
 	for _, instance := range zookeeperInstances(t) {
 		host := newComponentHost(t)
 		if _, err := componentAdapter(t).Drain(context.Background(), request(instance), host); err != nil {
 			t.Fatalf("the drain of %s refused: %v", instance, err)
 		}
-		stop := issuedLine(t, host, componentBundle(t)+"/bin/zkServer.sh ")
-		if stop != componentBundle(t)+"/bin/zkServer.sh "+stopText {
-			t.Fatalf("the drain of %s issued %q, want the entry's literal text", instance, stop)
+		stop := entry.Systemctl(stopVerb, effect.RoleUnitName(zookeeper.Role, instance)).Text()
+		if issued := issuedLine(t, host, stop); issued != stop {
+			t.Fatalf("the drain of %s issued %q, want the declared unit's own control %q", instance, issued, stop)
 		}
-		entry := entryOf(t, emitted, stop)
-		if entry.Command.RunAs != zookeeperRoleAccount {
-			t.Fatalf("the stop entry runs as %q, want the ZooKeeper role account", entry.Command.RunAs)
-		}
-		if !list.Admits(stop) {
+		command, admitted := admission.Command(strings.Fields(stop))
+		if !admitted || command.Entry.Text() != stop {
 			t.Fatalf("the agent's list does not admit the stop the adapter issues: %q", stop)
 		}
+		if command.Entry.RunAs != "" {
+			t.Fatalf("the stop entry runs as %q, want the agent's own unit control", command.Entry.RunAs)
+		}
+		stops := 0
+		for _, issued := range host.commands {
+			if strings.HasPrefix(issued, entry.SystemctlPath+" "+stopVerb+" ") {
+				stops++
+			}
+		}
+		if stops != 1 {
+			t.Fatalf("the drain of %s issued %d stops, want one command: %v", instance, stops, host.commands)
+		}
 	}
-	if count := strings.Count(list.Sudoers, componentBundle(t)+"/bin/zkServer.sh "); count != 1 {
-		t.Fatalf("the agent's list carries %d stop entries, want one entry that covers every instance", count)
+	if carried := strings.Count(list.Sudoers, "/bin/zkServer.sh"); carried != 0 {
+		t.Fatalf("the agent's list carries %d zkServer.sh entries, want none: the drain stop is unit control", carried)
 	}
 }
 
@@ -206,7 +218,6 @@ func TestTheAdmissionRunsTheDeclaredCommandsAsTheAccountTheDeclarationNames(t *t
 	admission := privilege.Admit(manifest)
 
 	for _, argv := range [][]string{
-		{componentBundle(t) + "/bin/zkServer.sh", "--config", "/etc/zookeeper/zookeeper-voter/conf", "stop"},
 		{componentBundle(t) + "/bin/zkCli.sh", "-server", "127.0.0.1:2181", "listquota", "/zookeeper"},
 	} {
 		command, admitted := admission.Command(argv)
@@ -230,25 +241,26 @@ func TestTheAdmissionMatchesTheDeclaredShapeRatherThanOneBundleDirectory(t *test
 	admission := privilege.Admit(manifest)
 	emitted := emit(t, manifest)
 
-	pinned := componentBundle(t) + "/bin/zkServer.sh"
-	unpinned := manifest.Roots.Payload + "/zookeeper-3.10.0-rebuilt/bin/zkServer.sh"
+	readback := []string{"-server", "127.0.0.1:2181", "listquota", "/zookeeper"}
+	pinned := componentBundle(t) + "/bin/zkCli.sh"
+	unpinned := manifest.Roots.Payload + "/zookeeper-3.10.0-rebuilt/bin/zkCli.sh"
 	for _, executable := range []string{pinned, unpinned} {
-		argv := []string{executable, "--config", "/etc/zookeeper/zookeeper-voter/conf", "stop"}
+		argv := append([]string{executable}, readback...)
 		if _, admitted := admission.Command(argv); !admitted {
 			t.Fatalf("the declared shape did not admit %q", strings.Join(argv, " "))
 		}
 	}
-	if listFor(t, emitted, rolemanifest.Agent).Admits(strings.Join([]string{unpinned, "--config", "/etc/zookeeper/zookeeper-voter/conf", "stop"}, " ")) {
+	if listFor(t, emitted, rolemanifest.Agent).Admits(strings.Join(append([]string{unpinned}, readback...), " ")) {
 		t.Fatalf("the agent's list pins one bundle directory, so it cannot admit %q", unpinned)
 	}
 
 	for _, refused := range [][]string{
-		{manifest.Roots.Payload + "/bin/zkServer.sh", "--config", "/etc/zookeeper/zookeeper-voter/conf", "stop"},
-		{manifest.Roots.Payload + "/a/b/bin/zkServer.sh", "--config", "/etc/zookeeper/zookeeper-voter/conf", "stop"},
-		{manifest.Roots.Payload + "/zookeeper-3.10.0/bin/zkServer.sh", "--config", "/etc/zookeeper/zookeeper-voter/conf", "start"},
+		{manifest.Roots.Payload + "/bin/zkCli.sh", "-server", "127.0.0.1:2181", "listquota", "/zookeeper"},
+		{manifest.Roots.Payload + "/a/b/bin/zkCli.sh", "-server", "127.0.0.1:2181", "listquota", "/zookeeper"},
 		{manifest.Roots.Payload + "/zookeeper-3.10.0/bin/zkCli.sh", "-server", "127.0.0.1:2181", "setquota", "-n", "1000", "/zookeeper"},
 		{manifest.Roots.Payload + "/zookeeper-3.10.0/bin/zkCli.sh", "-server", "127.0.0.1:2181", "listquota"},
-		{"/usr/local/bin/zkServer.sh", "--config", "/etc/zookeeper/zookeeper-voter/conf", "stop"},
+		{componentBundle(t) + "/bin/zkServer.sh", "--config", "/etc/zookeeper/zookeeper-voter/conf", "stop"},
+		{"/usr/local/bin/zkCli.sh", "-server", "127.0.0.1:2181", "listquota", "/zookeeper"},
 	} {
 		if command, admitted := admission.Command(refused); admitted {
 			t.Fatalf("%q was admitted through %q, want a refusal", strings.Join(refused, " "), command.Entry.Text())
@@ -325,33 +337,6 @@ func refusalOf(t *testing.T, manifest rolemanifest.Manifest, rule string) {
 	if !ok || refusal.Rule != rule {
 		t.Fatalf("the refusal = %v, want %s", err, rule)
 	}
-}
-
-func TestAUnitThatRunsAsAnUndeclaredAccountIsRefused(t *testing.T) {
-	manifest := starterSet(t)
-	family, index, role := zookeeperVoter(t, manifest)
-	role.Units[0].User = "odh-other"
-	family.Roles[index] = role
-
-	refusalOf(t, replaceFamily(manifest, family), privilege.RuleForbiddenAccount)
-}
-
-func TestAUnitTheRoleDoesNotDeclareForAnInstanceIsRefused(t *testing.T) {
-	manifest := starterSet(t)
-	family, index, role := zookeeperVoter(t, manifest)
-	role.Units[0].Name = "odh-zookeeper-voter-zz9.service"
-	family.Roles[index] = role
-
-	refusalOf(t, replaceFamily(manifest, family), privilege.RuleForbiddenCommand)
-}
-
-func TestAUnitThatNamesAnUndeclaredPathIsRefused(t *testing.T) {
-	manifest := starterSet(t)
-	family, index, role := zookeeperVoter(t, manifest)
-	role.Units[0].ExecStart = "{payload}/bin/zkServer.sh --config /etc/undeclared/conf start-foreground"
-	family.Roles[index] = role
-
-	refusalOf(t, replaceFamily(manifest, family), privilege.RuleForbiddenDestination)
 }
 
 func TestAReadbackThatNamesAnUndeclaredExecutableIsRefused(t *testing.T) {

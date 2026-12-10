@@ -129,7 +129,6 @@ odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-zookeeper-voter-zk
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-zookeeper-voter-zk3.service
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-zookeeper-voter-zk3.service
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl restart odh-zookeeper-voter-zk3.service
-odh-agent ALL=(odh-zookeeper) NOPASSWD: /opt/odh/bundles/zookeeper-3.10.0/bin/zkServer.sh --config /etc/zookeeper/zookeeper-voter/conf stop
 odh-agent ALL=(odh-zookeeper) NOPASSWD: /opt/odh/bundles/zookeeper-3.10.0/bin/zkCli.sh -server 127.0.0.1\:2181 listquota /zookeeper
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-hdfs-actuator-namenode-transition-to-active@nn1.service
 odh-agent ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-hdfs-actuator-namenode-transition-to-active@nn1.service

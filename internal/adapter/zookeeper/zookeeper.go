@@ -200,7 +200,7 @@ func (a *Adapter) Drain(ctx context.Context, request adapter.Request, target ada
 			fmt.Sprintf("remaining=%d majority=%d", len(before), majority))
 	}
 
-	stopped, err := a.stop(ctx, instance, configuration, target)
+	stopped, err := a.stop(ctx, instance, target)
 	if err != nil {
 		return adapter.Observation{}, a.refusedTarget(request, adapter.OperationDrain, err)
 	}
@@ -239,7 +239,7 @@ func (a *Adapter) Offboard(ctx context.Context, request adapter.Request, target 
 	if err != nil {
 		return adapter.Observation{}, a.refuse(request, adapter.OperationOffboard, CodeNotInstalled, err.Error())
 	}
-	if _, err := a.stop(ctx, instance, configuration, target); err != nil {
+	if _, err := a.stop(ctx, instance, target); err != nil {
 		return adapter.Observation{}, a.refusedTarget(request, adapter.OperationOffboard, err)
 	}
 	reading := observation(adapter.OperationOffboard, action, effect.StateAbsent)
@@ -505,12 +505,12 @@ func (a *Adapter) waitNotAdmitting(ctx context.Context, instance string, parsed 
 	}
 }
 
-func (a *Adapter) stop(ctx context.Context, instance string, parsed configuration, target adapter.Target) (adapter.Result, error) {
-	executable, arguments, err := a.componentCommand(instance)
-	if err != nil {
-		return adapter.Result{}, err
+func (a *Adapter) stop(ctx context.Context, instance string, target adapter.Target) (adapter.Result, error) {
+	unit, found := a.unit(instance)
+	if !found {
+		return adapter.Result{}, &adapter.Refusal{Code: CodeInstanceUnknown, Definition: ID, Field: "units", Detail: instance}
 	}
-	return target.Run(ctx, append([]string{executable}, append(arguments, stopVerb)...), nil)
+	return target.Run(ctx, entry.Systemctl(stopVerb, unit.Name).Argv(), nil)
 }
 
 func (a *Adapter) installed(ctx context.Context, instance string, target adapter.Target) (bool, []string, error) {
