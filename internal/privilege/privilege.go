@@ -358,7 +358,7 @@ func (b *builder) unitInstallation() error {
 	})
 
 	for _, pattern := range b.manifest.RoleInstancePatterns() {
-		b.addInstallation(entry.Entry{
+		b.add(rolemanifest.Agent, entry.Entry{
 			Command:   entry.SystemctlPath,
 			Arguments: []string{"enable", pattern.Unit},
 			Note:      fmt.Sprintf("Enables every installed %s unit so that it starts with the host.", pattern.Role),
@@ -379,7 +379,7 @@ func (b *builder) unitInstallation() error {
 				if err != nil {
 					return err
 				}
-				b.addInstallation(enableUnit(unit))
+				b.add(rolemanifest.Agent, enableUnit(unit))
 			}
 		}
 	}

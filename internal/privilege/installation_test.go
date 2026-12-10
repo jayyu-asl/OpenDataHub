@@ -82,6 +82,35 @@ func TestTheAgentsListEnablesEveryDeclaredRoleInstanceAndNoPatternItDoesNotDecla
 	}
 }
 
+func TestTheRoleUnitEnablementBelongsToTheAgentsListAlone(t *testing.T) {
+	manifest := starterSet(t)
+	emitted := emit(t, manifest)
+	agent := listFor(t, emitted, rolemanifest.Agent)
+	manager := listFor(t, emitted, rolemanifest.Manager)
+
+	enables := make([]string, 0, len(manifest.RoleInstances())+len(manifest.RoleInstancePatterns()))
+	for _, instance := range manifest.RoleInstances() {
+		if !instance.Management {
+			enables = append(enables, entry.Systemctl("enable", instance.Unit).Text())
+		}
+	}
+	for _, pattern := range manifest.RoleInstancePatterns() {
+		enables = append(enables, entry.Systemctl("enable", pattern.Unit).Text())
+	}
+	if len(enables) == 0 {
+		t.Fatal("the starter set declares no role instance to enable")
+	}
+
+	for _, text := range enables {
+		if !agent.Admits(text) {
+			t.Fatalf("the agent's list is missing the enablement %q", text)
+		}
+		if manager.Admits(text) {
+			t.Fatalf("the manager's list still carries the enablement %q, which no manager-side runtime executes", text)
+		}
+	}
+}
+
 func TestTheManagersListKeepsTheEntriesHostPreparationAndTheManagerStillExecute(t *testing.T) {
 	manifest := starterSet(t)
 	emitted := emit(t, manifest)

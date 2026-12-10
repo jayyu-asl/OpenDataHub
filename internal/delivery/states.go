@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -277,7 +278,8 @@ func (s *Service) SetRecovery(ctx context.Context, input RecoveryInput) (BundleS
 }
 
 func (s *Service) transitionTarget(host inventory.Host, bundleID string, state State, principal api.Principal, correlationID string) adapter.Target {
-	return s.commandTarget(host, "bundle/"+bundleID+"/"+string(state), principal, correlationID)
+	request := strconv.FormatUint(s.requests.Add(1), 10)
+	return s.target(host, "bundle/"+bundleID+"/"+string(state)+"/"+request, principal, correlationID)
 }
 
 func (s *Service) Report(ctx context.Context, cluster, hostID string) (Report, error) {

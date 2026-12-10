@@ -6,6 +6,9 @@ import (
 	"testing"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentcommand"
+	"github.com/jayyu-asl/OpenDataHub/internal/agenttarget"
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
@@ -175,5 +178,53 @@ func TestALocalizedDenialIsNotReadAsTheManagersVerdict(t *testing.T) {
 	step := &session{}
 	if reason := step.refusalOf(errors.New("sudo: Ein Passwort ist notwendig")).Reason; reason != ReasonCommandFailed {
 		t.Fatalf("reason = %q, want the command failure rather than a reading of sudo's text", reason)
+	}
+}
+
+type commandRecorder struct {
+	operations []string
+}
+
+func (r *commandRecorder) Run(_ context.Context, request agentcommand.Request) (adapter.Result, error) {
+	r.operations = append(r.operations, request.Operation)
+	return adapter.Result{}, nil
+}
+
+func TestEachTransitionRequestAndEachCommandInItCarriesItsOwnNumber(t *testing.T) {
+	commands := &commandRecorder{}
+	service := &Service{target: func(_ inventory.Host, label string, _ api.Principal, _ string) adapter.Target {
+		return agenttarget.New(agenttarget.Options{
+			Commands:  commands,
+			Scope:     "cluster-a",
+			Hostname:  "node-a",
+			Operation: label,
+			Actor:     "operator",
+		})
+	}}
+	host := inventory.Host{DNSName: "node-a"}
+	principal := api.Principal{Identity: "operator"}
+
+	for _, correlationID := range []string{"correlation-1", "correlation-2"} {
+		target := service.transitionTarget(host, "hadoop", StateVerified, principal, correlationID)
+		for range 2 {
+			if _, err := target.Run(context.Background(), []string{"/usr/bin/cat", "/etc/hadoop/namenode/conf/hdfs-site.xml"}, nil); err != nil {
+				t.Fatalf("run = %v", err)
+			}
+		}
+	}
+
+	want := []string{
+		"bundle/hadoop/verified/1/1",
+		"bundle/hadoop/verified/1/2",
+		"bundle/hadoop/verified/2/1",
+		"bundle/hadoop/verified/2/2",
+	}
+	if len(commands.operations) != len(want) {
+		t.Fatalf("operations = %v, want %v", commands.operations, want)
+	}
+	for index, operation := range want {
+		if commands.operations[index] != operation {
+			t.Fatalf("operation %d = %q, want %q", index, commands.operations[index], operation)
+		}
 	}
 }

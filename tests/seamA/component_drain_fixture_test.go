@@ -2,20 +2,13 @@ package seama_test
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/pem"
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"golang.org/x/crypto/ssh"
 
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
@@ -34,8 +27,6 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
-	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
-	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -137,48 +128,29 @@ func (h *drainHost) snapshot() ([]drainCall, string) {
 	return calls, h.account
 }
 
-type countingDialer struct {
-	mu      sync.Mutex
-	dialled int
+type managerRoute struct {
+	mu  sync.Mutex
+	ran []string
 }
 
-func (d *countingDialer) dial(context.Context, sshroute.Target) (steprun.Route, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.dialled++
-	return nil, errors.New("a role operation dialled the SSH route")
+func (r *managerRoute) Run(_ context.Context, argv []string, _ []byte) (adapter.Result, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.ran = append(r.ran, strings.Join(argv, " "))
+	return adapter.Result{}, errors.New("a role operation reached the manager's own target")
 }
 
-func (d *countingDialer) count() int {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.dialled
+func (r *managerRoute) commands() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string{}, r.ran...)
 }
 
 type drainFixture struct {
 	*fixture
-	host     *drainHost
-	executor agentclient.Executor
-	route    component.TargetBinder
-	dialer   *countingDialer
-}
-
-func drainManagerKey(t *testing.T) string {
-	t.Helper()
-
-	_, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatalf("generate the manager key: %v", err)
-	}
-	block, err := ssh.MarshalPrivateKey(private, "odh-manager")
-	if err != nil {
-		t.Fatalf("marshal the manager key: %v", err)
-	}
-	path := filepath.Join(t.TempDir(), "id_ed25519")
-	if err := os.WriteFile(path, pem.EncodeToMemory(block), 0o600); err != nil {
-		t.Fatalf("write the manager key: %v", err)
-	}
-	return path
+	host         *drainHost
+	executor     agentclient.Executor
+	managerRoute *managerRoute
 }
 
 func newDrainFixture(t *testing.T, db *store.DB) *drainFixture {
@@ -257,18 +229,7 @@ func newDrainFixture(t *testing.T, db *store.DB) *drainFixture {
 	if err != nil {
 		t.Fatalf("load the role manifest: %v", err)
 	}
-	managerList, declared := deploymentEmitted(t).List(rolemanifest.Manager)
-	if !declared {
-		t.Fatal("the emitted lists carry no manager's list")
-	}
 	host := newDrainHost()
-	dialer := &countingDialer{}
-	route := component.RouteTarget(component.RouteOptions{
-		List:    managerList,
-		KeyPath: drainManagerKey(t),
-		Port:    22,
-		Dial:    dialer.dial,
-	})
 
 	registry := app.Registry(app.Dependencies{
 		Store:     db,
@@ -281,11 +242,10 @@ func newDrainFixture(t *testing.T, db *store.DB) *drainFixture {
 	t.Cleanup(server.Close)
 
 	return &drainFixture{
-		fixture:  &fixture{db: db, service: service, server: server, client: newClient(t), guest: newClient(t), attempts: attempts},
-		host:     host,
-		executor: agentclient.Executor{Admission: privilege.Admit(manifest), Run: host.run},
-		route:    route,
-		dialer:   dialer,
+		fixture:      &fixture{db: db, service: service, server: server, client: newClient(t), guest: newClient(t), attempts: attempts},
+		host:         host,
+		executor:     agentclient.Executor{Admission: privilege.Admit(manifest), Run: host.run},
+		managerRoute: &managerRoute{},
 	}
 }
 

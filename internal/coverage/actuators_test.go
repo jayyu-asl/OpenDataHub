@@ -136,13 +136,16 @@ func TestADefinitionChangeMovesTheManifestAndThePrivilegeListTogether(t *testing
 	if !containsEntry(emitted, rolemanifest.Manager, "/usr/bin/install -d -m 0755 -o root -g root /etc/zookeeper/zookeeper-observer/conf") {
 		t.Fatal("the manager's list does not create the configuration directory of the new role")
 	}
-	if !containsEntry(emitted, rolemanifest.Manager, "/usr/bin/systemctl enable odh-zookeeper-observer-zk4.service") {
-		t.Fatal("the manager's list does not enable the unit of the new role instance")
+	if !containsEntry(emitted, rolemanifest.Agent, "/usr/bin/systemctl enable odh-zookeeper-observer-zk4.service") {
+		t.Fatal("the agent's list does not enable the unit of the new role instance")
+	}
+	if containsEntry(emitted, rolemanifest.Manager, "/usr/bin/systemctl enable odh-zookeeper-observer-zk4.service") {
+		t.Fatal("the manager's list enables a role instance unit no manager-side runtime enables")
 	}
 	if !containsEntry(emitted, rolemanifest.Agent, "/usr/bin/systemctl start odh-zookeeper-observer-zk4.service") {
 		t.Fatal("the agent's list does not control the unit of the new role instance")
 	}
-	if containsEntry(baselineEmitted, rolemanifest.Manager, "/usr/bin/systemctl enable odh-zookeeper-observer-zk4.service") {
+	if containsEntry(baselineEmitted, rolemanifest.Agent, "/usr/bin/systemctl enable odh-zookeeper-observer-zk4.service") {
 		t.Fatal("the baseline list already enables the unit of a role no definition declared")
 	}
 	if gaps := coverage.Actuators(mutated, emitted); len(gaps) != 0 {

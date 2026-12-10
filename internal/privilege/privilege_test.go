@@ -140,13 +140,12 @@ func TestManagementRolesAreAbsentFromTheAgentsList(t *testing.T) {
 	}
 }
 
-func TestTheManagersListCarriesTheDeclaredPackageAndUnitEnablementEntries(t *testing.T) {
+func TestTheManagersListCarriesTheDeclaredPackageEntryAndTheManagementPlaneUnits(t *testing.T) {
 	emitted := emit(t, starterSet(t))
 	list := listFor(t, emitted, rolemanifest.Manager)
 
 	requireLines(t, list.Sudoers,
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-datanode-*.service",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-namenode-nn1.service",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-manager.service",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-agent.service",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-agent.service",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-agent.service",

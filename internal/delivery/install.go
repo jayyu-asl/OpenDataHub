@@ -146,7 +146,7 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 	principal := api.Principal{Identity: input.Actor, Effective: input.Effective}
 	run := &session{
 		service:   s,
-		target:    s.commandTarget(host, input.OperationID, principal, input.CorrelationID),
+		target:    s.target(host, input.OperationID, principal, input.CorrelationID),
 		host:      host,
 		principal: principal,
 		cluster:   input.Cluster,

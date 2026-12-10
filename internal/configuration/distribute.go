@@ -408,14 +408,9 @@ func (r *session) run(ctx context.Context, argv []string, stdin []byte) *steprun
 	if err != nil {
 		var refused *adapter.PolicyRefusal
 		if errors.As(err, &refused) {
-			return &steprun.Result{
-				Outcome:     effect.OutcomeFailed,
-				RefusalKind: effect.RefusalPolicyRefused,
-				Reason:      steprun.ReasonPrivilegesMissing,
-				Missing:     []string{refused.Command},
-				Command:     refused.Command,
-				MissingList: refused.List,
-			}
+			refusal := steprun.PolicyRefused(refused)
+			refusal.Reason = steprun.ReasonPrivilegesMissing
+			return &refusal
 		}
 		return &steprun.Result{
 			Outcome:     effect.OutcomeFailed,
