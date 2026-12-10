@@ -8,6 +8,7 @@ const (
 	RuleForbiddenArgument    = "forbidden_argument"
 	RuleForbiddenWildcard    = "forbidden_wildcard_position"
 	RuleForbiddenDestination = "forbidden_destination_root"
+	RuleForbiddenUnit        = "forbidden_unit"
 	RuleForbiddenAccount     = "forbidden_account"
 	RuleForbiddenAuthority   = "forbidden_authority"
 	RuleForbiddenBundle      = "forbidden_bundle_reference"

@@ -391,19 +391,22 @@ func zkT0AgentCredentials(t *testing.T) string {
 	if !declared {
 		t.Fatalf("the emitted lists carry no agent's list")
 	}
-	controls, commands := 0, 0
+	controls, commands, installations := 0, 0, 0
 	for _, item := range list.Entries {
-		if item.Command.Command == entry.SystemctlPath {
+		switch {
+		case item.Command.RunAs != "":
+			if item.Command.RunAs != zkT0RoleAccount || !strings.HasPrefix(item.Command.Command, manifest.Roots.Payload+"/") {
+				t.Fatalf("the Agent's list admits %q as %q, want an executable inside a payload bundle run as %s", item.Text(), item.Command.RunAs, zkT0RoleAccount)
+			}
+			commands++
+		case item.Command.Command == entry.SystemctlPath:
 			controls++
-			continue
+		case item.Command.Command == entry.InstallPath, item.Command.Command == entry.DnfPath,
+			item.Command.Command == entry.GroupaddPath, item.Command.Command == entry.UseraddPath:
+			installations++
+		default:
+			t.Fatalf("the Agent's list admits %q, which is neither unit control, installation nor a component command", item.Text())
 		}
-		if item.Command.RunAs != zkT0RoleAccount {
-			t.Fatalf("the Agent's list admits %q as %q, want a unit control or the ZooKeeper role's own command run as %s", item.Text(), item.Command.RunAs, zkT0RoleAccount)
-		}
-		if !strings.HasPrefix(item.Command.Command, manifest.Roots.Payload+"/") {
-			t.Fatalf("the Agent's list admits %q, which is not an executable inside a payload bundle", item.Text())
-		}
-		commands++
 	}
 	document, err := os.ReadFile(filepath.Join(t0Definitions, t0DefinitionID+".json"))
 	if err != nil {
@@ -416,9 +419,9 @@ func zkT0AgentCredentials(t *testing.T) string {
 		}
 	}
 	return "the Agent (" + list.Account + ") holds no ZooKeeper principal, keytab or certificate: its emitted list carries " +
-		fmt.Sprint(len(list.Entries)) + " entries, " + fmt.Sprint(controls) + " of them " + entry.SystemctlPath + " on a unit and " +
-		fmt.Sprint(commands) + " the ZooKeeper role's own drain stop and quota readback run as " + zkT0RoleAccount +
-		", and the shipped definition declares no keytab, certificate, passphrase or Kerberos identity"
+		fmt.Sprint(len(list.Entries)) + " entries, " + fmt.Sprint(controls) + " of them " + entry.SystemctlPath + " on a unit, " +
+		fmt.Sprint(commands) + " the ZooKeeper role's own drain stop and quota readback run as " + zkT0RoleAccount + " and " +
+		fmt.Sprint(installations) + " installation and account creation, and the only component binaries it names are those run-as entries: no entry names a keytab or a certificate, and the shipped definition declares no keytab, certificate, passphrase or Kerberos identity"
 }
 
 func runCORE9P(t *testing.T) {

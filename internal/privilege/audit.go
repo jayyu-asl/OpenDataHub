@@ -75,6 +75,9 @@ func (b *builder) auditManifest() error {
 		if management.Authority != rolemanifest.AuthorityManagement {
 			return refuse(RuleForbiddenAuthority, "the management role %s carries the authority %q", management.Role, management.Authority)
 		}
+		if err := b.auditManagementUnit(management); err != nil {
+			return err
+		}
 	}
 	for _, action := range b.manifest.NativeActions {
 		if hostAccounts[action.Account] {
@@ -100,6 +103,18 @@ func (b *builder) auditManifest() error {
 	return nil
 }
 
+func (b *builder) auditManagementUnit(management rolemanifest.ManagementRole) error {
+	for _, family := range b.manifest.Families {
+		for _, role := range family.Roles {
+			if role.Role != management.Role {
+				continue
+			}
+			return refuse(RuleForbiddenUnit, "the management role %s names the role the %s family declares, so its singleton unit %s is not a unit the manifest declares for the management plane", management.Role, family.Family, effect.SingletonUnitName(management.Role))
+		}
+	}
+	return nil
+}
+
 func (b *builder) auditEntry(key string, item Entry) error {
 	if item.Command.RunAs != "" {
 		return b.auditComponentEntry(key, item)
@@ -113,24 +128,18 @@ func (b *builder) auditEntry(key string, item Entry) error {
 	if len(item.Command.Arguments) == 0 {
 		return refuse(RuleForbiddenArgument, "the entry %q carries no argument", item.Text())
 	}
-	if item.Command.Command == entry.DnfPath && key != rolemanifest.Manager {
-		return refuse(RuleForbiddenAccount, "the offline repository install is granted to the %s account", key)
-	}
-	if key == rolemanifest.Agent {
-		if item.Command.Command != entry.SystemctlPath {
-			return refuse(RuleForbiddenCommand, "the agent's list carries an installation command: %q", item.Text())
-		}
-		if !contains(controlVerbs, item.Command.Arguments[0]) {
-			return refuse(RuleForbiddenCommand, "the agent's list carries the verb %q: %q", item.Command.Arguments[0], item.Text())
-		}
-		if b.managementUnit(item.Command.Arguments[len(item.Command.Arguments)-1]) {
-			return refuse(RuleForbiddenAuthority, "the agent's list carries the unit of a management role: %q", item.Text())
-		}
-	}
 	for _, argument := range item.Command.Arguments {
 		if err := b.auditArgument(key, item, argument); err != nil {
 			return err
 		}
+	}
+	switch item.Command.Command {
+	case entry.SystemctlPath:
+		return b.auditUnitEntry(key, item)
+	case entry.InstallPath:
+		return b.auditInstallation(item)
+	case entry.GroupaddPath, entry.UseraddPath:
+		return b.auditAccountCreation(item)
 	}
 	return nil
 }
@@ -168,6 +177,223 @@ func (b *builder) componentAccount(account string) bool {
 	return false
 }
 
+func (b *builder) auditUnitEntry(key string, item Entry) error {
+	arguments := item.Command.Arguments
+	if arguments[0] == "daemon-reload" {
+		return nil
+	}
+	unit := arguments[len(arguments)-1]
+	if !strings.ContainsAny(unit, "*?[]") && !b.declaredUnit(unit) {
+		return refuse(RuleForbiddenUnit, "the entry %q names the unit %s, which the role manifest does not declare", item.Text(), unit)
+	}
+	if key == rolemanifest.Agent && b.managementUnit(unit) {
+		return refuse(RuleForbiddenAuthority, "the agent's list carries the unit of a management role: %q", item.Text())
+	}
+	return nil
+}
+
+func (b *builder) declaredUnit(unit string) bool {
+	if unit == b.manifest.Bootstrap.Agent.EnrollmentUnit {
+		return true
+	}
+	return Admit(b.manifest).Declares(unit)
+}
+
+func (b *builder) auditInstallation(item Entry) error {
+	plan := installPlanOf(item.Command.Arguments)
+	if plan.owner != "" && !b.declaredAccount(plan.owner) {
+		return refuse(RuleForbiddenAccount, "the entry %q names the account %s, which the role manifest does not declare", item.Text(), plan.owner)
+	}
+	if plan.group != "" && !b.declaredGroup(plan.group) {
+		return refuse(RuleForbiddenAccount, "the entry %q names the group %s, which the role manifest does not declare", item.Text(), plan.group)
+	}
+	if !literalMode(plan.mode) {
+		return refuse(RuleForbiddenArgument, "the entry %q names the mode %q, which is not one literal mode", item.Text(), plan.mode)
+	}
+	if len(plan.operands) == 0 {
+		return refuse(RuleForbiddenArgument, "the entry %q names no path", item.Text())
+	}
+
+	directories, files, sources := b.declaredPaths()
+	destination := plan.operands[len(plan.operands)-1]
+	if plan.directory {
+		if !directories[trimSlash(destination)] {
+			return refuse(RuleForbiddenDestination, "the entry %q creates %s, which the role manifest does not declare", item.Text(), destination)
+		}
+		return nil
+	}
+	if !directories[trimSlash(destination)] && !files[destination] {
+		return refuse(RuleForbiddenDestination, "the entry %q installs into %s, which the role manifest does not declare", item.Text(), destination)
+	}
+	for _, source := range plan.operands[:len(plan.operands)-1] {
+		if sources[source] || b.declaredBundleSubtree(source) {
+			continue
+		}
+		return refuse(RuleForbiddenDestination, "the entry %q installs from %s, which is not a declared staging path or bundle subtree", item.Text(), source)
+	}
+	return nil
+}
+
+func (b *builder) auditAccountCreation(item Entry) error {
+	if item.Command.Command == entry.GroupaddPath {
+		group := item.Command.Arguments[len(item.Command.Arguments)-1]
+		if !b.declaredGroup(group) {
+			return refuse(RuleForbiddenAccount, "the entry %q creates the group %s, which the role manifest does not declare", item.Text(), group)
+		}
+		return nil
+	}
+
+	account := item.Command.Arguments[len(item.Command.Arguments)-1]
+	if !b.declaredAccount(account) {
+		return refuse(RuleForbiddenAccount, "the entry %q creates the account %s, which the role manifest does not declare", item.Text(), account)
+	}
+	for index, argument := range item.Command.Arguments {
+		if argument != "--gid" || index+1 >= len(item.Command.Arguments) {
+			continue
+		}
+		if !b.declaredGroup(item.Command.Arguments[index+1]) {
+			return refuse(RuleForbiddenAccount, "the entry %q names the group %s, which the role manifest does not declare", item.Text(), item.Command.Arguments[index+1])
+		}
+	}
+	return nil
+}
+
+func (b *builder) declaredAccount(name string) bool {
+	if name == ConfigurationOwner {
+		return true
+	}
+	for _, key := range []string{rolemanifest.Manager, rolemanifest.Agent} {
+		if b.account(key) == name {
+			return true
+		}
+	}
+	if b.componentAccount(name) {
+		return true
+	}
+	for _, management := range b.manifest.ManagementRoles {
+		if management.Account == name {
+			return true
+		}
+	}
+	for _, action := range b.manifest.NativeActions {
+		if action.Account == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *builder) declaredGroup(name string) bool {
+	if name == ConfigurationGroup {
+		return true
+	}
+	for _, key := range []string{rolemanifest.Manager, rolemanifest.Agent} {
+		if b.manifest.Accounts[key].Group == name {
+			return true
+		}
+	}
+	for _, family := range b.manifest.Families {
+		if family.Group == name {
+			return true
+		}
+	}
+	for _, management := range b.manifest.ManagementRoles {
+		if management.Group == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *builder) declaredPaths() (map[string]bool, map[string]bool, map[string]bool) {
+	directories := map[string]bool{}
+	files := map[string]bool{}
+	sources := map[string]bool{}
+
+	for _, directory := range append(b.manifest.ConfigurationDirectories(), b.manifest.LogDirectories()...) {
+		directories[directory] = true
+	}
+	directories[b.manifest.Bootstrap.Staging.Path] = true
+	for _, directory := range b.manifest.Bootstrap.Directories {
+		directories[directory.Path] = true
+	}
+	if units, err := b.root(rolemanifest.RootUnits); err == nil {
+		directories[units] = true
+	}
+	if home, err := b.root(rolemanifest.RootHome); err == nil {
+		for _, family := range b.manifest.Families {
+			if family.HomeRequired {
+				directories[home+"/"+family.Account] = true
+			}
+		}
+	}
+	for _, placement := range b.manifest.Bootstrap.Placements {
+		files[placement.Destination] = true
+		sources[b.manifest.Bootstrap.Staging.Path+"/"+placement.Name] = true
+	}
+	for _, family := range b.manifest.Families {
+		for _, role := range family.Roles {
+			for _, file := range role.ConfigurationFiles {
+				files[file.Path] = true
+				sources[b.manifest.ConfigurationStagingPath(family.Family, role.Role, file.Path)] = true
+			}
+		}
+	}
+	return directories, files, sources
+}
+
+type installationPlan struct {
+	directory bool
+	mode      string
+	owner     string
+	group     string
+	operands  []string
+}
+
+func installPlanOf(arguments []string) installationPlan {
+	plan := installationPlan{operands: make([]string, 0, len(arguments))}
+	for index := 0; index < len(arguments); index++ {
+		switch arguments[index] {
+		case "-d":
+			plan.directory = true
+		case "-m":
+			if index+1 < len(arguments) {
+				plan.mode = arguments[index+1]
+				index++
+			}
+		case "-o":
+			if index+1 < len(arguments) {
+				plan.owner = arguments[index+1]
+				index++
+			}
+		case "-g":
+			if index+1 < len(arguments) {
+				plan.group = arguments[index+1]
+				index++
+			}
+		default:
+			plan.operands = append(plan.operands, arguments[index])
+		}
+	}
+	return plan
+}
+
+func literalMode(mode string) bool {
+	if len(mode) < 3 || len(mode) > 4 {
+		return false
+	}
+	for index := 0; index < len(mode); index++ {
+		if mode[index] < '0' || mode[index] > '7' {
+			return false
+		}
+	}
+	return true
+}
+
+func trimSlash(path string) string {
+	return strings.TrimSuffix(path, "/")
+}
+
 func (b *builder) auditArgument(key string, item Entry, argument string) error {
 	if argument == "" {
 		return refuse(RuleForbiddenArgument, "the entry %q carries an empty argument", item.Text())
@@ -190,7 +416,7 @@ func (b *builder) auditArgument(key string, item Entry, argument string) error {
 func (b *builder) auditWildcard(key string, item Entry, argument string) error {
 	switch item.Command.Command {
 	case entry.SystemctlPath:
-		if item.Command.Arguments[0] == "enable" && key == rolemanifest.Manager && b.declaredUnitPattern(argument) {
+		if item.Command.Arguments[0] == "enable" && b.declaredUnitPattern(argument) {
 			return nil
 		}
 		if key == rolemanifest.Agent && contains(controlVerbs, item.Command.Arguments[0]) && b.declaredUnitPattern(argument) {
@@ -201,7 +427,7 @@ func (b *builder) auditWildcard(key string, item Entry, argument string) error {
 			return nil
 		}
 	case entry.DnfPath:
-		if key == rolemanifest.Manager && b.declares(rolemanifest.PositionOfflineRepositoryInstall) && (argument == "--disablerepo=*" || argument == "*") {
+		if b.declares(rolemanifest.PositionOfflineRepositoryInstall) && (argument == "--disablerepo=*" || argument == "*") {
 			return nil
 		}
 	}
