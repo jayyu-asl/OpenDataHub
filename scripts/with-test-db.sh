@@ -55,6 +55,26 @@ export ODH_TEST_POSTGRES_DSN="postgres://odh:${password}@127.0.0.1:${postgres_po
 export ODH_TEST_MYSQL_DSN="root:${password}@tcp(127.0.0.1:${mysql_port})/odh?parseTime=true&loc=UTC&multiStatements=true"
 export ODH_TEST_REQUIRE_DB=1
 
+count_lanes() {
+	printf '%s' "$(( $("$engine" network ls --filter name=odh-testdb- --format '{{.Name}}' | wc -l) ))"
+}
+
+cores="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || printf '1')"
+lanes="$(count_lanes)"
+previous=0
+while [ "$lanes" -ne "$previous" ]; do
+	previous="$lanes"
+	sleep 2
+	lanes="$(count_lanes)"
+done
+
+if [ "$lanes" -gt 1 ]; then
+	share=$((cores / lanes))
+	[ "$share" -ge 1 ] || share=1
+	export GOFLAGS="${GOFLAGS:+$GOFLAGS }-p=${share} -parallel=${share}"
+	printf 'sharing %s cores with %s lanes: %s-way\n' "$cores" "$lanes" "$share" >&2
+fi
+
 if [ "$#" -eq 0 ]; then
 	set -- bash scripts/check.sh
 fi

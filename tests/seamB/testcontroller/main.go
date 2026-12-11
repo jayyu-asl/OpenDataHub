@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -43,7 +44,18 @@ func run(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := app.Run(ctx, app.Options{ConfigPath: *configPath, Trust: trust}); err != nil {
+	listener, err := inheritedListener(3, "manager")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "testcontroller: %v\n", err)
+		return 2
+	}
+	agentListener, err := inheritedListener(4, "agent channel")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "testcontroller: %v\n", err)
+		return 2
+	}
+
+	if err := app.Run(ctx, app.Options{ConfigPath: *configPath, Trust: trust, Listener: listener, AgentListener: agentListener}); err != nil {
 		var refusal app.Refusal
 		if errors.As(err, &refusal) {
 			fmt.Fprintf(os.Stderr, "testcontroller: refusing to start: %s\n", refusal.Reason)
@@ -53,6 +65,20 @@ func run(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+func inheritedListener(descriptor uintptr, name string) (net.Listener, error) {
+	file := os.NewFile(descriptor, name)
+	if file == nil {
+		return nil, fmt.Errorf("no inherited %s listener", name)
+	}
+	defer func() { _ = file.Close() }()
+
+	listener, err := net.FileListener(file)
+	if err != nil {
+		return nil, fmt.Errorf("inherited %s listener: %w", name, err)
+	}
+	return listener, nil
 }
 
 func loadTrust(path string) (distribution.Trust, error) {

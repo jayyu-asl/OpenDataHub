@@ -96,7 +96,7 @@ func TestAKilledAgentRedeliversItsResultWithoutASecondExecution(t *testing.T) {
 		patroni := startPatroniStub(t)
 		f := newFixture(t, database.DSN)
 		manager := f.startManager(t, controllerBinary, f.config(t))
-		waitForChannel(t, manager, f.agentAddress)
+		waitForChannel(t, f, manager, f.agentAddress)
 
 		db := openDatabase(t, database.DSN)
 		ready := provision(t, db, f)
@@ -161,7 +161,7 @@ func TestAKilledAgentRedeliversItsResultWithoutASecondExecution(t *testing.T) {
 		}
 
 		manager = f.startManager(t, controllerBinary, f.config(t))
-		waitForChannel(t, manager, f.agentAddress)
+		waitForChannel(t, f, manager, f.agentAddress)
 		agent = start(t, agentBinary, []string{"run", "--config", ready.agentConfig}, []string{patroni.environment()})
 
 		waitFor(t, "the redelivered result to be recorded", func() bool {

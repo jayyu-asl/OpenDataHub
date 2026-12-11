@@ -73,7 +73,7 @@ func TestAgentEnrollsAndReconnectsAcrossAManagerRestart(t *testing.T) {
 		configPath := f.config(t)
 
 		manager := f.startManager(t, controllerBinary, configPath)
-		waitForChannel(t, manager, f.agentAddress)
+		waitForChannel(t, f, manager, f.agentAddress)
 
 		db := openDatabase(t, database.DSN)
 		service, err := inventory.New(inventory.Options{DB: db, Epoch: staticEpoch{}})
@@ -132,7 +132,7 @@ func TestAgentEnrollsAndReconnectsAcrossAManagerRestart(t *testing.T) {
 		}
 
 		manager = f.startManager(t, controllerBinary, configPath)
-		waitForChannel(t, manager, f.agentAddress)
+		waitForChannel(t, f, manager, f.agentAddress)
 		waitForLastSeen(t, db, host.HostID, second)
 
 		secondLeaf := serverCertificate(t, f)

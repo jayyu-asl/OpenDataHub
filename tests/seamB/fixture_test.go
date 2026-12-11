@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -45,6 +47,8 @@ type fixture struct {
 	distributionTrustPath    string
 	httpAddress              string
 	agentAddress             string
+	httpListener             net.Listener
+	agentListener            net.Listener
 	managerURL               string
 	dsn                      string
 	identity                 keystore.Identity
@@ -95,8 +99,18 @@ func newFixture(t *testing.T, dsn string) *fixture {
 		t.Fatalf("write the trust anchor: %v", err)
 	}
 
-	httpAddress := freeAddress(t)
-	agentAddress := freeAddress(t)
+	httpListener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen for the manager: %v", err)
+	}
+	t.Cleanup(func() { _ = httpListener.Close() })
+	agentListener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen for the agent channel: %v", err)
+	}
+	t.Cleanup(func() { _ = agentListener.Close() })
+	httpAddress := httpListener.Addr().String()
+	agentAddress := agentListener.Addr().String()
 	_, agentPort, err := net.SplitHostPort(agentAddress)
 	if err != nil {
 		t.Fatalf("split the agent address: %v", err)
@@ -112,6 +126,8 @@ func newFixture(t *testing.T, dsn string) *fixture {
 		distributionTrustPath:    distributionTrustPath,
 		httpAddress:              httpAddress,
 		agentAddress:             agentAddress,
+		httpListener:             httpListener,
+		agentListener:            agentListener,
 		managerURL:               "localhost:" + agentPort,
 		dsn:                      dsn,
 	}
@@ -189,10 +205,16 @@ func signedDistribution(t *testing.T, root string) (string, string) {
 func (f *fixture) startManager(t *testing.T, binary, configPath string) *child {
 	t.Helper()
 
+	return f.startManagerOn(t, binary, configPath, f.httpListener, f.agentListener)
+}
+
+func (f *fixture) startManagerOn(t *testing.T, binary, configPath string, httpListener, agentListener net.Listener) *child {
+	t.Helper()
+
 	return start(t, binary, []string{"--config", configPath}, []string{
 		"ODH_KEYSTORE_PASSPHRASE=" + passphrase,
 		distributionTrustEnv + "=" + f.distributionTrustPath,
-	})
+	}, httpListener, agentListener)
 }
 
 func (f *fixture) config(t *testing.T) string {
@@ -250,20 +272,6 @@ heartbeat: 200ms
 	return path
 }
 
-func freeAddress(t *testing.T) string {
-	t.Helper()
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	address := listener.Addr().String()
-	if err := listener.Close(); err != nil {
-		t.Fatalf("close the probe listener: %v", err)
-	}
-	return address
-}
-
 type child struct {
 	command *exec.Cmd
 	logPath string
@@ -274,7 +282,7 @@ type child struct {
 	waited error
 }
 
-func start(t *testing.T, binary string, arguments []string, extraEnv []string) *child {
+func start(t *testing.T, binary string, arguments []string, extraEnv []string, listeners ...net.Listener) *child {
 	t.Helper()
 
 	logPath := filepath.Join(t.TempDir(), "process.log")
@@ -286,6 +294,15 @@ func start(t *testing.T, binary string, arguments []string, extraEnv []string) *
 	command.Stdout = logFile
 	command.Stderr = logFile
 	command.Env = append(os.Environ(), extraEnv...)
+	for _, listener := range listeners {
+		file, err := listener.(*net.TCPListener).File()
+		if err != nil {
+			_ = logFile.Close()
+			t.Fatalf("hand the listener of %s to the process: %v", listener.Addr(), err)
+		}
+		defer func() { _ = file.Close() }()
+		command.ExtraFiles = append(command.ExtraFiles, file)
+	}
 	if err := command.Start(); err != nil {
 		_ = logFile.Close()
 		t.Fatalf("start %s: %v", binary, err)
@@ -362,15 +379,24 @@ func (c *child) stop(t *testing.T) {
 	c.once.Do(func() { c.terminate(t) })
 }
 
-func waitForChannel(t *testing.T, running *child, address string) {
+func waitForChannel(t *testing.T, f *fixture, running *child, address string) {
 	t.Helper()
 
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM([]byte(f.identity.RootPEM)) {
+		t.Fatal("the fixture root is not a PEM certificate")
+	}
+	dialer := &net.Dialer{Timeout: 300 * time.Millisecond}
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if running.exited() {
 			t.Fatalf("the manager exited before serving the agent channel: %v\n%s", running.result(), running.output())
 		}
-		connection, err := net.DialTimeout("tcp", address, 300*time.Millisecond)
+		connection, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{
+			RootCAs:    roots,
+			ServerName: dnsName,
+			MinVersion: tls.VersionTLS12,
+		})
 		if err == nil {
 			_ = connection.Close()
 			return

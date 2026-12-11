@@ -55,7 +55,7 @@ func commandSeam(t *testing.T, database storetest.Database) (*fixture, provision
 
 	f := newFixture(t, database.DSN)
 	manager := f.startManager(t, build(t, "controller"), f.config(t))
-	waitForChannel(t, manager, f.agentAddress)
+	waitForChannel(t, f, manager, f.agentAddress)
 	db := openDatabase(t, database.DSN)
 	ready := provision(t, db, f)
 	waitForEnrollment(t, db, ready.host.HostID, agentState(t, ready.agentDir).AgentID)

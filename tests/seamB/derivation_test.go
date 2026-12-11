@@ -75,7 +75,7 @@ func TestAManagerDispatchedRoleEffectReachesTheAgentAsTheReviewedPrivilegeEntry(
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f := newFixture(t, database.DSN)
 		manager := f.startManager(t, controllerBinary, f.config(t))
-		waitForChannel(t, manager, f.agentAddress)
+		waitForChannel(t, f, manager, f.agentAddress)
 
 		db := openDatabase(t, database.DSN)
 		ready := provision(t, db, f)
