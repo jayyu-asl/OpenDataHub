@@ -9,8 +9,8 @@ what_it_proves: Through the authenticated Manager API on both management engines
 what_it_does_not_prove: The admitted operating system's behaviour, so this run is not an acceptance row (ADR-0016): a container is not the admitted substrate, and what only a T1 guest can show remains for #166: systemd starting the actuator unit and reporting its state, the operating system enforcing both emitted lists, the real sudo -n refusal path for a command no entry admits, and the drain ordering on the admitted substrate. The container holds no systemd, so a stand-in /usr/bin/systemctl ran the unit files the fixture placed from the definition and the manifest rather than the units a release installs; the ensemble's own zoo.cfg, the three instance identifiers and the service data directory are prepared by the fixture, because the definition's rendered surface carries the client port and the data directory but no ensemble membership; the three voters are three containers on one internal network rather than three admitted hosts; the signed media are a self-check fixture, and the bundle the offline install serves is a stand-in while the placed payload is the published ZooKeeper directory. No verified SSH route, EL8 substrate, migration replay or evidence-ledger row is exercised, and no accepted-estate result follows from this run.
 agent_credentials: the Agent (odh-agent) holds no ZooKeeper principal, keytab or certificate: its emitted list carries 165 entries, and the only component binaries it may run are the zookeeper-voter role's own quota readback, run as odh-zookeeper through the entry's run-as; every other entry is unit control, installation of the placed bundle, or the declared staging and placement of a rendered configuration
 not_a_ledger_row: true
-recorded_at: 2026-12-11T12:44:53Z
-commit: d57ed30e2de22163114e7030f69c98043aaf5eb9
+recorded_at: 2026-12-11T13:14:08Z
+commit: 9dd92f39098eb29d4df016838493b43bddf01799
 run: go test -count=1 -run TestT0SelfChecks/AGENT-OPS ./tests/t0
 
 ## Observed

@@ -8,8 +8,8 @@ engines: postgres, mysql
 what_it_proves: Reading effective privileges runs sudo -n -l and nothing else, the report names every missing line with the exact entry to add and the list it belongs to, and a missing entry refuses only the affected role while the other role instance on the same host is claimed and completed.
 what_it_does_not_prove: The admitted operating system's sudo policy: the container's sudo build, its defaults and its listpw behaviour are not those of an admitted EL8 or EL9 host, and no accepted-estate privilege case is claimed here.
 not_a_ledger_row: true
-recorded_at: 2026-12-11T12:43:31Z
-commit: d57ed30e2de22163114e7030f69c98043aaf5eb9
+recorded_at: 2026-12-11T13:12:45Z
+commit: 9dd92f39098eb29d4df016838493b43bddf01799
 run: go test -count=1 -run TestT0SelfChecks/PRIV-P ./tests/t0
 
 ## Observed

@@ -8,8 +8,8 @@ engines: postgres, mysql
 what_it_proves: A critical management effect is refused to its caller before any native effect when its durable attributable audit row cannot be written, no operation, step or intent is written, the in-flight work keeps a readable disposition with its holder, fence and lease, and the same effect is admitted and attributed once durable audit is writable.
 what_it_does_not_prove: The accepted estate audit buffer under load: no buffer-limit exhaustion, no sustained write failure at a declared limit, no EL9 guest, no native data-plane audit sink and no claim that the console message alone gates an effect.
 not_a_ledger_row: true
-recorded_at: 2026-12-11T12:43:27Z
-commit: d57ed30e2de22163114e7030f69c98043aaf5eb9
+recorded_at: 2026-12-11T13:12:42Z
+commit: 9dd92f39098eb29d4df016838493b43bddf01799
 run: go test -count=1 -run TestT0SelfChecks/AUD-M ./tests/t0
 
 ## Observed

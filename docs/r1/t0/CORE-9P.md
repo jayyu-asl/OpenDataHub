@@ -9,8 +9,8 @@ what_it_proves: In the Manager's in-process T0 fixture on both management engine
 what_it_does_not_prove: Container behaviour is not the admitted operating system's behaviour: the container has no systemd and no sudoers, so the docker-exec target ran the adapter's literal argv as root rather than starting the actuator unit under systemd and running the readback through the entry's odh-zookeeper run-as, and the Agent that would run both was admitted by the privilege derivation and the emitted list only, never by a live sudo; the drain likewise issued the declared unit's own control into a target that stood in for systemd and ran the payload's zkServer.sh as root rather than the unit through the Agent; the docker-exec target stands in for the verified SSH route, so this run dials no host over SSH, and the production target that would refuse a command its manager's list does not admit is exercised by the component's own test rather than from here. No verified SSH route, offline-repository package installation, account creation, systemd unit, live agent systemctl call, T1 guest or evidence-ledger row is exercised.
 agent_credentials: the Agent (odh-agent) holds no ZooKeeper principal, keytab or certificate: its emitted list carries 165 entries, 111 of them /usr/bin/systemctl on a unit, 1 the ZooKeeper role's own quota readback runs as odh-zookeeper and 53 installation and account creation, and the only component binaries it names are those run-as entries: no entry names a keytab or a certificate, and the shipped definition declares no keytab, certificate, passphrase or Kerberos identity
 not_a_ledger_row: true
-recorded_at: 2026-12-11T12:43:55Z
-commit: d57ed30e2de22163114e7030f69c98043aaf5eb9
+recorded_at: 2026-12-11T13:13:08Z
+commit: 9dd92f39098eb29d4df016838493b43bddf01799
 run: go test -count=1 -run TestT0SelfChecks/CORE-9P ./tests/t0
 
 ## Observed
