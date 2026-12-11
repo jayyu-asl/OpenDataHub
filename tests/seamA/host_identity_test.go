@@ -85,6 +85,8 @@ func hostIDByName(t *testing.T, f *fixture, headers map[string]string, dnsName s
 }
 
 func TestARenamedHostKeepsItsRoleInstanceStateAndTheStateNamesItsDefinition(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newComponentFixture(t, db)
 		token := operatorToken(t, f.fixture)
@@ -128,6 +130,8 @@ func TestARenamedHostKeepsItsRoleInstanceStateAndTheStateNamesItsDefinition(t *t
 }
 
 func TestARenamedHostKeepsItsConfigurationStateAndItsNativeSnippet(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newConfigurationFixture(t, db)
 		bootstrapAdministrator(t, f)

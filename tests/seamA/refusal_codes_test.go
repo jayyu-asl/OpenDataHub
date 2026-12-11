@@ -8,6 +8,8 @@ import (
 )
 
 func TestTheAbsentManagerAccountIsOneRefusalCode(t *testing.T) {
+	t.Parallel()
+
 	const code = "manager_account_absent"
 
 	for name, emitted := range map[string]string{

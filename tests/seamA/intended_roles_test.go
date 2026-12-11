@@ -36,6 +36,8 @@ func rolePairs(t *testing.T, value any) []string {
 }
 
 func TestAHostCarriesItsIntendedRolesThroughTheApi(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -84,6 +86,8 @@ func TestAHostCarriesItsIntendedRolesThroughTheApi(t *testing.T) {
 }
 
 func TestTheCommandLineCreatesAndReadsAHostWithItsIntendedRoles(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)

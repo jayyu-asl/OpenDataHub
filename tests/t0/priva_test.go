@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
+	"github.com/jayyu-asl/OpenDataHub/internal/containertest"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
@@ -21,7 +22,7 @@ import (
 )
 
 const (
-	privaImage = "odh-t0-priva:1"
+	privaImage = "odh-t0-priva"
 
 	privaRole     = "namenode"
 	privaInstance = "nn1"
@@ -94,7 +95,7 @@ func runPRIVA(t *testing.T) {
 	emitted, manifest, managersList, agentsList := t0Emitted(t)
 	accountA := manifest.Accounts[rolemanifest.Manager].Name
 	accountB := manifest.Accounts[rolemanifest.Agent].Name
-	buildT0Image(t, privaImage, t0SudoImage(accountA), nil)
+	image := containertest.Build(t, privaImage, t0SudoImage(accountA), nil)
 
 	instance, declared := manifest.RoleInstance(privaRole, privaInstance)
 	if !declared {
@@ -114,7 +115,7 @@ func runPRIVA(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		ctx := context.Background()
 		engine := string(db.Engine())
-		container := startT0Container(t, privaImage, accountA)
+		container := startT0Container(t, image, accountA)
 		container.installSudoers(managersList.Account, managersList.Sudoers)
 		container.installSudoers(agentsList.Account, agentsList.Sudoers)
 		if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {

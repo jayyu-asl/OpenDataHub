@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentstore"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
 
-const patroniProbeAddress = "127.0.0.1:8008"
-
 type patroniStub struct {
+	address  string
 	mu       sync.Mutex
 	requests int
 	release  chan struct{}
@@ -29,11 +29,11 @@ type patroniStub struct {
 func startPatroniStub(t *testing.T) *patroniStub {
 	t.Helper()
 
-	listener, err := net.Listen("tcp", patroniProbeAddress)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		t.Fatalf("listen for the Patroni probe at %s: %v", patroniProbeAddress, err)
+		t.Fatalf("listen for the Patroni probe: %v", err)
 	}
-	stub := &patroniStub{release: make(chan struct{}), stopped: make(chan struct{})}
+	stub := &patroniStub{address: listener.Addr().String(), release: make(chan struct{}), stopped: make(chan struct{})}
 	server := &http.Server{Handler: http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		stub.mu.Lock()
 		stub.requests++
@@ -57,6 +57,10 @@ func startPatroniStub(t *testing.T) *patroniStub {
 		<-stub.stopped
 	})
 	return stub
+}
+
+func (s *patroniStub) environment() string {
+	return agentclient.PatroniAddressEnv + "=http://" + s.address + "/patroni"
 }
 
 func (s *patroniStub) count() int {
@@ -96,7 +100,7 @@ func TestAKilledAgentRedeliversItsResultWithoutASecondExecution(t *testing.T) {
 
 		db := openDatabase(t, database.DSN)
 		ready := provision(t, db, f)
-		agent := start(t, agentBinary, []string{"run", "--config", ready.agentConfig}, nil)
+		agent := start(t, agentBinary, []string{"run", "--config", ready.agentConfig}, []string{patroni.environment()})
 		t.Cleanup(func() {
 			if t.Failed() {
 				t.Logf("agent log:\n%s", agent.output())
@@ -158,7 +162,7 @@ func TestAKilledAgentRedeliversItsResultWithoutASecondExecution(t *testing.T) {
 
 		manager = f.startManager(t, controllerBinary, f.config(t))
 		waitForChannel(t, manager, f.agentAddress)
-		agent = start(t, agentBinary, []string{"run", "--config", ready.agentConfig}, nil)
+		agent = start(t, agentBinary, []string{"run", "--config", ready.agentConfig}, []string{patroni.environment()})
 
 		waitFor(t, "the redelivered result to be recorded", func() bool {
 			return singleAttemptState(t, db, submitted.ID) == "result_received"

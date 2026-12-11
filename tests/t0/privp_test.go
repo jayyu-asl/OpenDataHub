@@ -14,6 +14,7 @@ import (
 
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
+	"github.com/jayyu-asl/OpenDataHub/internal/containertest"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
@@ -27,10 +28,9 @@ import (
 )
 
 const (
-	preflightImage    = "odh-privilege-preflight:1"
+	preflightImage    = "odh-privilege-preflight"
 	preflightBase     = "rockylinux:9"
 	containerEngine   = "docker"
-	buildNetwork      = "host"
 	verifyNetwork     = "none"
 	distributionPath  = "../../contracts/distribution/distribution-manifest.json"
 	distributionShape = "../../contracts/distribution/distribution-manifest.schema.json"
@@ -73,29 +73,15 @@ func buildSudoContainer(t *testing.T, account string) *sudoContainer {
 	if !effect.Literal(account) {
 		t.Fatalf("the principal account %q is not a literal token", account)
 	}
-	if _, err := exec.LookPath(containerEngine); err != nil {
-		t.Fatalf("the privilege preflight self-check needs %s on this machine: %v", containerEngine, err)
-	}
 
-	staging := t.TempDir()
-	build := filepath.Join(staging, "build")
-	if err := os.MkdirAll(build, 0o755); err != nil {
-		t.Fatalf("create the build context: %v", err)
-	}
 	dockerfile := "FROM " + preflightBase + "\nRUN dnf install -y -q sudo && dnf clean all && useradd --system --shell /sbin/nologin " + account + "\n"
-	if err := os.WriteFile(filepath.Join(build, "Dockerfile"), []byte(dockerfile), 0o644); err != nil {
-		t.Fatalf("write the container build context: %v", err)
-	}
-	output, err := exec.Command(containerEngine, "build", "--network", buildNetwork, "-t", preflightImage, build).CombinedOutput()
-	if err != nil {
-		t.Fatalf("the privilege preflight self-check could not build its container image: %v\n%s", err, output)
-	}
+	image := containertest.Build(t, preflightImage, dockerfile, nil)
 
-	artifacts := filepath.Join(staging, "artifacts")
+	artifacts := filepath.Join(t.TempDir(), "artifacts")
 	if err := os.MkdirAll(artifacts, 0o755); err != nil {
 		t.Fatalf("create the staging directory: %v", err)
 	}
-	return &sudoContainer{t: t, image: preflightImage, account: account, staging: artifacts}
+	return &sudoContainer{t: t, image: image, account: account, staging: artifacts}
 }
 
 func emittedAgentsList(t *testing.T) (privilege.List, rolemanifest.Manifest) {

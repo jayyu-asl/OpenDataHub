@@ -392,6 +392,8 @@ func settledPlacement(t *testing.T, f placedFixture, csrfToken string) map[strin
 }
 
 func TestAConfigurationDistributionIsStagedInstalledAndReadBackOnlyByTheAgent(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newPlacedFixture(t, db)
 		bootstrapAdministrator(t, f.fixture)
@@ -500,6 +502,8 @@ func TestAConfigurationDistributionIsStagedInstalledAndReadBackOnlyByTheAgent(t 
 }
 
 func TestAConfigurationDriftRefusesDistributionAndTheRestoreReObservesByTheAgent(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newPlacedFixture(t, db)
 		bootstrapAdministrator(t, f.fixture)

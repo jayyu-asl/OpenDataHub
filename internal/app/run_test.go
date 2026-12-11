@@ -140,8 +140,10 @@ func writeConfig(t *testing.T, body string) string {
 	return path
 }
 
-func configBody(fixture hostFixture, dsn string) string {
-	return configBodyAt(fixture, dsn, "127.0.0.1:18443")
+func configBody(t *testing.T, fixture hostFixture, dsn string) string {
+	t.Helper()
+
+	return configBodyAt(fixture, dsn, freeAddress(t))
 }
 
 func configBodyAt(fixture hostFixture, dsn string, listen string) string {
@@ -184,22 +186,22 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 		{
 			name: "unknown key",
 			config: func(t *testing.T, fixture hostFixture) (string, distribution.Trust) {
-				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")+"tls:\n  cert: /etc/odh-manager/ca/tls.crt\n"), distribution.Trust{}
+				return writeConfig(t, configBody(t, fixture, "postgres://odh:odh@db/odh")+"tls:\n  cert: /etc/odh-manager/ca/tls.crt\n"), distribution.Trust{}
 			},
 			expected: "config: unknown key tls",
 		},
 		{
 			name: "missing required field",
 			config: func(t *testing.T, fixture hostFixture) (string, distribution.Trust) {
-				return writeConfig(t, "listen: \"127.0.0.1:18443\"\n"), distribution.Trust{}
+				return writeConfig(t, fmt.Sprintf("listen: %q\n", freeAddress(t))), distribution.Trust{}
 			},
 			expected: "config: missing required field state_dir",
 		},
 		{
 			name: "host contract manifest missing",
 			config: func(t *testing.T, fixture hostFixture) (string, distribution.Trust) {
-				return writeConfig(t, fmt.Sprintf("listen: \"127.0.0.1:18443\"\nstate_dir: %q\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\nhost_contract:\n  path: %q\n%s",
-					fixture.stateDir, filepath.Join(t.TempDir(), "absent.json"), identitySections(fixture))), distribution.Trust{}
+				return writeConfig(t, fmt.Sprintf("listen: %q\nstate_dir: %q\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\nhost_contract:\n  path: %q\n%s",
+					freeAddress(t), fixture.stateDir, filepath.Join(t.TempDir(), "absent.json"), identitySections(fixture))), distribution.Trust{}
 			},
 			expected: "preflight: host contract manifest not found",
 		},
@@ -209,7 +211,7 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 				fixture.manifest["os_id"] = "debian"
 				fixture.manifest["os_version"] = "12"
 				fixture.writeManifest(t)
-				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")), distribution.Trust{}
+				return writeConfig(t, configBody(t, fixture, "postgres://odh:odh@db/odh")), distribution.Trust{}
 			},
 			expected: "preflight: unsupported os family: debian 12",
 		},
@@ -223,8 +225,8 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 				if err := os.Chmod(sealed, 0o555); err != nil {
 					t.Fatalf("chmod sealed: %v", err)
 				}
-				return writeConfig(t, fmt.Sprintf("listen: \"127.0.0.1:18443\"\nstate_dir: %q\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\nhost_contract:\n  path: %q\n%s",
-					sealed, fixture.manifestPath, identitySections(fixture))), distribution.Trust{}
+				return writeConfig(t, fmt.Sprintf("listen: %q\nstate_dir: %q\ndatabase:\n  dsn: \"postgres://odh:odh@db/odh\"\nhost_contract:\n  path: %q\n%s",
+					freeAddress(t), sealed, fixture.manifestPath, identitySections(fixture))), distribution.Trust{}
 			},
 			expected: "preflight: state dir not writable",
 		},
@@ -257,7 +259,7 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 				document := documentSource(t, filepath.Join(dir, "zookeeper.json"))
 				document["service"] = "Apache ZooKeeper, changed after the pin"
 				writeDocument(t, filepath.Join(dir, "zookeeper.json"), document)
-				body := configBody(fixture, "postgres://odh:odh@db/odh") +
+				body := configBody(t, fixture, "postgres://odh:odh@db/odh") +
 					fmt.Sprintf("role_manifest:\n  path: %q\n  schema_path: %q\n", contractPath(t, "roles", "starter-set.json"), contractPath(t, "roles", "role-manifest.schema.json")) +
 					definitionsBlock(dir, schema) + distributionBlock(t, signed.path)
 				return writeConfig(t, body), signed.trust
@@ -268,7 +270,7 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 			name: "definitions configured without the distribution manifest",
 			config: func(t *testing.T, fixture hostFixture) (string, distribution.Trust) {
 				dir, schema := brokenDefinitions(t, func(document map[string]any) {})
-				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")+definitionsBlock(dir, schema)), distribution.Trust{}
+				return writeConfig(t, configBody(t, fixture, "postgres://odh:odh@db/odh")+definitionsBlock(dir, schema)), distribution.Trust{}
 			},
 			expected: "definitions: a definition is loaded only through its pin",
 		},
@@ -277,14 +279,14 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 			config: func(t *testing.T, fixture hostFixture) (string, distribution.Trust) {
 				dir, schema := shippedDefinitions(t)
 				signed := newSignedManifest(t, verifiableDistribution(t))
-				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")+definitionsBlock(dir, schema)+fmt.Sprintf("role_manifest:\n  path: %q\n  schema_path: %q\n", tamperedStarterSet(t), contractPath(t, "roles", "role-manifest.schema.json"))+distributionBlock(t, signed.path)), signed.trust
+				return writeConfig(t, configBody(t, fixture, "postgres://odh:odh@db/odh")+definitionsBlock(dir, schema)+fmt.Sprintf("role_manifest:\n  path: %q\n  schema_path: %q\n", tamperedStarterSet(t), contractPath(t, "roles", "role-manifest.schema.json"))+distributionBlock(t, signed.path)), signed.trust
 			},
 			expected: "definition airflow: families[0].account",
 		},
 		{
 			name: "unknown database dsn shape",
 			config: func(t *testing.T, fixture hostFixture) (string, distribution.Trust) {
-				return writeConfig(t, configBody(fixture, "sqlite3:///var/lib/odh/odh.db")), distribution.Trust{}
+				return writeConfig(t, configBody(t, fixture, "sqlite3:///var/lib/odh/odh.db")), distribution.Trust{}
 			},
 			expected: "store: unknown dsn shape",
 		},
@@ -293,7 +295,7 @@ func TestRunRefusesWithANamedReason(t *testing.T) {
 			config: func(t *testing.T, fixture hostFixture) (string, distribution.Trust) {
 				signed := newSignedSource(t, checkedInDistribution(t))
 				roleManifest := fmt.Sprintf("role_manifest:\n  path: %q\n  schema_path: %q\n", contractPath(t, "roles", "starter-set.json"), contractPath(t, "roles", "role-manifest.schema.json"))
-				return writeConfig(t, configBody(fixture, "postgres://odh:odh@db/odh")+roleManifest+distributionBlock(t, signed.path)), signed.trust
+				return writeConfig(t, configBody(t, fixture, "postgres://odh:odh@db/odh")+roleManifest+distributionBlock(t, signed.path)), signed.trust
 			},
 			expected: "distribution: plan_only",
 		},
@@ -324,7 +326,7 @@ func pinnedDefinitionsConfig(t *testing.T, fixture hostFixture, dsn string, muta
 
 	dir, schema := brokenDefinitions(t, mutate)
 	signed := signedDistributionForDefinition(t, dir, "zookeeper")
-	body := configBody(fixture, dsn) +
+	body := configBody(t, fixture, dsn) +
 		fmt.Sprintf("role_manifest:\n  path: %q\n  schema_path: %q\n", contractPath(t, "roles", "starter-set.json"), contractPath(t, "roles", "role-manifest.schema.json")) +
 		definitionsBlock(dir, schema) + distributionBlock(t, signed.path)
 	return writeConfig(t, body), signed.trust
@@ -481,7 +483,7 @@ func TestRunLoadsTheShippedDefinitions(t *testing.T) {
 		fixture := newHostFixture(t)
 		dir, schema := shippedDefinitions(t)
 		signed := newSignedManifest(t, verifiableDistribution(t))
-		body := configBody(fixture, database.DSN) +
+		body := configBody(t, fixture, database.DSN) +
 			fmt.Sprintf("role_manifest:\n  path: %q\n  schema_path: %q\n", contractPath(t, "roles", "starter-set.json"), contractPath(t, "roles", "role-manifest.schema.json")) +
 			definitionsBlock(dir, schema) + distributionBlock(t, signed.path)
 		configPath := writeConfig(t, body)
@@ -605,7 +607,7 @@ func (m *manager) stop(t *testing.T) error {
 func TestRunMigratesAFreshDatabaseThenServes(t *testing.T) {
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		fixture := newHostFixture(t)
-		configPath := writeConfig(t, configBody(fixture, database.DSN))
+		configPath := writeConfig(t, configBody(t, fixture, database.DSN))
 
 		running := startManager(t, configPath)
 		waitForHealth(t, running)
@@ -641,7 +643,7 @@ func TestRunMigratesAFreshDatabaseThenServes(t *testing.T) {
 func TestRunTakesTheControllerEpochAndReleasesItOnShutdown(t *testing.T) {
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		fixture := newHostFixture(t)
-		configPath := writeConfig(t, configBody(fixture, database.DSN))
+		configPath := writeConfig(t, configBody(t, fixture, database.DSN))
 
 		running := startManager(t, configPath)
 		waitForHealth(t, running)
@@ -705,7 +707,7 @@ func countRows(t *testing.T, db *store.DB, query string, arguments ...any) int {
 func TestStandbyManagerServesAndRefusesManagementWrites(t *testing.T) {
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		fixture := newHostFixture(t)
-		configPath := writeConfig(t, configBody(fixture, database.DSN))
+		configPath := writeConfig(t, configBody(t, fixture, database.DSN))
 
 		active := startManager(t, configPath)
 		waitForHealth(t, active)
@@ -924,7 +926,7 @@ func deliveryConfigBody(t *testing.T, fixture hostFixture, dsn string) (string, 
 	}
 	signed := newSignedManifest(t, verifiableDistribution(t))
 
-	return configBody(fixture, dsn) + fmt.Sprintf(`role_manifest:
+	return configBody(t, fixture, dsn) + fmt.Sprintf(`role_manifest:
   path: %q
   schema_path: %q
 distribution_manifest:
@@ -956,7 +958,7 @@ func TestDeliveryRoutesExistOnlyWhenTheDeliveryServiceIsWired(t *testing.T) {
 			t.Fatalf("run: %v", err)
 		}
 
-		plain := startManager(t, writeConfig(t, configBody(fixture, database.DSN)))
+		plain := startManager(t, writeConfig(t, configBody(t, fixture, database.DSN)))
 		waitForHealth(t, plain)
 		status, body = get(t, plain.address+"/api/v1/clusters/cluster-a/hosts/host-a/bundles")
 		if status != http.StatusNotFound {
@@ -1056,7 +1058,7 @@ func newSignedSource(t *testing.T, source []byte, signed ...[]byte) signedManife
 func distributionConfigBody(t *testing.T, fixture hostFixture, dsn, manifestPath string) string {
 	t.Helper()
 
-	return configBody(fixture, dsn) + fmt.Sprintf(`role_manifest:
+	return configBody(t, fixture, dsn) + fmt.Sprintf(`role_manifest:
   path: %q
   schema_path: %q
 distribution_manifest:

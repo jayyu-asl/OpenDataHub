@@ -16,6 +16,8 @@ import (
 )
 
 func TestClusterGrantActsOnlyInItsOwnScope(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -62,6 +64,8 @@ func TestClusterGrantActsOnlyInItsOwnScope(t *testing.T) {
 }
 
 func TestManagerWideGrantRecordsTheCrossClusterImpact(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -105,6 +109,8 @@ func TestManagerWideGrantRecordsTheCrossClusterImpact(t *testing.T) {
 }
 
 func TestCliIsNotAQuieterPath(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -144,6 +150,8 @@ func TestCliIsNotAQuieterPath(t *testing.T) {
 }
 
 func TestCliClusterCommandUsesTheSameGrantDecision(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)

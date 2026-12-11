@@ -70,6 +70,8 @@ func assertAnswered(t *testing.T, probes []drainCall, answered bool) {
 }
 
 func TestAPlacedVoterDrainsThroughTheAgentIntoMaintenance(t *testing.T) {
+	t.Parallel()
+
 	bothDatabases(t, func(t *testing.T, db *store.DB, dsn string) {
 		f := newDrainFixture(t, db)
 		token := operatorToken(t, f.fixture)
@@ -206,6 +208,8 @@ func TestAPlacedVoterDrainsThroughTheAgentIntoMaintenance(t *testing.T) {
 }
 
 func TestADrainThatCannotKeepAQuorumIsRefusedAndLeavesTheVoterAsItWas(t *testing.T) {
+	t.Parallel()
+
 	bothDatabases(t, func(t *testing.T, db *store.DB, dsn string) {
 		f := newDrainFixture(t, db)
 		token := operatorToken(t, f.fixture)

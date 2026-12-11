@@ -12,6 +12,8 @@ import (
 )
 
 func TestBearerTokenLifecycle(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -99,6 +101,8 @@ func TestBearerTokenLifecycle(t *testing.T) {
 }
 
 func TestBearerTokenBelongsToItsIdentity(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -138,6 +142,8 @@ func TestBearerTokenBelongsToItsIdentity(t *testing.T) {
 }
 
 func TestTokenCreationRefusesAnEmptyName(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)

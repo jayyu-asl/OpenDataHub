@@ -26,12 +26,13 @@ import (
 )
 
 const (
-	patroniAddress  = "http://127.0.0.1:8008/patroni"
-	commandTimeout  = 2 * time.Minute
-	patroniTimeout  = 10 * time.Second
-	observedLimit   = 200
-	outputLimit     = 8 << 10
-	errorDigestHead = "native_error="
+	patroniAddress    = "http://127.0.0.1:8008/patroni"
+	PatroniAddressEnv = "ODH_PATRONI_ADDRESS"
+	commandTimeout    = 2 * time.Minute
+	patroniTimeout    = 10 * time.Second
+	observedLimit     = 200
+	outputLimit       = 8 << 10
+	errorDigestHead   = "native_error="
 )
 
 type commandRunner func(ctx context.Context, stdin []byte, path string, arguments ...string) (string, string, error)

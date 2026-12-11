@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
+	"github.com/jayyu-asl/OpenDataHub/internal/containertest"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
@@ -19,7 +20,7 @@ import (
 )
 
 const (
-	acctImage = "odh-t0-acct:1"
+	acctImage = "odh-t0-acct"
 	acctMount = "/mnt/odh-data"
 
 	acctRole     = "namenode"
@@ -93,7 +94,7 @@ func runACCT(t *testing.T) {
 
 	emitted, manifest, managersList, agentsList := t0Emitted(t)
 	accountA := manifest.Accounts[rolemanifest.Manager].Name
-	buildT0Image(t, acctImage, t0SudoImage(accountA), nil)
+	image := containertest.Build(t, acctImage, t0SudoImage(accountA), nil)
 
 	primary, declared := manifest.RoleInstance(acctRole, acctInstance)
 	if !declared {
@@ -116,8 +117,8 @@ func runACCT(t *testing.T) {
 	observed := make([]string, 0, 12)
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		engine := string(db.Engine())
-		media := t0MediaDirectory(t, acctImage)
-		container := startT0Container(t, acctImage, accountA, "--cap-add", "SYS_ADMIN", "-v", media+":"+acctMount)
+		media := t0MediaDirectory(t, image)
+		container := startT0Container(t, image, accountA, "--cap-add", "SYS_ADMIN", "-v", media+":"+acctMount)
 		container.installSudoers(managersList.Account, managersList.Sudoers)
 		container.installSudoers(agentsList.Account, agentsList.Sudoers)
 		if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {

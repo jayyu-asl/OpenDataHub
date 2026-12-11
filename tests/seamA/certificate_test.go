@@ -19,6 +19,8 @@ func revocationPath(cluster, hostID string) string {
 }
 
 func TestRevocationRemovesTheHostAndItsCertificatesFromTheAuthorizationSet(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -87,6 +89,8 @@ func TestRevocationRemovesTheHostAndItsCertificatesFromTheAuthorizationSet(t *te
 }
 
 func TestThereIsNoRevocationFetchRoute(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -101,6 +105,8 @@ func TestThereIsNoRevocationFetchRoute(t *testing.T) {
 }
 
 func TestTheHostListingCarriesTheCertificateLifecycleState(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)

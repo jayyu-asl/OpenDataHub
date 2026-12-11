@@ -145,6 +145,8 @@ func countRows(t *testing.T, db *store.DB, query string) int {
 }
 
 func TestAConfigurationChangeIsPreviewedAndThenSubmittedThroughTheApi(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newConfigurationFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -226,6 +228,8 @@ func TestAConfigurationChangeIsPreviewedAndThenSubmittedThroughTheApi(t *testing
 }
 
 func TestARefusedConfigurationValueChangesNothing(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newConfigurationFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -275,6 +279,8 @@ func TestARefusedConfigurationValueChangesNothing(t *testing.T) {
 }
 
 func TestTwoVotersOnOneHostMayNotShareTheClientPortAndStillLackTheDistinctHostsPrerequisite(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newConfigurationFixture(t, db)
 		bootstrapAdministrator(t, f)

@@ -18,6 +18,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter/zookeeper"
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
 	"github.com/jayyu-asl/OpenDataHub/internal/component"
+	"github.com/jayyu-asl/OpenDataHub/internal/containertest"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
@@ -37,7 +38,7 @@ const (
 	t0Distribution       = "../../contracts/distribution/distribution-manifest.json"
 	t0DistributionSchema = "../../contracts/distribution/distribution-manifest.schema.json"
 
-	zkT0Image        = "odh-t0-core9p:1"
+	zkT0Image        = "odh-t0-core9p"
 	zkT0Payload      = "/opt/zookeeper"
 	zkT0Root         = "/srv"
 	zkT0Role         = "zookeeper-voter"
@@ -53,8 +54,8 @@ const (
 
 const zkT0Dockerfile = `FROM rockylinux:9
 RUN dnf install -y -q java-17-openjdk-headless nmap-ncat tar gzip && dnf clean all
-RUN curl -fsSL https://archive.apache.org/dist/zookeeper/zookeeper-3.10.0/apache-zookeeper-3.10.0-bin.tar.gz -o /tmp/zookeeper.tar.gz \
- && tar -xzf /tmp/zookeeper.tar.gz -C /opt \
+COPY apache-zookeeper-3.10.0-bin.tar.gz /tmp/zookeeper.tar.gz
+RUN tar -xzf /tmp/zookeeper.tar.gz -C /opt \
  && mv /opt/apache-zookeeper-3.10.0-bin /opt/zookeeper \
  && rm -f /tmp/zookeeper.tar.gz
 RUN groupadd -r odh-zookeeper && useradd -r -g odh-zookeeper -M -s /sbin/nologin odh-zookeeper
@@ -67,9 +68,9 @@ type zkT0Container struct {
 func startZKT0Container(t *testing.T) *zkT0Container {
 	t.Helper()
 
-	buildT0Image(t, zkT0Image, zkT0Dockerfile, nil)
+	image := containertest.Build(t, zkT0Image, zkT0Dockerfile, nil, containertest.ZooKeeper())
 	name := fmt.Sprintf("odh-t0-core9p-%d", time.Now().UnixNano())
-	output, err := exec.Command(containerEngine, "run", "-d", "--network", "host", "--name", name, zkT0Image, "sleep", "infinity").CombinedOutput()
+	output, err := exec.Command(containerEngine, "run", "-d", "--network", "none", "--name", name, image, "sleep", "infinity").CombinedOutput()
 	if err != nil {
 		t.Fatalf("the CORE-9P self-check could not start its ZooKeeper container: %v\n%s", err, output)
 	}

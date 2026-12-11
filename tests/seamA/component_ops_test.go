@@ -40,6 +40,8 @@ func assertStep(t *testing.T, report apiResponse, probe, observed string, satisf
 }
 
 func TestInstallObserveAdoptAndOffboardRunThroughTheAgentOnBothEngines(t *testing.T) {
+	t.Parallel()
+
 	bothDatabases(t, func(t *testing.T, db *store.DB, dsn string) {
 		f := newOpsFixture(t, db)
 		token := operatorToken(t, f.fixture)
@@ -147,6 +149,8 @@ func TestInstallObserveAdoptAndOffboardRunThroughTheAgentOnBothEngines(t *testin
 }
 
 func TestTheNativeSetQuotaActionRunsThroughTheAgentAndReportsTheEnsemblesAnswer(t *testing.T) {
+	t.Parallel()
+
 	bothDatabases(t, func(t *testing.T, db *store.DB, dsn string) {
 		f := newOpsFixture(t, db)
 		token := operatorToken(t, f.fixture)
@@ -248,6 +252,8 @@ func TestTheNativeSetQuotaActionRunsThroughTheAgentAndReportsTheEnsemblesAnswer(
 }
 
 func TestAnArgumentVectorNoAgentListEntryAdmitsIsRefused(t *testing.T) {
+	t.Parallel()
+
 	declared := opsDeclared(t)
 
 	granted, admitted := declared.admission.Command(strings.Fields(declared.unitStart))
@@ -286,6 +292,8 @@ func TestAnArgumentVectorNoAgentListEntryAdmitsIsRefused(t *testing.T) {
 }
 
 func TestTheAgentHoldsNoComponentPrincipalKeytabOrCertificate(t *testing.T) {
+	t.Parallel()
+
 	list, err := os.ReadFile("../../contracts/privilege/golden/etc/sudoers.d/odh-agent")
 	if err != nil {
 		t.Fatalf("read the emitted agent list: %v", err)

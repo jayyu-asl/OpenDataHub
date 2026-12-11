@@ -183,6 +183,8 @@ func run(t *testing.T, binary string, args ...string) (int, string, string) {
 }
 
 func TestAuditVerificationRouteIsAuthorizedAndReportsAGap(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		approve(t, db, "operation_1")
 		approve(t, db, "operation_2")
@@ -234,6 +236,8 @@ func TestAuditVerificationRouteIsAuthorizedAndReportsAGap(t *testing.T) {
 }
 
 func TestCliReportsTheAuditChain(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		approve(t, db, "operation_1")
 		approve(t, db, "operation_2")

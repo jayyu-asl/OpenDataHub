@@ -92,6 +92,8 @@ func newDefinitionPinFixture(t *testing.T, db *store.DB, adapters *adapter.Regis
 }
 
 func TestTheDefinitionRefusalIsReachableThroughTheAuthenticatedAPI(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDefinitionPinFixture(t, db, nil)
 		bootstrapAdministrator(t, f)
@@ -121,6 +123,8 @@ func TestTheDefinitionRefusalIsReachableThroughTheAuthenticatedAPI(t *testing.T)
 }
 
 func TestTheDefinitionRouteRefusesADefinitionTheDistributionDoesNotPin(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDefinitionPinFixture(t, db, nil)
 		bootstrapAdministrator(t, f)
@@ -137,6 +141,8 @@ func TestTheDefinitionRouteRefusesADefinitionTheDistributionDoesNotPin(t *testin
 }
 
 func TestTheDefinitionRouteRefusesAPinnedDefinitionWhoseAdapterIsAbsent(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDefinitionPinFixture(t, db, nil)
 		bootstrapAdministrator(t, f)
@@ -156,6 +162,8 @@ func TestTheDefinitionRouteRefusesAPinnedDefinitionWhoseAdapterIsAbsent(t *testi
 }
 
 func TestTheDefinitionRouteServesThePairTheManagerCarries(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		adapters, err := adapter.NewRegistry(seamAdapter{identity: definition.Identity{ID: "zookeeper", Major: 1}})
 		if err != nil {

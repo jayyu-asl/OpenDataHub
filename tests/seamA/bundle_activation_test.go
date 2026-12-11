@@ -63,6 +63,8 @@ func requireTransition(t *testing.T, response apiResponse, state delivery.State)
 }
 
 func TestTheSixActivationStatesAreDistinctAndSeparatelyVisible(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env, token, hostID := activatedEnvironment(t, db)
 
@@ -130,6 +132,8 @@ func TestTheSixActivationStatesAreDistinctAndSeparatelyVisible(t *testing.T) {
 }
 
 func TestAStateCannotBeReachedBeforeTheStateItDependsOn(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env, token, hostID := activatedEnvironment(t, db)
 
@@ -153,6 +157,8 @@ func TestAStateCannotBeReachedBeforeTheStateItDependsOn(t *testing.T) {
 }
 
 func TestABundleThatClaimsToBeTheFullDistributionWithoutEveryPinnedArtifactIsRefused(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env, token, hostID := activatedEnvironment(t, db)
 		requireTransition(t, transition(t, env.deliveryFixture, token, hostID, "hadoop", delivery.StateDownloaded,
@@ -178,6 +184,8 @@ func TestABundleThatClaimsToBeTheFullDistributionWithoutEveryPinnedArtifactIsRef
 }
 
 func TestABundleWhoseMediaDoesNotReproduceThePinnedIdentityIsRefused(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env, token, hostID := activatedEnvironment(t, db)
 		requireTransition(t, transition(t, env.deliveryFixture, token, hostID, "hadoop", delivery.StateDownloaded,
@@ -204,6 +212,8 @@ func TestABundleWhoseMediaDoesNotReproduceThePinnedIdentityIsRefused(t *testing.
 }
 
 func TestSelectingANewerBundleKeepsThePreviouslyActiveOne(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env, token, hostID := activatedEnvironment(t, db)
 		extra := map[string]any{"media_revision": "test-r1", "claim": distribution.ClaimSubset}
@@ -281,6 +291,8 @@ func TestSelectingANewerBundleKeepsThePreviouslyActiveOne(t *testing.T) {
 }
 
 func TestThePayloadRootHoldsNoMutableStatePathAndNoRollbackIsClaimed(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env, token, hostID := activatedEnvironment(t, db)
 		extra := map[string]any{"media_revision": "test-r1", "claim": distribution.ClaimSubset}
@@ -369,6 +381,8 @@ func TestThePayloadRootHoldsNoMutableStatePathAndNoRollbackIsClaimed(t *testing.
 }
 
 func TestTheCommandLineRecordsAndReadsActivationStates(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env, token, hostID := activatedEnvironment(t, db)
 

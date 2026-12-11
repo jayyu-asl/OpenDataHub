@@ -154,6 +154,8 @@ func requireEpochRefusal(t *testing.T, response apiResponse) {
 }
 
 func TestTwoManagersElectOneWriter(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		writer := newAuthority(t, db, 30*time.Second, 10*time.Second)
 		taken := takeEpoch(t, writer)
@@ -240,6 +242,8 @@ func TestTwoManagersElectOneWriter(t *testing.T) {
 }
 
 func TestConcurrentFirstTakeElectsExactlyOneWriter(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		candidates := []*epoch.Service{
 			newAuthority(t, db, 30*time.Second, 10*time.Second),
@@ -280,6 +284,8 @@ func TestConcurrentFirstTakeElectsExactlyOneWriter(t *testing.T) {
 }
 
 func TestExpiredLeaseElectsExactlyOneNewHolder(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		killed := newAuthority(t, db, 30*time.Second, 10*time.Second)
 		taken := takeEpoch(t, killed)
@@ -333,6 +339,8 @@ func TestExpiredLeaseElectsExactlyOneNewHolder(t *testing.T) {
 }
 
 func TestOwnershipFollowsTheDatabaseClock(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		lease := 50 * time.Millisecond
 		holder := newAuthority(t, db, lease, 25*time.Millisecond)
@@ -364,6 +372,8 @@ func TestOwnershipFollowsTheDatabaseClock(t *testing.T) {
 }
 
 func TestGracefulReleaseAdmitsExactlyOneWriter(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		first := newAuthority(t, db, 30*time.Second, 10*time.Second)
 		taken := takeEpoch(t, first)
@@ -417,6 +427,8 @@ func TestGracefulReleaseAdmitsExactlyOneWriter(t *testing.T) {
 }
 
 func TestManagementWritesRecordTheCurrentEpoch(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		authority := newAuthority(t, db, 30*time.Second, 10*time.Second)
 		taken := takeEpoch(t, authority)
@@ -480,6 +492,8 @@ func TestManagementWritesRecordTheCurrentEpoch(t *testing.T) {
 }
 
 func TestEpochRouteReportsTheAuthorityAndRefusesAnonymousReads(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		authority := newAuthority(t, db, 30*time.Second, 10*time.Second)
 		taken := takeEpoch(t, authority)

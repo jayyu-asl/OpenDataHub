@@ -88,6 +88,8 @@ ORDER BY s.ordinal, t.target_ref`)
 }
 
 func TestAnOperatorDrivesOneComponentOperationToCompletion(t *testing.T) {
+	t.Parallel()
+
 	bothDatabases(t, func(t *testing.T, db *store.DB, dsn string) {
 		f := newComponentFixture(t, db)
 		token := operatorToken(t, f.fixture)
@@ -181,6 +183,8 @@ func TestAnOperatorDrivesOneComponentOperationToCompletion(t *testing.T) {
 }
 
 func TestAStoppedComponentIsNotReportedHealthy(t *testing.T) {
+	t.Parallel()
+
 	bothDatabases(t, func(t *testing.T, db *store.DB, dsn string) {
 		f := newComponentFixture(t, db)
 		token := operatorToken(t, f.fixture)
@@ -213,6 +217,8 @@ func TestAStoppedComponentIsNotReportedHealthy(t *testing.T) {
 }
 
 func TestTheComponentOperationCarriesItsRecoveryPrerequisites(t *testing.T) {
+	t.Parallel()
+
 	bothDatabases(t, func(t *testing.T, db *store.DB, dsn string) {
 		f := newComponentFixture(t, db)
 		token := operatorToken(t, f.fixture)
@@ -244,6 +250,8 @@ func TestTheComponentOperationCarriesItsRecoveryPrerequisites(t *testing.T) {
 }
 
 func TestAComponentOperationIsAuthenticatedAndPlaced(t *testing.T) {
+	t.Parallel()
+
 	bothDatabases(t, func(t *testing.T, db *store.DB, dsn string) {
 		f := newComponentFixture(t, db)
 		token := operatorToken(t, f.fixture)

@@ -40,9 +40,11 @@ func newShell(t *testing.T, basePath string) *ui.Handler {
 	return shell
 }
 
-func shellConfigBody(fixture hostFixture, dsn string, basePath string) string {
-	return fmt.Sprintf("listen: \"127.0.0.1:18443\"\nbase_path: %q\nstate_dir: %q\ndatabase:\n  dsn: %q\nhost_contract:\n  path: %q\nauth:\n  cookie_secure: false\n%s",
-		basePath, fixture.stateDir, dsn, fixture.manifestPath, identitySections(fixture))
+func shellConfigBody(t *testing.T, fixture hostFixture, dsn string, basePath string) string {
+	t.Helper()
+
+	return fmt.Sprintf("listen: %q\nbase_path: %q\nstate_dir: %q\ndatabase:\n  dsn: %q\nhost_contract:\n  path: %q\nauth:\n  cookie_secure: false\n%s",
+		freeAddress(t), basePath, fixture.stateDir, dsn, fixture.manifestPath, identitySections(fixture))
 }
 
 type exchange struct {
@@ -178,7 +180,7 @@ func TestMountedShellKeepsEveryManagementRouteAuthorized(t *testing.T) {
 func TestShellServesTheAPIAndTheSessionContractAtTheEdge(t *testing.T) {
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		fixture := newHostFixture(t)
-		configPath := writeConfig(t, shellConfigBody(fixture, database.DSN, shellBasePath))
+		configPath := writeConfig(t, shellConfigBody(t, fixture, database.DSN, shellBasePath))
 
 		running := startManager(t, configPath)
 		waitForHealth(t, running)

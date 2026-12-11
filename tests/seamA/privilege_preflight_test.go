@@ -172,6 +172,8 @@ func missingEntries(t *testing.T, report map[string]any) []map[string]any {
 }
 
 func TestEveryMissingLineIsReportedBeforeTheFirstOperation(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newPreflightFixture(t, db)
 		token := operatorToken(t, f)
@@ -231,6 +233,8 @@ func TestEveryMissingLineIsReportedBeforeTheFirstOperation(t *testing.T) {
 }
 
 func TestAMissingEntryBlocksOnlyTheAffectedRole(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newPreflightFixture(t, db)
 		token := operatorToken(t, f)
@@ -309,6 +313,8 @@ func TestAMissingEntryBlocksOnlyTheAffectedRole(t *testing.T) {
 }
 
 func TestAPlacementOnAnotherPrincipalsListIsReportedAsUnread(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newPreflightFixture(t, db)
 		token := operatorToken(t, f)
@@ -334,6 +340,8 @@ func TestAPlacementOnAnotherPrincipalsListIsReportedAsUnread(t *testing.T) {
 }
 
 func TestAPrincipalWithoutEffectivePrivilegesReportsEveryEntryMissing(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newPreflightFixture(t, db)
 		token := operatorToken(t, f)
@@ -359,6 +367,8 @@ func TestAPrincipalWithoutEffectivePrivilegesReportsEveryEntryMissing(t *testing
 }
 
 func TestTheReportIsReadableThroughTheCommandLine(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newPreflightFixture(t, db)
 		token := operatorToken(t, f)

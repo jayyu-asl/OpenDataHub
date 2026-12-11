@@ -485,6 +485,8 @@ func declaredPath(t *testing.T, row map[string]any, path string) map[string]any 
 }
 
 func TestThePacketCarriesTheAccountHomeLoginAndPathLedgerOfEveryPlacedRole(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
 		token := operatorToken(t, env.fixture)
@@ -578,6 +580,8 @@ func TestThePacketCarriesTheAccountHomeLoginAndPathLedgerOfEveryPlacedRole(t *te
 }
 
 func TestThePrivilegeSectionIsTheEmittedFileThatIsInstalled(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
 		token := operatorToken(t, env.fixture)
@@ -634,6 +638,8 @@ func TestThePrivilegeSectionIsTheEmittedFileThatIsInstalled(t *testing.T) {
 }
 
 func TestThePacketNamesTheTwoAccountsAndNeverAPrincipal(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
 		token := operatorToken(t, env.fixture)
@@ -662,6 +668,8 @@ func TestThePacketNamesTheTwoAccountsAndNeverAPrincipal(t *testing.T) {
 }
 
 func TestThePacketShowsWhereTheRecordedDeploymentDivergesFromTheManifest(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
 		token := operatorToken(t, env.fixture)
@@ -774,6 +782,8 @@ func hostPrivilege(t *testing.T, packet map[string]any, host string) map[string]
 }
 
 func TestOneExecStartLinePerActuatorUnitCarriesTheRoleAccount(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
 		token := operatorToken(t, env.fixture)
@@ -842,6 +852,8 @@ func transitionState(t *testing.T, env *handoffEnvironment, token, hostID, bundl
 }
 
 func TestTheArtifactAndRuntimeIdentitiesComeFromThePinnedDistributionAndTheRecordedActivation(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
 		token := operatorToken(t, env.fixture)
@@ -990,6 +1002,8 @@ func statementOf(t *testing.T, statements []any, id string) string {
 }
 
 func TestTheArtifactsSectionStopsReportingThatNoRuntimeWasRecorded(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
 		token := operatorToken(t, env.fixture)
@@ -1008,6 +1022,8 @@ func TestTheArtifactsSectionStopsReportingThatNoRuntimeWasRecorded(t *testing.T)
 }
 
 func TestThePacketCarriesAllFiveGeneratedSections(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
 		token := operatorToken(t, env.fixture)
@@ -1026,6 +1042,8 @@ func TestThePacketCarriesAllFiveGeneratedSections(t *testing.T) {
 }
 
 func TestTheDeclaredBoundariesAndResidualRisksAreStated(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
 		token := operatorToken(t, env.fixture)
@@ -1119,6 +1137,8 @@ func TestTheDeclaredBoundariesAndResidualRisksAreStated(t *testing.T) {
 }
 
 func TestThePacketIsReadableThroughTheCommandLine(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
 		token := operatorToken(t, env.fixture)

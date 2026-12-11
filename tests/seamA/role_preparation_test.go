@@ -608,6 +608,8 @@ func forbiddenRepairs(commands []string) []string {
 }
 
 func TestRolePreparationCreatesAccountsHomesAndDeclaredPathsOnlyWhenAbsent(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -692,6 +694,8 @@ func TestRolePreparationCreatesAccountsHomesAndDeclaredPathsOnlyWhenAbsent(t *te
 }
 
 func TestAnExistingAccountIsReusedUntouchedAndItsMissingHomeIsReported(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -742,6 +746,8 @@ func TestAnExistingAccountIsReusedUntouchedAndItsMissingHomeIsReported(t *testin
 }
 
 func TestAnAccountThatConflictsWithTheManifestIsReportedAndNeverRepaired(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -769,6 +775,8 @@ func TestAnAccountThatConflictsWithTheManifestIsReportedAndNeverRepaired(t *test
 }
 
 func TestAUidAnotherAccountAlreadyHoldsIsRefused(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -797,6 +805,8 @@ func TestAUidAnotherAccountAlreadyHoldsIsRefused(t *testing.T) {
 }
 
 func TestAnExistingConfigurationDirectoryThatDiffersIsRefusedAndNeverRepaired(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		state string
@@ -846,6 +856,8 @@ func TestAnExistingConfigurationDirectoryThatDiffersIsRefusedAndNeverRepaired(t 
 }
 
 func TestAnEffectivePrivilegeGapStopsRolePreparationBeforeTheFirstChange(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		missing := entry.InstallPath + " -d -m 0750 -o odh-hdfs -g odh-hdfs /var/log/odh-hdfs"
@@ -874,6 +886,8 @@ func TestAnEffectivePrivilegeGapStopsRolePreparationBeforeTheFirstChange(t *test
 }
 
 func TestARoleHostWhoseListLosesAnEntryBetweenTwoStepsIsRefusedBeforeTheSecondStepRuns(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		lost := entry.InstallPath + " -d -m 0750 -o odh-zookeeper -g odh-zookeeper /var/log/odh-zookeeper"
@@ -921,6 +935,8 @@ func TestARoleHostWhoseListLosesAnEntryBetweenTwoStepsIsRefusedBeforeTheSecondSt
 }
 
 func TestAFailureThatMerelyResemblesADenialIsACommandFailure(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -944,6 +960,8 @@ func TestAFailureThatMerelyResemblesADenialIsACommandFailure(t *testing.T) {
 }
 
 func TestAManagerPolicyRefusalNamesTheOperationTheCommandAndTheMissingList(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -983,6 +1001,8 @@ func TestAManagerPolicyRefusalNamesTheOperationTheCommandAndTheMissingList(t *te
 }
 
 func TestRolePreparationMutatesNothingWithoutAnApprovedRecord(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -1007,6 +1027,8 @@ func TestRolePreparationMutatesNothingWithoutAnApprovedRecord(t *testing.T) {
 }
 
 func TestACallerCannotShapeThePlanOfARolePreparationOperation(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -1053,6 +1075,8 @@ func TestACallerCannotShapeThePlanOfARolePreparationOperation(t *testing.T) {
 }
 
 func TestRoleDataPathsAreProposedFromTheMountsPresentAndConfirmedByTheOperator(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -1143,6 +1167,8 @@ func TestRoleDataPathsAreProposedFromTheMountsPresentAndConfirmedByTheOperator(t
 }
 
 func TestASystemDiskDataPathIsAdmittedOnlyExplicitlyAndCarriesItsRisk(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -1171,6 +1197,8 @@ func TestASystemDiskDataPathIsAdmittedOnlyExplicitlyAndCarriesItsRisk(t *testing
 }
 
 func TestAMountThatDisappearsRefusesOnlyTheDependentRole(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -1217,6 +1245,8 @@ func TestAMountThatDisappearsRefusesOnlyTheDependentRole(t *testing.T) {
 }
 
 func TestEveryDeclaredDirectoryStaysOutsideThePayloadRootAndNoDaemonWritablePathLiesInsideIt(t *testing.T) {
+	t.Parallel()
+
 	manifest, err := rolemanifest.Load(roleManifestPath, roleSchemaPath)
 	if err != nil {
 		t.Fatalf("load the role manifest: %v", err)
@@ -1260,6 +1290,8 @@ func TestEveryDeclaredDirectoryStaysOutsideThePayloadRootAndNoDaemonWritablePath
 }
 
 func TestTheCommandLineSubmitsRunsAndConfirmsRolePreparation(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -1361,6 +1393,8 @@ func firstOperationID(t *testing.T, document string) string {
 }
 
 func TestAnUndeclaredRoleIsRefusedBeforeAnyRecordExists(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -1389,6 +1423,8 @@ func TestAnUndeclaredRoleIsRefusedBeforeAnyRecordExists(t *testing.T) {
 }
 
 func TestAManagementRoleIsNotPreparedByRolePreparation(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)

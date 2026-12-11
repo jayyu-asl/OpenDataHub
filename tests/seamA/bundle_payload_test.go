@@ -124,6 +124,8 @@ func requireExecutedPayload(t *testing.T, f *deliveryEnvironment) {
 }
 
 func TestTheOfflineInstallPlacesThePayloadOfTheIntendedBundleThroughTheEmittedEntries(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, payloadBundlesForInstall())
 		f.host.installed["hadoop"] = true
@@ -157,6 +159,8 @@ func TestTheOfflineInstallPlacesThePayloadOfTheIntendedBundleThroughTheEmittedEn
 }
 
 func TestTheOfflineInstallPlacesThePayloadWithoutRecordingAStateWhosePrerequisiteIsNotReached(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, payloadBundlesForInstall())
 		f.host.installed["hadoop"] = true
@@ -183,6 +187,8 @@ func TestTheOfflineInstallPlacesThePayloadWithoutRecordingAStateWhosePrerequisit
 }
 
 func TestTheOfflineInstallRefusesAPayloadThatDoesNotReproduceThePinnedDigest(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, payloadBundlesForInstall())
 		f.host.installed["hadoop"] = true
@@ -218,6 +224,8 @@ func TestTheOfflineInstallRefusesAPayloadThatDoesNotReproduceThePinnedDigest(t *
 }
 
 func TestTheOfflineInstallRefusesAPayloadWhoseDestinationIsNotPrepared(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, payloadBundlesForInstall())
 		f.host.installed["hadoop"] = true
@@ -242,6 +250,8 @@ func TestTheOfflineInstallRefusesAPayloadWhoseDestinationIsNotPrepared(t *testin
 }
 
 func TestTheOfflineInstallCarriesAPayloadPathTheRouteCouldNotCarryVerbatim(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, payloadBundlesForInstall())
 		f.host.installed["hadoop"] = true
@@ -275,6 +285,8 @@ func TestTheOfflineInstallCarriesAPayloadPathTheRouteCouldNotCarryVerbatim(t *te
 }
 
 func TestTheOfflineInstallObservesTheRunningUnitsOfAnAlreadySelectedBundle(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, payloadBundlesForInstall())
 		f.host.installed["hadoop"] = true
@@ -316,6 +328,8 @@ func TestTheOfflineInstallObservesTheRunningUnitsOfAnAlreadySelectedBundle(t *te
 }
 
 func TestTheCommandLineRunsTheOfflineInstallAndReadsTheStagedPayload(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, payloadBundlesForInstall())
 		f.host.installed["hadoop"] = true

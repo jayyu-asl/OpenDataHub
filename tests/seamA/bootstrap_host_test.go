@@ -522,6 +522,8 @@ func stringsOf(t *testing.T, value any) []string {
 }
 
 func TestBootstrapPreparesAHostAndEnrollsItsAgentThroughTheApi(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -629,6 +631,8 @@ func TestBootstrapPreparesAHostAndEnrollsItsAgentThroughTheApi(t *testing.T) {
 }
 
 func TestAHostKeyThatDoesNotMatchTheInventoryFingerprintIsRefusedBeforeAnyEffect(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -658,6 +662,8 @@ func TestAHostKeyThatDoesNotMatchTheInventoryFingerprintIsRefusedBeforeAnyEffect
 }
 
 func TestAnEffectivePrivilegeGapStopsTheBootstrapBeforeTheFirstChange(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		missing := entry.InstallPath + " -m 0400 -o odh-agent -g odh-agent /var/lib/odh-manager/bootstrap/enrollment-token /var/lib/odh-agent/enrollment-token"
@@ -710,6 +716,8 @@ func TestAnEffectivePrivilegeGapStopsTheBootstrapBeforeTheFirstChange(t *testing
 }
 
 func TestAHostWhoseListLosesAnEntryBetweenTwoStepsIsRefusedBeforeTheSecondStepRuns(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		lost := entry.InstallPath + " -d -m 0700 -o odh-manager -g odh-manager /var/lib/odh-manager/bootstrap"
@@ -768,6 +776,8 @@ func TestAHostWhoseListLosesAnEntryBetweenTwoStepsIsRefusedBeforeTheSecondStepRu
 }
 
 func TestBootstrapMutatesNothingWithoutAnApprovedRecord(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -803,6 +813,8 @@ func TestBootstrapMutatesNothingWithoutAnApprovedRecord(t *testing.T) {
 }
 
 func TestAnExpiredEnrollmentTokenIsReissuedAndNeverExtended(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -879,6 +891,8 @@ func TestAnExpiredEnrollmentTokenIsReissuedAndNeverExtended(t *testing.T) {
 }
 
 func TestTheCommandLineSubmitsAndRunsABootstrap(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)
@@ -951,6 +965,8 @@ func jsonField(t *testing.T, document, name string) string {
 }
 
 func TestACallerCannotShapeThePlanOfABootstrapOperation(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		key := writePrincipalKey(t)

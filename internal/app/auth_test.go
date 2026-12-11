@@ -43,7 +43,7 @@ func TestRegistryWithoutAServiceDeniesEveryManagementRoute(t *testing.T) {
 func TestRunServesTheRealAuthorizer(t *testing.T) {
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		fixture := newHostFixture(t)
-		configPath := writeConfig(t, configBody(fixture, database.DSN))
+		configPath := writeConfig(t, configBody(t, fixture, database.DSN))
 
 		running := startManager(t, configPath)
 		waitForHealth(t, running)

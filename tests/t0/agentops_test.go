@@ -26,6 +26,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/component"
 	"github.com/jayyu-asl/OpenDataHub/internal/configuration"
+	"github.com/jayyu-asl/OpenDataHub/internal/containertest"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
@@ -41,7 +42,7 @@ import (
 )
 
 const (
-	opsImage         = "odh-t0-agentops:1"
+	opsImage         = "odh-t0-agentops"
 	opsRole          = zookeeper.Role
 	opsAction        = "zookeeper-setquota"
 	opsQuota         = "1000"
@@ -73,8 +74,8 @@ const (
 const opsDockerfile = `FROM rockylinux:9
 RUN dnf install -y -q sudo iproute java-17-openjdk-headless nmap-ncat tar gzip procps-ng \
  && dnf install -y -q rpm-build rpm-sign createrepo_c gnupg2 util-linux && dnf clean all
-RUN curl -fsSL https://archive.apache.org/dist/zookeeper/zookeeper-3.10.0/apache-zookeeper-3.10.0-bin.tar.gz -o /tmp/zookeeper.tar.gz \
- && mkdir -p /opt/odh/bundles \
+COPY apache-zookeeper-3.10.0-bin.tar.gz /tmp/zookeeper.tar.gz
+RUN mkdir -p /opt/odh/bundles \
  && tar -xzf /tmp/zookeeper.tar.gz -C /opt/odh/bundles \
  && mv /opt/odh/bundles/apache-zookeeper-3.10.0-bin /opt/zookeeper \
  && rm -rf /opt/zookeeper/docs /tmp/zookeeper.tar.gz \
@@ -931,7 +932,7 @@ func opsRecordedAnswer(t *testing.T, db *store.DB, operationID string) (int, str
 func runAGENTOPS(t *testing.T) {
 	clearRecord(t, t0CaseAGENTO)
 
-	buildT0Image(t, opsImage, opsDockerfile, opsFiles())
+	image := containertest.Build(t, opsImage, opsDockerfile, opsFiles(), containertest.ZooKeeper())
 
 	source, err := os.ReadFile(roleManifestPath)
 	if err != nil {
@@ -946,7 +947,7 @@ func runAGENTOPS(t *testing.T) {
 		t.Fatalf("load the role manifest: %v", err)
 	}
 	agentAccount := manifest.Accounts[rolemanifest.Agent].Name
-	reader := startT0Container(t, opsImage, agentAccount)
+	reader := startT0Container(t, image, agentAccount)
 	payload := opsPayload(t, reader, opsStagedPayload)
 	_ = exec.Command(containerEngine, "rm", "-f", reader.name).Run()
 
@@ -1098,7 +1099,7 @@ func runAGENTOPS(t *testing.T) {
 		for index := range voters {
 			voter := &voters[index]
 			voter.hostID = opsPlaceHost(t, f, token, voter.name, opsRole, voter.instance)
-			voter.container = startT0ContainerOn(t, opsImage, agentAccount, network, "--network-alias", voter.name)
+			voter.container = startT0ContainerOn(t, image, agentAccount, network, "--network-alias", voter.name)
 			opsInstallLists(t, voter.container, emitted)
 			opsPlacePayload(t, voter.container, reference.PayloadRoot)
 			if _, stderr, code := voter.container.root("install", "-d", "-m", "0755", "-o", declared.roleAccount, "-g", declared.roleAccount, opsVoterData(voter.instance)); code != 0 {
@@ -1117,7 +1118,7 @@ func runAGENTOPS(t *testing.T) {
 		container.installFile("actuator.service", "/etc/systemd/system/"+actuatorUnit, []byte(declared.actuatorContent), "0644")
 
 		installHostID := opsPlaceHost(t, f, token, opsInstallHost, opsInstallRole, opsInstallInst)
-		installContainer := startT0ContainerOn(t, opsImage, agentAccount, network, "--network-alias", opsInstallHost)
+		installContainer := startT0ContainerOn(t, image, agentAccount, network, "--network-alias", opsInstallHost)
 		opsInstallLists(t, installContainer, emitted)
 		installContainer.installFile("role-manifest.json", "/etc/odh-agent/conf/role-manifest.json", source, "0644")
 		installContainer.installFile("role-manifest.schema.json", "/etc/odh-agent/conf/role-manifest.schema.json", schemaSource, "0644")

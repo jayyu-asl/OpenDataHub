@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,10 +59,43 @@ type t0Record struct {
 	started            time.Time
 }
 
-var t0ScenarioStart = map[string]time.Time{}
+var (
+	t0ScenarioStart      = map[string]time.Time{}
+	t0ScenarioStartMutex sync.Mutex
+)
 
 func TestT0SelfChecks(t *testing.T) {
 	before := acceptanceSnapshot(t)
+	t.Cleanup(func() {
+		after := acceptanceSnapshot(t)
+		for name, body := range before {
+			if after[name] != body {
+				t.Fatalf("%s changed during the T0 self-checks: a self-check never writes an acceptance file", name)
+			}
+		}
+		for _, name := range t0AcceptanceFiles {
+			body := after[name]
+			if strings.Contains(body, "docs/r1/t0") || strings.Contains(body, "not_a_ledger_row") {
+				t.Fatalf("%s refers to a T0 self-check; a T0 record is never a ledger cell", name)
+			}
+			for _, line := range strings.Split(body, "\n") {
+				if strings.Contains(line, "tier: T0") {
+					t.Fatalf("%s carries a T0 record line: %s", name, line)
+				}
+			}
+		}
+
+		for _, caseID := range []string{t0CaseRECM, t0CaseUPGA, t0CaseTWOCL, t0CaseAUDM, t0CasePRIVP, t0CasePRIVA, t0CasePRIVB, t0CaseACCT, t0CaseDELIV, t0CaseCORE9P, t0CaseAGENTO} {
+			t0ScenarioStartMutex.Lock()
+			notBefore, ran := t0ScenarioStart[caseID]
+			t0ScenarioStartMutex.Unlock()
+			if !ran {
+				continue
+			}
+			record := readRecord(t, caseID)
+			validateRecord(t, record, caseID, notBefore)
+		}
+	})
 
 	for _, scenario := range []struct {
 		caseID string
@@ -79,41 +113,19 @@ func TestT0SelfChecks(t *testing.T) {
 		{caseID: t0CaseCORE9P, run: runCORE9P},
 		{caseID: t0CaseAGENTO, run: runAGENTOPS},
 	} {
-		t.Run(scenario.caseID, scenario.run)
-	}
-
-	after := acceptanceSnapshot(t)
-	for name, body := range before {
-		if after[name] != body {
-			t.Fatalf("%s changed during the T0 self-checks: a self-check never writes an acceptance file", name)
-		}
-	}
-	for _, name := range t0AcceptanceFiles {
-		body := after[name]
-		if strings.Contains(body, "docs/r1/t0") || strings.Contains(body, "not_a_ledger_row") {
-			t.Fatalf("%s refers to a T0 self-check; a T0 record is never a ledger cell", name)
-		}
-		for _, line := range strings.Split(body, "\n") {
-			if strings.Contains(line, "tier: T0") {
-				t.Fatalf("%s carries a T0 record line: %s", name, line)
-			}
-		}
-	}
-
-	for _, caseID := range []string{t0CaseRECM, t0CaseUPGA, t0CaseTWOCL, t0CaseAUDM, t0CasePRIVP, t0CasePRIVA, t0CasePRIVB, t0CaseACCT, t0CaseDELIV, t0CaseCORE9P, t0CaseAGENTO} {
-		notBefore, ran := t0ScenarioStart[caseID]
-		if !ran {
-			continue
-		}
-		record := readRecord(t, caseID)
-		validateRecord(t, record, caseID, notBefore)
+		t.Run(scenario.caseID, func(t *testing.T) {
+			t.Parallel()
+			scenario.run(t)
+		})
 	}
 }
 
 func writeRecord(t *testing.T, record t0Record) {
 	t.Helper()
 
+	t0ScenarioStartMutex.Lock()
 	t0ScenarioStart[record.Case] = record.started
+	t0ScenarioStartMutex.Unlock()
 	if os.Getenv(t0RecordEnv) != "1" {
 		return
 	}

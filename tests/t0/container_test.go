@@ -44,27 +44,6 @@ type t0Container struct {
 	failures []string
 }
 
-func buildT0Image(t *testing.T, tag string, dockerfile string, files map[string]string) {
-	t.Helper()
-
-	if _, err := exec.LookPath(containerEngine); err != nil {
-		t.Fatalf("the T0 self-check needs %s on this machine: %v", containerEngine, err)
-	}
-	build := t.TempDir()
-	if err := os.WriteFile(filepath.Join(build, "Dockerfile"), []byte(dockerfile), 0o644); err != nil {
-		t.Fatalf("write the container build context: %v", err)
-	}
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(build, name), []byte(content), 0o644); err != nil {
-			t.Fatalf("write %s into the build context: %v", name, err)
-		}
-	}
-	output, err := exec.Command(containerEngine, "build", "--network", buildNetwork, "-t", tag, build).CombinedOutput()
-	if err != nil {
-		t.Fatalf("the T0 self-check could not build its container image %s: %v\n%s", tag, err, output)
-	}
-}
-
 func startT0Container(t *testing.T, image string, account string, arguments ...string) *t0Container {
 	t.Helper()
 

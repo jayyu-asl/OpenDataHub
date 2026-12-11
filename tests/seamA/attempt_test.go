@@ -28,6 +28,8 @@ func singleOperationPlan() map[string]any {
 }
 
 func TestTheOperationReportsItsAttemptsAndTheRefusalKind(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)

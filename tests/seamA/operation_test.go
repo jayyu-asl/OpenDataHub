@@ -231,6 +231,8 @@ func stepProgress(t *testing.T, response apiResponse, ordinal int) map[string]an
 }
 
 func TestSubmitRecordsTheApprovedIntent(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -358,6 +360,8 @@ func TestSubmitRecordsTheApprovedIntent(t *testing.T) {
 }
 
 func TestSubmitReplaysTheRecordedOperation(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -422,6 +426,8 @@ func TestSubmitReplaysTheRecordedOperation(t *testing.T) {
 }
 
 func TestLostCommitResolvesToTheRecordedOperation(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -461,6 +467,8 @@ func TestLostCommitResolvesToTheRecordedOperation(t *testing.T) {
 }
 
 func TestConcurrentSubmitResolvesToOneOperation(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -512,6 +520,8 @@ func TestConcurrentSubmitResolvesToOneOperation(t *testing.T) {
 }
 
 func TestProgressIsDerivedPerStepAndPerTarget(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -595,6 +605,8 @@ func TestProgressIsDerivedPerStepAndPerTarget(t *testing.T) {
 }
 
 func TestHistoryPerClusterServiceAndHost(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -669,6 +681,8 @@ func TestHistoryPerClusterServiceAndHost(t *testing.T) {
 }
 
 func TestOperationScopeIsolation(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -710,6 +724,8 @@ func TestOperationScopeIsolation(t *testing.T) {
 }
 
 func TestManagerWideOperationRecordsTheCrossClusterImpact(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -742,6 +758,8 @@ func TestManagerWideOperationRecordsTheCrossClusterImpact(t *testing.T) {
 }
 
 func TestInvalidPlansAreRefusedAndWriteNothing(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -830,6 +848,8 @@ func TestInvalidPlansAreRefusedAndWriteNothing(t *testing.T) {
 }
 
 func TestOperationSubmissionRequiresTheControllerEpoch(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		writer := newAuthority(t, db, 30*time.Second, 10*time.Second)
 		takeEpoch(t, writer)
@@ -872,6 +892,8 @@ func TestOperationSubmissionRequiresTheControllerEpoch(t *testing.T) {
 }
 
 func TestOperationCommandLinePath(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)

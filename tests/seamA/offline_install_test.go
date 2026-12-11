@@ -135,6 +135,8 @@ func newDeliveryEnvironment(t *testing.T, db *store.DB, bundles map[string]map[s
 }
 
 func TestTheAgentInstallsTheDeclaredPackagesThroughTheEmittedOfflineRepositoryEntry(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, map[string]map[string]string{
 			"hadoop": {"bin/hdfs": "#!/bin/sh\n"},
@@ -203,6 +205,8 @@ func TestTheAgentInstallsTheDeclaredPackagesThroughTheEmittedOfflineRepositoryEn
 }
 
 func TestAnInstallRunsNoPackageCommandWhenEveryDeclaredPackageIsAlreadyInstalled(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, map[string]map[string]string{
 			"hadoop": {"bin/hdfs": "#!/bin/sh\n"},
@@ -227,6 +231,8 @@ func TestAnInstallRunsNoPackageCommandWhenEveryDeclaredPackageIsAlreadyInstalled
 }
 
 func TestAnInstallIsRefusedWhenTheHostCarriesADocumentTheDistributionDidNotPin(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, map[string]map[string]string{
 			"hadoop": {"bin/hdfs": "#!/bin/sh\n"},
@@ -265,6 +271,8 @@ func TestAnInstallIsRefusedWhenTheHostCarriesADocumentTheDistributionDidNotPin(t
 }
 
 func TestAnEntryNoAgentAdmitsIsRefusedWithTheTypedRefusalAndLeavesNoPartialInstallation(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		manifest, roleSource, schemaSource := deliverySources(t)
 		withoutRepository := withoutOfflineRepositoryWildcard(t, roleSource, schemaSource)
@@ -409,6 +417,8 @@ func refusedIntent(t *testing.T, operation map[string]any, step string) map[stri
 }
 
 func TestAnInstallWithoutAnApprovedRecordMutatesNothing(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, map[string]map[string]string{
 			"hadoop": {"bin/hdfs": "#!/bin/sh\n"},
@@ -426,6 +436,8 @@ func TestAnInstallWithoutAnApprovedRecordMutatesNothing(t *testing.T) {
 }
 
 func TestACallerCannotShapeThePlanOfAnOfflineInstall(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, map[string]map[string]string{
 			"hadoop": {"bin/hdfs": "#!/bin/sh\n"},
@@ -466,6 +478,8 @@ func TestACallerCannotShapeThePlanOfAnOfflineInstall(t *testing.T) {
 }
 
 func TestASecondInstallChangesNothingAndSaysSo(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, payloadBundlesForInstall())
 		f.host.installed["hadoop"] = true
@@ -513,6 +527,8 @@ func TestASecondInstallChangesNothingAndSaysSo(t *testing.T) {
 }
 
 func TestNoDeliveryStepReachesTheHostOverSSH(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, payloadBundlesForInstall())
 		f.host.installed["hadoop"] = true

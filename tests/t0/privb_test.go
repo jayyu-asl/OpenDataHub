@@ -10,6 +10,7 @@ import (
 
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
+	"github.com/jayyu-asl/OpenDataHub/internal/containertest"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
@@ -21,7 +22,7 @@ import (
 )
 
 const (
-	privbImage = "odh-t0-privb:1"
+	privbImage = "odh-t0-privb"
 )
 
 func t0RoleOperationBody(key string, host string, service string, instance string) map[string]any {
@@ -125,7 +126,7 @@ func runPRIVB(t *testing.T) {
 
 	_, manifest, managersList, agentsList := t0Emitted(t)
 	accountB := manifest.Accounts[rolemanifest.Agent].Name
-	buildT0Image(t, privbImage, t0SudoImage(accountB), nil)
+	image := containertest.Build(t, privbImage, t0SudoImage(accountB), nil)
 
 	admittedUnit := effect.RoleUnitName("datanode", "dn7")
 	refused, declared := manifest.RoleInstance("namenode", "nn1")
@@ -143,7 +144,7 @@ func runPRIVB(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		ctx := context.Background()
 		engine := string(db.Engine())
-		container := startT0Container(t, privbImage, accountB)
+		container := startT0Container(t, image, accountB)
 		container.installSudoers(managersList.Account, managersList.Sudoers)
 		container.installSudoers(agentsList.Account, agentsList.Sudoers)
 		if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {

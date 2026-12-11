@@ -15,6 +15,8 @@ import (
 )
 
 func TestSignInIssuesACookieSessionWithCSRF(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -97,6 +99,8 @@ func TestSignInIssuesACookieSessionWithCSRF(t *testing.T) {
 }
 
 func TestCookieSessionRequiresCSRFForStateChangingRequests(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -139,6 +143,8 @@ func TestCookieSessionRequiresCSRFForStateChangingRequests(t *testing.T) {
 }
 
 func TestSessionIdleLockAbsoluteExpiryAndSignOut(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -199,6 +205,8 @@ func TestSessionIdleLockAbsoluteExpiryAndSignOut(t *testing.T) {
 }
 
 func TestDisabledIdentityIsRefused(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -228,6 +236,8 @@ func TestDisabledIdentityIsRefused(t *testing.T) {
 }
 
 func TestCookieSecureFollowsTheConfiguration(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)

@@ -63,6 +63,8 @@ func newUpgradeFixture(t *testing.T, db *store.DB) (*fixture, *compat.Service) {
 }
 
 func TestTheUpgradeTransitionRouteOpensOneBoundedWindow(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f, _ := newUpgradeFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -146,6 +148,8 @@ func TestTheUpgradeTransitionRouteOpensOneBoundedWindow(t *testing.T) {
 }
 
 func TestTheUpgradeTransitionRouteReportsOutstandingWorkAtExpiry(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f, compatibility := newUpgradeFixture(t, db)
 		bootstrapAdministrator(t, f)

@@ -150,6 +150,8 @@ func viewIntent(t *testing.T, detail apiResponse, step int, intent int) map[stri
 }
 
 func TestCancelKeepsARunningOperationOpenUntilAStopIsObserved(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -225,6 +227,8 @@ func TestCancelKeepsARunningOperationOpenUntilAStopIsObserved(t *testing.T) {
 }
 
 func TestACancelWithoutAnObservedStopStaysOpenAndSaysSo(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -274,6 +278,8 @@ func TestACancelWithoutAnObservedStopStaysOpenAndSaysSo(t *testing.T) {
 }
 
 func TestCancellingBeforeAnyWorkStartsIsProofTheIntentNeverRan(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -307,6 +313,8 @@ func TestCancellingBeforeAnyWorkStartsIsProofTheIntentNeverRan(t *testing.T) {
 }
 
 func TestSafelyRetransmittableReclaimsUnderANewFenceWithinTheBudget(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -378,6 +386,8 @@ func TestSafelyRetransmittableReclaimsUnderANewFenceWithinTheBudget(t *testing.T
 }
 
 func TestObserveFirstProbesBeforeItReeffects(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -418,6 +428,8 @@ func TestObserveFirstProbesBeforeItReeffects(t *testing.T) {
 }
 
 func TestObserveFirstAllowsOneRetryWhenTheProbeDoesNotSatisfy(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -457,6 +469,8 @@ func TestObserveFirstAllowsOneRetryWhenTheProbeDoesNotSatisfy(t *testing.T) {
 }
 
 func TestNonRetryableRefusesAutomaticRetryUntilAnOperatorDecides(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -494,6 +508,8 @@ func TestNonRetryableRefusesAutomaticRetryUntilAnOperatorDecides(t *testing.T) {
 }
 
 func TestOperatorDecisionsOnlyMoveAnOpenIntent(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -545,6 +561,8 @@ func TestOperatorDecisionsOnlyMoveAnOpenIntent(t *testing.T) {
 }
 
 func TestDependentStepsStopAndTheirIntentsNeverRun(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -626,6 +644,8 @@ func TestDependentStepsStopAndTheirIntentsNeverRun(t *testing.T) {
 }
 
 func TestTheOperationDetailListsEveryObservation(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -659,6 +679,8 @@ func TestTheOperationDetailListsEveryObservation(t *testing.T) {
 }
 
 func TestTheManagerWideCancelCoversWildcardOperationsOnly(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -695,6 +717,8 @@ func TestTheManagerWideCancelCoversWildcardOperationsOnly(t *testing.T) {
 }
 
 func TestCancelAndDecisionRequireTheControllerEpoch(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		writer := newAuthority(t, db, 30*time.Second, 10*time.Second)
 		takeEpoch(t, writer)

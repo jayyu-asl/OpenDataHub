@@ -33,6 +33,8 @@ func submitZookeeperBaseline(t *testing.T, f *fixture, key string, csrfToken str
 }
 
 func TestANativeSnippetIsAdmittedOneKeyAtATimeAndWinsInTheDiff(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newConfigurationFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -113,6 +115,8 @@ func TestANativeSnippetIsAdmittedOneKeyAtATimeAndWinsInTheDiff(t *testing.T) {
 }
 
 func TestANativeSnippetCannotCarryAWholeFileOrAnInvalidValue(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newConfigurationFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -160,6 +164,8 @@ func TestANativeSnippetCannotCarryAWholeFileOrAnInvalidValue(t *testing.T) {
 }
 
 func TestASubmittedNativeSnippetIsRecordedInTheVersionedChange(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newConfigurationFixture(t, db)
 		bootstrapAdministrator(t, f)

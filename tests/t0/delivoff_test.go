@@ -25,6 +25,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
+	"github.com/jayyu-asl/OpenDataHub/internal/containertest"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
@@ -40,7 +41,7 @@ import (
 )
 
 const (
-	delivImage       = "odh-t0-delivoff:1"
+	delivImage       = "odh-t0-delivoff"
 	delivRepository  = "odh-offline"
 	delivOSRepo      = "os-standin"
 	delivDependency  = "odh-offline-dep"
@@ -365,7 +366,7 @@ func runDELIVOFF(t *testing.T) {
 
 	_, manifest, _, _ := t0Emitted(t)
 	accountB := manifest.Accounts[rolemanifest.Agent].Name
-	buildT0Image(t, delivImage, delivDockerfile, delivFiles())
+	image := containertest.Build(t, delivImage, delivDockerfile, delivFiles())
 
 	roleSource, err := os.ReadFile(roleManifestPath)
 	if err != nil {
@@ -408,7 +409,7 @@ func runDELIVOFF(t *testing.T) {
 			t.Fatal("the emitted lists carry no agent's list")
 		}
 
-		container := startT0Container(t, delivImage, accountB)
+		container := startT0Container(t, image, accountB)
 		container.installSudoers(managersList.Account, managersList.Sudoers)
 		container.installSudoers(agentsList.Account, agentsList.Sudoers)
 		if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {

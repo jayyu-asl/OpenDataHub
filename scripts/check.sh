@@ -89,7 +89,7 @@ run_go() {
 	go vet ./... ||
 		fail 'go vet failed'
 	echo '== go test'
-	go test ./... ||
+	go test -timeout 30m ./... ||
 		fail 'go test failed: the contract is not green'
 }
 

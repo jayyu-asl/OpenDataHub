@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
@@ -15,12 +16,44 @@ import (
 
 const wrongPassword = "an entirely wrong password"
 
+type defaultLog struct {
+	mu     sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (l *defaultLog) Write(entry []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buffer.Write(entry)
+}
+
+func (l *defaultLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buffer.String()
+}
+
+var defaultLogMutex sync.Mutex
+
+func recordDefaultLog(t *testing.T) *defaultLog {
+	t.Helper()
+
+	defaultLogMutex.Lock()
+	recorded := &defaultLog{}
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(recorded, nil)))
+	t.Cleanup(func() {
+		slog.SetDefault(previous)
+		defaultLogMutex.Unlock()
+	})
+	return recorded
+}
+
 func TestNoSecretReachesTheAuditChainOrTheLog(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
-		var log bytes.Buffer
-		previous := slog.Default()
-		slog.SetDefault(slog.New(slog.NewJSONHandler(&log, nil)))
-		t.Cleanup(func() { slog.SetDefault(previous) })
+		log := recordDefaultLog(t)
 
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)
@@ -86,11 +119,10 @@ func TestNoSecretReachesTheAuditChainOrTheLog(t *testing.T) {
 }
 
 func TestDenialFailsClosedWhenTheAuditChainCannotBeAppended(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
-		var log bytes.Buffer
-		previous := slog.Default()
-		slog.SetDefault(slog.New(slog.NewJSONHandler(&log, nil)))
-		t.Cleanup(func() { slog.SetDefault(previous) })
+		log := recordDefaultLog(t)
 
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)

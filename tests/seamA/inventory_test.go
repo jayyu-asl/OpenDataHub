@@ -28,6 +28,8 @@ func enrollmentTokensPath(cluster, hostID string) string {
 }
 
 func TestInventoryIsScopedToTheClusterGrant(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newFixture(t, db)
 		bootstrapAdministrator(t, f)

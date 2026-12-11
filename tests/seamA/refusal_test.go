@@ -114,6 +114,8 @@ func refusalOfIntent(t *testing.T, document map[string]any) (map[string]any, map
 }
 
 func TestTheThreeRefusalKindsStayDistinctInTheRecordAndThroughTheApiAndTheCli(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -198,6 +200,8 @@ func TestTheThreeRefusalKindsStayDistinctInTheRecordAndThroughTheApiAndTheCli(t 
 }
 
 func TestAResultThatContradictsItsRefusalKindChangesNoOutcome(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -282,6 +286,8 @@ func TestAResultThatContradictsItsRefusalKindChangesNoOutcome(t *testing.T) {
 }
 
 func TestAManagerPolicyRefusalMustNameTheOperationTheCommandAndTheMissingList(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -311,6 +317,8 @@ func TestAManagerPolicyRefusalMustNameTheOperationTheCommandAndTheMissingList(t 
 }
 
 func TestAPolicyRefusedIntentIsTerminalAndIsNeverReclaimed(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -372,6 +380,8 @@ func sameEffect(left, right effect.TypedEffect) bool {
 }
 
 func TestATimeoutAndItsRetryDispatchTheSameReviewedEntry(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -427,6 +437,8 @@ func TestATimeoutAndItsRetryDispatchTheSameReviewedEntry(t *testing.T) {
 }
 
 func TestAPolicyRefusalNamesTheOperationTheCommandAndTheMissingList(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)

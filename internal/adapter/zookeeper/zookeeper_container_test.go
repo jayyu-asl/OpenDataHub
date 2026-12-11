@@ -8,13 +8,13 @@ import (
 	"os"
 	"os/exec"
 	"path"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter/zookeeper"
+	"github.com/jayyu-asl/OpenDataHub/internal/containertest"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
@@ -23,11 +23,10 @@ import (
 )
 
 const (
-	zookeeperImage        = "odh-zookeeper-gate:1"
+	zookeeperImage        = "odh-zookeeper-gate"
 	definitionDirectory   = "../../../contracts/definitions"
 	definitionSchema      = "../../../contracts/definitions/definition.schema.json"
 	containerRun          = "docker"
-	buildNetwork          = "host"
 	payloadRoot           = "/opt/zookeeper"
 	instanceRoot          = "/srv"
 	configurationRelative = "/etc/zookeeper/zookeeper-voter/conf"
@@ -147,24 +146,18 @@ func declaration(t *testing.T) definition.Definition {
 func startContainer(t *testing.T) *container {
 	t.Helper()
 
-	build := filepath.Join(t.TempDir(), "Dockerfile")
 	body := `FROM rockylinux:9
 RUN dnf install -y -q java-17-openjdk-headless nmap-ncat tar gzip && dnf clean all
-RUN curl -fsSL https://archive.apache.org/dist/zookeeper/zookeeper-3.10.0/apache-zookeeper-3.10.0-bin.tar.gz -o /tmp/zookeeper.tar.gz \
- && tar -xzf /tmp/zookeeper.tar.gz -C /opt \
+COPY apache-zookeeper-3.10.0-bin.tar.gz /tmp/zookeeper.tar.gz
+RUN tar -xzf /tmp/zookeeper.tar.gz -C /opt \
  && mv /opt/apache-zookeeper-3.10.0-bin /opt/zookeeper \
  && rm -f /tmp/zookeeper.tar.gz
 RUN groupadd -r odh-zookeeper && useradd -r -g odh-zookeeper -M -s /sbin/nologin odh-zookeeper
 `
-	if err := os.WriteFile(build, []byte(body), 0o644); err != nil {
-		t.Fatalf("write the container build context: %v", err)
-	}
-	if output, err := run(context.Background(), nil, "build", "--network", buildNetwork, "-t", zookeeperImage, filepath.Dir(build)); err != nil || output.ExitCode != 0 {
-		t.Fatalf("the ZooKeeper gate could not build its container image: %v\n%+v", err, output)
-	}
+	image := containertest.Build(t, zookeeperImage, body, nil, containertest.ZooKeeper())
 
 	name := fmt.Sprintf("odh-zookeeper-gate-%d", time.Now().UnixNano())
-	if output, err := run(context.Background(), nil, "run", "--rm", "-d", "--network", "host", "--name", name, zookeeperImage, "sleep", "infinity"); err != nil || output.ExitCode != 0 {
+	if output, err := run(context.Background(), nil, "run", "--rm", "-d", "--network", "none", "--name", name, image, "sleep", "infinity"); err != nil || output.ExitCode != 0 {
 		t.Fatalf("the ZooKeeper gate could not start its container: %v\n%+v", err, output)
 	}
 	t.Cleanup(func() {

@@ -7,10 +7,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/containertest"
 )
 
 const (
-	sysusersImage       = "odh-t0-sysusers:1"
+	sysusersImage       = "odh-t0-sysusers"
 	sysusersDeclaration = "../../contracts/host/sysusers/odh-manager.conf"
 	sysusersFileName    = "odh-manager.conf"
 	sysusersDirectory   = "/usr/lib/sysusers.d"
@@ -24,7 +26,7 @@ const (
 	sysusersExistingShell = "/bin/bash"
 )
 
-func buildSysusersImage(t *testing.T) {
+func buildSysusersImage(t *testing.T) string {
 	t.Helper()
 
 	declaration, err := os.ReadFile(sysusersDeclaration)
@@ -33,17 +35,17 @@ func buildSysusersImage(t *testing.T) {
 	}
 	dockerfile := "FROM " + preflightBase + "\nRUN dnf install -y -q systemd && dnf clean all\n" +
 		"COPY " + sysusersFileName + " " + sysusersDirectory + "/" + sysusersFileName + "\n"
-	buildT0Image(t, sysusersImage, dockerfile, map[string]string{sysusersFileName: string(declaration)})
+	return containertest.Build(t, sysusersImage, dockerfile, map[string]string{sysusersFileName: string(declaration)})
 }
 
-func applySysusers(t *testing.T, script string) map[string]string {
+func applySysusers(t *testing.T, image string, script string) map[string]string {
 	t.Helper()
 
 	if _, err := exec.LookPath(containerEngine); err != nil {
 		t.Fatalf("the account declaration needs %s on this machine: %v", containerEngine, err)
 	}
 	output, err := exec.Command(containerEngine, "run", "--rm", "--network", verifyNetwork,
-		sysusersImage, "sh", "-c", script).CombinedOutput()
+		image, "sh", "-c", script).CombinedOutput()
 	if err != nil {
 		t.Fatalf("applying the declaration in a container failed: %v\n%s", err, output)
 	}
@@ -73,9 +75,9 @@ func sysusersRecord(t *testing.T, facts map[string]string, name string, fields i
 }
 
 func TestTheManagerDeclarationCreatesTheAccountWhenItIsAbsent(t *testing.T) {
-	buildSysusersImage(t)
+	image := buildSysusersImage(t)
 
-	facts := applySysusers(t, `set -e
+	facts := applySysusers(t, image, `set -e
 systemd-sysusers
 echo "record passwd=$(getent passwd odh-manager || true)"
 echo "record group=$(getent group odh-manager || true)"
@@ -102,9 +104,9 @@ echo "record home=$(if [ -e `+sysusersHome+` ]; then echo present; else echo abs
 }
 
 func TestTheManagerDeclarationLeavesAnExistingAccountUntouched(t *testing.T) {
-	buildSysusersImage(t)
+	image := buildSysusersImage(t)
 
-	facts := applySysusers(t, fmt.Sprintf(`set -e
+	facts := applySysusers(t, image, fmt.Sprintf(`set -e
 useradd --uid %s --home-dir %s --shell %s %s
 before_passwd="$(getent passwd %s)"
 before_group="$(getent group %s)"

@@ -43,6 +43,8 @@ func emittedEntries(t *testing.T, emitted privilege.Emitted) map[string]bool {
 }
 
 func TestAManagerDispatchedEffectCarriesTheReviewedPrivilegeEntry(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -123,6 +125,8 @@ func TestAManagerDispatchedEffectCarriesTheReviewedPrivilegeEntry(t *testing.T) 
 }
 
 func TestAnUndeclaredUnitIsRefusedAtPlanTimeAndNeverDispatched(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)
@@ -187,6 +191,8 @@ func TestAnUndeclaredUnitIsRefusedAtPlanTimeAndNeverDispatched(t *testing.T) {
 }
 
 func TestTheCommandLineRefusesAnUndeclaredUnitAtPlanTime(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
 		token := operatorToken(t, f)

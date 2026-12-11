@@ -183,6 +183,8 @@ func listCounts(t *testing.T, report map[string]any) map[string]int {
 }
 
 func TestCoverageIsComputedForEveryIntendedRoleInstance(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newCoverageFixture(t, db, deploymentEmitted(t))
 		token := operatorToken(t, f)
@@ -234,6 +236,8 @@ func TestCoverageIsComputedForEveryIntendedRoleInstance(t *testing.T) {
 }
 
 func TestAnUncoveredRoleFailsTheDeploymentAtPlanTime(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newCoverageFixture(t, db, deploymentEmitted(t))
 		token := operatorToken(t, f)
@@ -291,6 +295,8 @@ func TestAnUncoveredRoleFailsTheDeploymentAtPlanTime(t *testing.T) {
 }
 
 func TestARemovedListEntryFailsTheDeploymentAndNamesTheRole(t *testing.T) {
+	t.Parallel()
+
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		emitted := deploymentEmitted(t)
 		reduced := withoutEntry(emitted, rolemanifest.Agent, "/usr/bin/systemctl start odh-namenode-nn1.service")
@@ -328,6 +334,8 @@ func TestARemovedListEntryFailsTheDeploymentAndNamesTheRole(t *testing.T) {
 }
 
 func TestTheApiOffersNoWayToWidenASharedList(t *testing.T) {
+	t.Parallel()
+
 	document, err := app.Spec()
 	if err != nil {
 		t.Fatalf("generate the document: %v", err)
