@@ -6,12 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
+	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -215,7 +218,7 @@ func (s *Service) Transition(ctx context.Context, input TransitionInput) (Bundle
 		evidence.MediaRevision = input.MediaRevision
 		evidence.Claim = input.Claim
 	case StateDistributedStaged:
-		present, err := s.payloadStaged(ctx, host, reference)
+		present, err := s.payloadStaged(ctx, host, reference, s.transitionTarget(host, input.BundleID, input.State, input.Principal, input.CorrelationID))
 		if err != nil {
 			return BundleState{}, err
 		}
@@ -227,7 +230,7 @@ func (s *Service) Transition(ctx context.Context, input TransitionInput) (Bundle
 		}
 	case StateSelectedActive:
 	case StateActuallyRunning:
-		units, err := s.observedRuntime(ctx, host, input.BundleID)
+		units, err := s.observedRuntime(ctx, host, input.BundleID, s.transitionTarget(host, input.BundleID, input.State, input.Principal, input.CorrelationID))
 		if err != nil {
 			return BundleState{}, err
 		}
@@ -272,6 +275,11 @@ func (s *Service) SetRecovery(ctx context.Context, input RecoveryInput) (BundleS
 		return BundleState{}, err
 	}
 	return s.bundle(ctx, host.HostID, input.BundleID)
+}
+
+func (s *Service) transitionTarget(host inventory.Host, bundleID string, state State, principal api.Principal, correlationID string) adapter.Target {
+	request := strconv.FormatUint(s.requests.Add(1), 10)
+	return s.target(host, "bundle/"+bundleID+"/"+string(state)+"/"+request, principal, correlationID)
 }
 
 func (s *Service) Report(ctx context.Context, cluster, hostID string) (Report, error) {

@@ -28,8 +28,6 @@ var tags = map[string]bool{
 	"NOSETENV":     true,
 }
 
-var rootIdentities = map[string]bool{"root": true, "ALL": true, "#0": true}
-
 var printedEscapes = map[byte]bool{'=': true, ',': true, ':': true, '#': true, '!': true}
 
 var sudoOrigins = []string{"sudo:", "sorry, user "}
@@ -154,7 +152,7 @@ func Admits(granted []string, required string) bool {
 }
 
 func (g Grant) admitted() bool {
-	return runsAsRoot(g.Runas) && passwordless(g.Tags) && literalExecutable(g.Command)
+	return literalRunAs(g.Runas) && passwordless(g.Tags) && literalExecutable(g.Command)
 }
 
 func literalExecutable(command string) bool {
@@ -162,14 +160,28 @@ func literalExecutable(command string) bool {
 	return !strings.ContainsAny(executable, "*?[")
 }
 
-func runsAsRoot(runas string) bool {
+func literalRunAs(runas string) bool {
 	users, _, _ := strings.Cut(runas, ":")
-	for _, user := range strings.Split(users, ",") {
-		if rootIdentities[strings.TrimSpace(user)] {
-			return true
-		}
+	if strings.Contains(users, ",") {
+		return false
 	}
-	return false
+	user := strings.TrimSpace(users)
+	if user == "#0" {
+		return true
+	}
+	for index, char := range user {
+		lower := char >= 'a' && char <= 'z'
+		upper := char >= 'A' && char <= 'Z'
+		digit := char >= '0' && char <= '9'
+		if lower || upper || digit {
+			continue
+		}
+		if index > 0 && (char == '_' || char == '-') {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func passwordless(applied []string) bool {

@@ -45,9 +45,10 @@ func payloadEntries(t *testing.T, f *deliveryEnvironment) []string {
 
 	base := payloadReference(t, f, "hadoop").PayloadRoot
 	return []string{
-		entry.InstallPath + " -m 0644 " + base + "/etc/core-site.xml " + base + "/etc/hdfs-site.xml /etc/hadoop/namenode/conf/",
-		entry.InstallPath + " -m 0644 " + base + "/systemd/odh-namenode-nn1.service /etc/systemd/system/",
-		entry.SystemctlPath + " daemon-reload",
+		entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -m 0644 " + base + "/etc/core-site.xml /etc/hadoop/namenode/conf/",
+		entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -m 0644 " + base + "/etc/hdfs-site.xml /etc/hadoop/namenode/conf/",
+		entry.SudoPath + " " + entry.NonInteractive + " " + entry.InstallPath + " -m 0644 " + base + "/systemd/odh-namenode-nn1.service /etc/systemd/system/",
+		entry.SudoPath + " " + entry.NonInteractive + " " + entry.SystemctlPath + " daemon-reload",
 	}
 }
 
@@ -98,9 +99,9 @@ func requirePayloadStep(t *testing.T, report map[string]any, reason string) {
 func requireExecutedPayload(t *testing.T, f *deliveryEnvironment) {
 	t.Helper()
 
-	list, declared := f.emitted.List(rolemanifest.Manager)
+	list, declared := f.emitted.List(rolemanifest.Agent)
 	if !declared {
-		t.Fatal("the emitted lists carry no manager's list")
+		t.Fatal("the emitted lists carry no agent's list")
 	}
 	privileged := f.host.privilegedCommands()
 	want := payloadEntries(t, f)
@@ -108,11 +109,11 @@ func requireExecutedPayload(t *testing.T, f *deliveryEnvironment) {
 		t.Fatalf("privileged commands = %v, want %v", privileged, want)
 	}
 	for index, command := range privileged {
-		if command != entry.SudoPath+" "+entry.NonInteractive+" "+want[index] {
+		if command != want[index] {
 			t.Fatalf("privileged command %d = %q, want %q", index, command, want[index])
 		}
-		if !list.Admits(want[index]) {
-			t.Fatalf("the manager's list does not admit %q", want[index])
+		if !list.Admits(strings.TrimPrefix(want[index], entry.SudoPath+" "+entry.NonInteractive+" ")) {
+			t.Fatalf("the agent's list does not admit %q", want[index])
 		}
 	}
 
@@ -240,27 +241,35 @@ func TestTheOfflineInstallRefusesAPayloadWhoseDestinationIsNotPrepared(t *testin
 	})
 }
 
-func TestTheOfflineInstallRefusesAPayloadPathTheRouteCannotCarry(t *testing.T) {
+func TestTheOfflineInstallCarriesAPayloadPathTheRouteCouldNotCarryVerbatim(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newDeliveryEnvironment(t, db, payloadBundlesForInstall())
 		f.host.installed["hadoop"] = true
 
 		token := operatorToken(t, f.fixture)
-		hostID := seedDeliveryHost(t, f.deliveryFixture, token, "localhost", f.host.fingerprint, roleReference("namenode", "nn1"))
+		hostID := seedDeliveryHost(t, f.deliveryFixture, token, deliveryHostName, f.host.fingerprint, roleReference("namenode", "nn1"))
 		reference := payloadReference(t, f, "hadoop")
-		f.host.placeDocument(reference.PayloadRoot+"/etc/core site.xml", []byte("<configuration/>\n"))
+		spaced := reference.PayloadRoot + "/etc/core site.xml"
+		f.host.placeDocument(spaced, []byte("<configuration/>\n"))
+		f.host.mu.Lock()
+		f.host.payloads[reference.PayloadRoot+"/etc"] = true
+		f.host.mu.Unlock()
 
-		report := runInstall(t, f.deliveryFixture, token, hostID, "offline-install-payload-unroutable")
-		if report["refused"] != delivery.ReasonPayloadUnroutable {
-			t.Fatalf("refused = %v, want %q", report["refused"], delivery.ReasonPayloadUnroutable)
+		report := runInstall(t, f.deliveryFixture, token, hostID, "offline-install-payload-spaced")
+		if report["refused"] != distribution.CodeMediaDamaged {
+			t.Fatalf("refused = %v, want the file the distribution does not carry refused (%v)", report["refused"], report["refused"])
 		}
-		steps := stepsOf(t, report)
-		payload := steps[len(steps)-1]
-		if payload["step"] != delivery.StepPayload || payload["refusal_kind"] != "wrong_target_state" || payload["reason"] != delivery.ReasonPayloadUnroutable {
-			t.Fatalf("the payload step = %v, want the unroutable path refused", payload)
+		read := false
+		for _, command := range f.host.executed() {
+			if command == "/usr/bin/sha256sum "+spaced {
+				read = true
+			}
+			if strings.HasPrefix(command, entry.SudoPath+" "+entry.NonInteractive+" "+entry.InstallPath) {
+				t.Fatalf("the install ran %q although the placed tree is not the pinned payload", command)
+			}
 		}
-		if privileged := f.host.privilegedCommands(); len(privileged) != 0 {
-			t.Fatalf("privileged commands = %v, want none", privileged)
+		if !read {
+			t.Fatalf("the Agent never read %q verbatim: %v", spaced, f.host.executed())
 		}
 	})
 }

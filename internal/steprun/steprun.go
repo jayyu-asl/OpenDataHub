@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
@@ -59,20 +60,25 @@ func Failed(reason, refusalKind string) Result {
 	}
 }
 
+func PolicyRefused(refused *adapter.PolicyRefusal) Result {
+	return Result{
+		Outcome:     effect.OutcomeFailed,
+		RefusalKind: effect.RefusalPolicyRefused,
+		Missing:     []string{refused.Command},
+		Command:     refused.Command,
+		MissingList: refused.List,
+		Stop:        true,
+	}
+}
+
 func (r *Runner) Run(ctx context.Context, argv []string, stdin []byte) (sshroute.Result, error) {
 	return r.Route.Run(ctx, argv, stdin)
 }
 
 func (r *Runner) NotEmitted(text string) Result {
-	return Result{
-		Outcome:     effect.OutcomeFailed,
-		RefusalKind: effect.RefusalPolicyRefused,
-		Reason:      ReasonEntryNotEmitted,
-		Missing:     []string{text},
-		Command:     text,
-		MissingList: r.List.Account,
-		Stop:        true,
-	}
+	refusal := PolicyRefused(&adapter.PolicyRefusal{Command: text, List: r.List.Account})
+	refusal.Reason = ReasonEntryNotEmitted
+	return refusal
 }
 
 func (r *Runner) Privileged(ctx context.Context, command entry.Entry) (sshroute.Result, *Result) {
@@ -94,11 +100,8 @@ func (r *Runner) Privileged(ctx context.Context, command entry.Entry) (sshroute.
 	refusal := Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 	probe, probeErr := r.Run(ctx, command.PermitProbeArgv(), nil)
 	if sshroute.PermitOf(probe, probeErr) == sshroute.PermitDenied {
-		refusal.RefusalKind = effect.RefusalPolicyRefused
+		refusal = PolicyRefused(&adapter.PolicyRefusal{Command: text, List: r.List.Account})
 		refusal.Reason = ReasonPrivilegesMissing
-		refusal.Missing = []string{text}
-		refusal.Command = text
-		refusal.MissingList = r.List.Account
 	}
 	return result, &refusal
 }

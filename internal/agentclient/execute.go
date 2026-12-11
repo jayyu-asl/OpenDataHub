@@ -1,6 +1,7 @@
 package agentclient
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -11,10 +12,13 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
+	"github.com/jayyu-asl/OpenDataHub/internal/allowlist"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
@@ -26,10 +30,19 @@ const (
 	commandTimeout  = 2 * time.Minute
 	patroniTimeout  = 10 * time.Second
 	observedLimit   = 200
+	outputLimit     = 8 << 10
 	errorDigestHead = "native_error="
 )
 
-type commandRunner func(ctx context.Context, path string, arguments ...string) (string, string, error)
+type commandRunner func(ctx context.Context, stdin []byte, path string, arguments ...string) (string, string, error)
+
+type Exit struct {
+	Status int32
+}
+
+func (e Exit) Error() string {
+	return "exit status " + strconv.Itoa(int(e.Status))
+}
 
 type Executor struct {
 	PatroniAddress string
@@ -47,6 +60,11 @@ type Worked struct {
 	Command             string
 	MissingList         string
 	EffectivePrivileges []string
+	ExitStatus          int32
+	Stdout              []byte
+	Stderr              []byte
+	StdoutTruncated     bool
+	StderrTruncated     bool
 }
 
 func (e Executor) Execute(ctx context.Context, work *agentv1.Effect, probe string) Worked {
@@ -57,6 +75,9 @@ func (e Executor) Execute(ctx context.Context, work *agentv1.Effect, probe strin
 
 	if work.GetKind() == effect.KindPrivilegeList {
 		return e.listing(ctx, probe)
+	}
+	if work.GetKind() == effect.KindRunCommand {
+		return e.runCommand(ctx, work, probe)
 	}
 
 	if _, err := e.act(ctx, control); err != nil {
@@ -83,6 +104,9 @@ func (e Executor) Observe(ctx context.Context, work *agentv1.Effect, probe strin
 
 	if work.GetKind() == effect.KindPrivilegeList {
 		return e.listing(ctx, probe)
+	}
+	if work.GetKind() == effect.KindRunCommand {
+		return Worked{Probe: probe}
 	}
 
 	observed, err := e.observe(ctx, work, probe)
@@ -137,6 +161,11 @@ func (e Executor) admit(work *agentv1.Effect, probe string) (privilege.Control, 
 			return privilege.Control{}, policyRefusal(work, probe, refusedTarget(work))
 		}
 		return privilege.Control{}, nil
+	case effect.KindRunCommand:
+		if probe != effect.ProbeCommandCompleted || work.GetUnit() != "" || work.GetTarget() != "" {
+			return privilege.Control{}, policyRefusal(work, probe, refusedTarget(work))
+		}
+		return privilege.Control{}, nil
 	default:
 		return privilege.Control{}, unknownRefusal(work, probe, "unknown_effect")
 	}
@@ -175,7 +204,7 @@ func (e Executor) listing(ctx context.Context, probe string) Worked {
 	argv := entry.ListArgv()
 	callCtx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
-	stdout, stderr, err := e.runner()(callCtx, argv[0], argv[1:]...)
+	stdout, stderr, err := e.runner()(callCtx, nil, argv[0], argv[1:]...)
 	if err != nil {
 		if sudoers.Refused(stderr) {
 			return Worked{Probe: probe, ObservedState: effect.StateNoEffectivePrivileges}
@@ -199,6 +228,86 @@ func (e Executor) listing(ctx context.Context, probe string) Worked {
 	return Worked{Probe: probe, ObservedState: effect.StateListed, EffectivePrivileges: admitted}
 }
 
+func (e Executor) runCommand(ctx context.Context, work *agentv1.Effect, probe string) Worked {
+	argv := work.GetArgv()
+	if len(argv) == 0 {
+		return e.commandFailure(probe, "no command")
+	}
+	text := strings.Join(argv, " ")
+	command, granted := e.Admission.Command(argv)
+	if !granted && !allowlist.ReadOnly(argv) {
+		return commandRefusal(probe, text, e.Admission.Account)
+	}
+
+	runArgv := argv
+	if granted {
+		runArgv = entry.Entry{Command: argv[0], Arguments: argv[1:], RunAs: command.Entry.RunAs}.SudoArgv()
+	}
+	callCtx, cancel := context.WithTimeout(ctx, commandTimeout)
+	defer cancel()
+	stdout, stderr, err := e.runner()(callCtx, work.GetStdin(), runArgv[0], runArgv[1:]...)
+
+	if granted && sudoers.Refused(stderr) {
+		worked := commandRefusal(probe, text, e.Admission.Account)
+		worked.MissingPrivileges = []string{text}
+		return worked
+	}
+	status, ran := exitStatus(err)
+	if err != nil && !ran {
+		return e.commandFailure(probe, nativeError(text, stderr, err).Error())
+	}
+	worked := Worked{Probe: probe, ObservedState: effect.StateCompleted, ExitStatus: status}
+	worked.Stdout, worked.StdoutTruncated = boundedOutput(stdout)
+	worked.Stderr, worked.StderrTruncated = boundedOutput(stderr)
+	return worked
+}
+
+func (e Executor) commandFailure(probe, message string) Worked {
+	return Worked{
+		RefusalKind:   effect.RefusalCommandFailed,
+		Probe:         probe,
+		ObservedState: errorDigestHead + digest([]byte(message)),
+		Operation:     effect.KindName(effect.KindRunCommand),
+	}
+}
+
+func commandRefusal(probe, command, list string) Worked {
+	observed := "refused_target"
+	if len(command) > observedLimit {
+		observed = "refused_target=" + digest([]byte(command))
+	}
+	return Worked{
+		RefusalKind:   effect.RefusalPolicyRefused,
+		Probe:         probe,
+		ObservedState: observed,
+		Operation:     effect.KindName(effect.KindRunCommand),
+		Command:       command,
+		MissingList:   list,
+	}
+}
+
+func exitStatus(err error) (int32, bool) {
+	var exited Exit
+	if !errors.As(err, &exited) {
+		return 0, false
+	}
+	return exited.Status, true
+}
+
+func boundedOutput(content string) ([]byte, bool) {
+	if len(content) <= outputLimit {
+		return []byte(content), false
+	}
+	cut := outputLimit
+	for dropped := 0; dropped < utf8.UTFMax && cut > 0; dropped++ {
+		if last, size := utf8.DecodeLastRuneInString(content[:cut]); last != utf8.RuneError || size > 1 {
+			break
+		}
+		cut--
+	}
+	return []byte(content[:cut]), true
+}
+
 func (e Executor) act(ctx context.Context, control privilege.Control) (string, error) {
 	if control.Unit == "" {
 		return "", nil
@@ -206,7 +315,7 @@ func (e Executor) act(ctx context.Context, control privilege.Control) (string, e
 	callCtx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
 	argv := control.SudoArgv()
-	stdout, stderr, err := e.runner()(callCtx, argv[0], argv[1:]...)
+	stdout, stderr, err := e.runner()(callCtx, nil, argv[0], argv[1:]...)
 	if err != nil {
 		return "", nativeError(control.Text(), stderr, err)
 	}
@@ -220,7 +329,7 @@ func (e Executor) observe(ctx context.Context, work *agentv1.Effect, probe strin
 	}
 	callCtx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
-	stdout, stderr, err := e.runner()(callCtx, effect.SystemctlPath, "is-active", work.GetUnit())
+	stdout, stderr, err := e.runner()(callCtx, nil, effect.SystemctlPath, "is-active", work.GetUnit())
 	observed := trimObserved(stdout)
 	if observed != "" {
 		return observed, nil
@@ -292,14 +401,24 @@ func (e Executor) fetcher() func(ctx context.Context, address string) ([]byte, e
 	return getHTTP
 }
 
-func runCommand(ctx context.Context, path string, arguments ...string) (string, string, error) {
+func runCommand(ctx context.Context, stdin []byte, path string, arguments ...string) (string, string, error) {
 	command := exec.CommandContext(ctx, path, arguments...)
 	command.Env = append(os.Environ(), "LC_ALL=C")
+	if len(stdin) > 0 {
+		command.Stdin = bytes.NewReader(stdin)
+	}
 	var stdout, stderr strings.Builder
 	command.Stdout = &stdout
 	command.Stderr = &stderr
 	err := command.Run()
-	return stdout.String(), stderr.String(), err
+	if err != nil {
+		var exited *exec.ExitError
+		if errors.As(err, &exited) {
+			return stdout.String(), stderr.String(), Exit{Status: int32(exited.ExitCode())}
+		}
+		return stdout.String(), stderr.String(), err
+	}
+	return stdout.String(), stderr.String(), nil
 }
 
 func getHTTP(ctx context.Context, address string) ([]byte, error) {

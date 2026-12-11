@@ -18,7 +18,7 @@ const StateMaintenance = "maintenance"
 type RoleInstanceState struct {
 	Cluster        string    `json:"cluster"`
 	Host           string    `json:"host"`
-	Service        string    `json:"service"`
+	Definition     string    `json:"definition"`
 	Role           string    `json:"role"`
 	Instance       string    `json:"instance"`
 	State          string    `json:"state"`
@@ -43,12 +43,12 @@ func (s *Service) recordState(ctx context.Context, found deployment, operation a
 	var query string
 	switch s.db.Engine() {
 	case store.EnginePostgres:
-		query = `INSERT INTO role_instance_state (cluster_name, host, service, definition_major, role, instance, state, observed_state, evidence_digest, operation_id)
+		query = `INSERT INTO role_instance_state (cluster_name, host_id, definition_id, definition_major, role, instance, state, observed_state, evidence_digest, operation_id)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (cluster_name, host, service, definition_major, role, instance)
+ON CONFLICT (cluster_name, host_id, definition_id, definition_major, role, instance)
 DO UPDATE SET state = EXCLUDED.state, observed_state = EXCLUDED.observed_state, evidence_digest = EXCLUDED.evidence_digest, operation_id = EXCLUDED.operation_id, updated_at = now()`
 	default:
-		query = `INSERT INTO role_instance_state (cluster_name, host, service, definition_major, role, instance, state, observed_state, evidence_digest, operation_id)
+		query = `INSERT INTO role_instance_state (cluster_name, host_id, definition_id, definition_major, role, instance, state, observed_state, evidence_digest, operation_id)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON DUPLICATE KEY UPDATE state = VALUES(state), observed_state = VALUES(observed_state), evidence_digest = VALUES(evidence_digest), operation_id = VALUES(operation_id), updated_at = CURRENT_TIMESTAMP(6)`
 	}
@@ -57,7 +57,7 @@ ON DUPLICATE KEY UPDATE state = VALUES(state), observed_state = VALUES(observed_
 		reference = operationID
 	}
 	_, err := s.db.SQL().ExecContext(ctx, store.Bind(s.db.Engine(), query),
-		found.locator.Cluster, found.host.DNSName, found.declaration.ID, definition.SupportedMajor,
+		found.locator.Cluster, found.host.HostID, found.declaration.ID, definition.SupportedMajor,
 		found.locator.Role, instance, state, observed, evidence, reference)
 	return err
 }
@@ -70,21 +70,21 @@ func (s *Service) State(ctx context.Context, locator Locator) (RoleInstanceState
 	if err != nil {
 		return RoleInstanceState{}, err
 	}
-	query := store.Bind(s.db.Engine(), `SELECT cluster_name, host, service, role, instance, state, observed_state, evidence_digest, operation_id, updated_at
-FROM role_instance_state
-WHERE cluster_name = ? AND host = ? AND service = ? AND definition_major = ? AND role = ? AND instance = ?`)
+	query := store.Bind(s.db.Engine(), `SELECT s.cluster_name, h.dns_name, s.definition_id, s.role, s.instance, s.state, s.observed_state, s.evidence_digest, s.operation_id, s.updated_at
+FROM role_instance_state s JOIN host h ON h.host_id = s.host_id
+WHERE s.cluster_name = ? AND s.host_id = ? AND s.definition_id = ? AND s.definition_major = ? AND s.role = ? AND s.instance = ?`)
 	record := RoleInstanceState{}
 	var operationID sql.NullString
 	err = s.db.SQL().QueryRowContext(ctx, query,
-		found.locator.Cluster, found.host.DNSName, found.declaration.ID, definition.SupportedMajor,
-		found.locator.Role, locator.Instance).Scan(&record.Cluster, &record.Host, &record.Service, &record.Role, &record.Instance,
+		found.locator.Cluster, found.host.HostID, found.declaration.ID, definition.SupportedMajor,
+		found.locator.Role, locator.Instance).Scan(&record.Cluster, &record.Host, &record.Definition, &record.Role, &record.Instance,
 		&record.State, &record.ObservedState, &record.EvidenceDigest, &operationID, &record.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return RoleInstanceState{}, api.Deny(api.CodeNotFound, map[string]string{
-			"reason":   ReasonInstanceState,
-			"service":  found.declaration.ID,
-			"role":     found.locator.Role,
-			"instance": locator.Instance,
+			"reason":     ReasonInstanceState,
+			"definition": found.declaration.ID,
+			"role":       found.locator.Role,
+			"instance":   locator.Instance,
 		})
 	}
 	if err != nil {

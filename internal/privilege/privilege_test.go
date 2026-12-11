@@ -115,37 +115,37 @@ func TestManagementRolesAreAbsentFromTheAgentsList(t *testing.T) {
 	list := listFor(t, emitted, rolemanifest.Agent)
 
 	managementUnits := make(map[string]bool, len(manifest.ManagementRoles))
+	managementDirectories := make(map[string]bool, len(manifest.ManagementRoles)*3)
 	for _, management := range manifest.ManagementRoles {
 		managementUnits["odh-"+management.Role+".service"] = true
+		for _, path := range management.Directories {
+			managementDirectories[path] = true
+		}
+		managementDirectories[manifest.LogPath(management.Account)] = true
+		managementDirectories[manifest.LogPath(manifest.Accounts[rolemanifest.Manager].Name)] = true
 	}
 
 	for _, item := range list.Entries {
-		if item.Command.Command != "/usr/bin/systemctl" {
-			t.Fatalf("the agent's list carries an installation command: %q", item.Text())
-		}
 		for _, argument := range item.Command.Arguments {
 			if managementUnits[argument] {
 				t.Fatalf("the agent's list carries the unit of a management role: %q", item.Text())
 			}
+			if managementDirectories[argument] {
+				t.Fatalf("the agent's list carries a management-plane directory: %q", item.Text())
+			}
 		}
-		if item.Command.Arguments[0] == "enable" || item.Command.Arguments[0] == "daemon-reload" {
-			t.Fatalf("the agent's list carries an installation verb: %q", item.Text())
+		if strings.Contains(item.Text(), manifest.Bootstrap.Agent.EnrollmentUnit) {
+			t.Fatalf("the agent's list carries the enrollment the manager performs: %q", item.Text())
 		}
 	}
 }
 
-func TestTheManagersListCarriesTheDeclaredPayloadUnitAndPackageEntries(t *testing.T) {
+func TestTheManagersListCarriesTheDeclaredPackageEntryAndTheManagementPlaneUnits(t *testing.T) {
 	emitted := emit(t, starterSet(t))
 	list := listFor(t, emitted, rolemanifest.Manager)
 
 	requireLines(t, list.Sudoers,
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/namenode/conf/",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/datanode/conf/",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/hadoop/nodemanager/conf/",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/systemd/* /etc/systemd/system/",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-datanode-*.service",
-		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-namenode-nn1.service",
+		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-manager.service",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl enable odh-agent.service",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl start odh-agent.service",
 		"odh-manager ALL=(root) NOPASSWD: /usr/bin/systemctl stop odh-agent.service",
@@ -157,7 +157,7 @@ func TestTheManagersListCarriesTheDeclaredPayloadUnitAndPackageEntries(t *testin
 
 func TestOneBundleSharedByTwoFamiliesCarriesOneConfigurationInstallPerRoleAndOneUnitInstall(t *testing.T) {
 	emitted := emit(t, starterSet(t))
-	list := listFor(t, emitted, rolemanifest.Manager)
+	list := listFor(t, emitted, rolemanifest.Agent)
 
 	configuration := strings.Count(list.Sudoers, "/usr/bin/install -m 0644 /opt/odh/bundles/hadoop-3.5.0/etc/* /etc/")
 	if configuration != 5 {
@@ -229,21 +229,28 @@ func TestEachActuatorUnitRunsOneLiteralCommandAsTheRoleAccount(t *testing.T) {
 	}
 }
 
-func TestNoListCarriesAComponentBinaryOrAKeytab(t *testing.T) {
-	emitted := emit(t, starterSet(t))
+func TestNoListRunsAComponentBinaryAsRootOrCarriesAKeytab(t *testing.T) {
+	manifest := starterSet(t)
+	emitted := emit(t, manifest)
 
 	admitted := map[string]bool{
 		"/usr/bin/systemctl": true,
 		"/usr/bin/install":   true,
+		"/usr/bin/tee":       true,
 		"/usr/sbin/groupadd": true,
 		"/usr/sbin/useradd":  true,
 		"/usr/bin/dnf":       true,
 	}
+	roleAccounts := map[string]bool{}
+	for _, family := range manifest.Families {
+		roleAccounts[family.Account] = true
+	}
 
 	for _, list := range emitted.Lists {
 		for _, item := range list.Entries {
-			if !admitted[item.Command.Command] {
-				t.Fatalf("the %s list carries an executable outside the admitted installation and unit-control set: %q", list.Account, item.Text())
+			component := !admitted[item.Command.Command]
+			if component && (item.Command.RunAs == "" || !roleAccounts[item.Command.RunAs] || list.Account != manifest.Accounts[rolemanifest.Agent].Name) {
+				t.Fatalf("the %s list runs %q, a component binary outside the declared role accounts", list.Account, item.Text())
 			}
 			for _, forbidden := range []string{"keytab", "kinit", "patronictl"} {
 				if strings.Contains(item.Text(), forbidden) {
@@ -285,7 +292,7 @@ func TestEveryEmittedWildcardArgumentIsADeclaredShapeAndNoOtherIsEmitted(t *test
 				}
 				wildcards++
 				if argument == "*" {
-					if item.Command.Command != "/usr/bin/dnf" || list.Account != "odh-manager" {
+					if item.Command.Command != "/usr/bin/dnf" {
 						t.Fatalf("a bare wildcard is granted outside the offline repository install: %q", item.Text())
 					}
 					continue
@@ -301,15 +308,15 @@ func TestEveryEmittedWildcardArgumentIsADeclaredShapeAndNoOtherIsEmitted(t *test
 	}
 }
 
-func TestEveryEntryIsOneRootCommandAndArgumentVector(t *testing.T) {
+func TestEveryEntryIsOneCommandAndArgumentVector(t *testing.T) {
 	emitted := emit(t, starterSet(t))
 
 	for _, list := range emitted.Lists {
-		prefix := list.Account + " ALL=(root) NOPASSWD: "
+		prefix := list.Account + " ALL=("
 		for _, item := range list.Entries {
 			line := list.Line(item)
-			if !strings.HasPrefix(line, prefix) {
-				t.Fatalf("the entry %q does not run as root for %s", line, list.Account)
+			if !strings.HasPrefix(line, prefix+item.Command.RunAsTarget()+") NOPASSWD: ") {
+				t.Fatalf("the entry %q does not run as the account it declares for %s", line, list.Account)
 			}
 			if strings.ContainsAny(item.Text(), "(),") {
 				t.Fatalf("the entry %q carries a run-as clause, a second command or an argument separator", item.Text())

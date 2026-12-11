@@ -543,6 +543,14 @@
         "1000",
         "/zookeeper"
       ],
+      "readback": {
+        "arguments": [
+          "-server",
+          "127.0.0.1:2181",
+          "listquota",
+          "/zookeeper"
+        ]
+      },
       "effect_note": "Sets the quota on the /zookeeper node of the addressed voter through its actuator unit, which addresses the literal 127.0.0.1:2181; admitted only while the rendered clientPort is 2181."
     }
   ],

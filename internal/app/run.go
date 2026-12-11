@@ -15,6 +15,9 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter/zookeeper"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentchannel"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentcommand"
+	"github.com/jayyu-asl/OpenDataHub/internal/agenttarget"
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
@@ -229,7 +232,12 @@ func Run(ctx context.Context, opts Options) error {
 		return Refusal{Reason: err.Error()}
 	}
 
-	deliveryService, err := deliverySource(database, authority, cfg, privilegeSource, inventoryService, attempts, operations)
+	commands, err := agentcommand.New(agentcommand.Options{Operations: operations, Attempts: attempts})
+	if err != nil {
+		return Refusal{Reason: "agent: " + err.Error()}
+	}
+
+	deliveryService, err := deliverySource(database, authority, cfg, privilegeSource, inventoryService, attempts, operations, commands)
 	if err != nil {
 		return Refusal{Reason: "delivery: " + err.Error()}
 	}
@@ -240,12 +248,12 @@ func Run(ctx context.Context, opts Options) error {
 			payloadRoot = reference.PayloadRoot
 		}
 	}
-	configurationService, err := configuration.New(configurationOptions(database, authority, cfg, definitions, manifest, declared, privilegeSource, inventoryService, attempts, operations))
+	configurationService, err := configuration.New(configurationOptions(database, authority, cfg, definitions, manifest, declared, privilegeSource, inventoryService, attempts, operations, commands))
 	if err != nil {
 		return Refusal{Reason: "configuration: " + err.Error()}
 	}
 
-	componentService, err := componentSource(database, definitions, inventoryService, attempts, operations, payloadRoot, configurationService, cfg, privilegeSource)
+	componentService, err := componentSource(database, definitions, inventoryService, attempts, operations, payloadRoot, configurationService, commands)
 	if err != nil {
 		return Refusal{Reason: "component: " + err.Error()}
 	}
@@ -301,7 +309,7 @@ func Run(ctx context.Context, opts Options) error {
 	return serve(ctx, server, listener, channel.GRPCServer(channelTLS), agentListener)
 }
 
-func configurationOptions(database *store.DB, authority *epoch.Service, cfg config.Config, definitions definition.Registry, manifest rolemanifest.Manifest, declared bool, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service) configuration.Options {
+func configurationOptions(database *store.DB, authority *epoch.Service, cfg config.Config, definitions definition.Registry, manifest rolemanifest.Manifest, declared bool, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service, commands *agentcommand.Service) configuration.Options {
 	options := configuration.Options{
 		DB:             database,
 		Definitions:    definitions,
@@ -311,14 +319,22 @@ func configurationOptions(database *store.DB, authority *epoch.Service, cfg conf
 		Inventory:      hosts,
 		Epoch:          authority,
 	}
-	if !declared || source == nil || cfg.Bootstrap.SSHKeyPath == "" {
+	if !declared || source == nil || commands == nil {
 		return options
 	}
 	placed := manifest
 	options.Manifest = &placed
-	options.Emitted = source.emitted
-	options.SSHKeyPath = cfg.Bootstrap.SSHKeyPath
-	options.Port = portOfBootstrap(cfg)
+	options.Target = func(ctx context.Context, request configuration.TargetRequest) (adapter.Target, error) {
+		return agenttarget.New(agenttarget.Options{
+			Commands:      commands,
+			Scope:         request.Cluster,
+			Hostname:      request.Host.DNSName,
+			Operation:     request.Operation,
+			Actor:         request.Actor,
+			Effective:     request.Effective,
+			CorrelationID: request.CorrelationID,
+		}), nil
+	}
 	return options
 }
 
@@ -333,7 +349,7 @@ func distributionManifest(cfg config.Config, trust distribution.Trust) (distribu
 	return signed, true, nil
 }
 
-func componentSource(database *store.DB, definitions definition.Registry, inventoryService *inventory.Service, attempts *attempt.Manager, operations *operation.Service, payloadRoot string, rendered component.RenderedValues, cfg config.Config, source *privilegeSources) (*component.Service, error) {
+func componentSource(database *store.DB, definitions definition.Registry, inventoryService *inventory.Service, attempts *attempt.Manager, operations *operation.Service, payloadRoot string, rendered component.RenderedValues, commands *agentcommand.Service) (*component.Service, error) {
 	adapters, err := componentAdapters(definitions, payloadRoot)
 	if err != nil {
 		return nil, err
@@ -344,21 +360,29 @@ func componentSource(database *store.DB, definitions definition.Registry, invent
 		Operations:  operations,
 		Definitions: definitions,
 		Adapters:    adapters,
+		Target:      ComponentTarget(commands),
 		Rendered:    rendered,
 		DB:          database,
 	}
-	if source != nil && cfg.Bootstrap.SSHKeyPath != "" {
-		list, declared := source.emitted.List(rolemanifest.Manager)
-		if !declared {
-			return nil, fmt.Errorf("the emitted lists carry no manager's list")
-		}
-		options.Target = component.RouteTarget(component.RouteOptions{
-			List:    list,
-			KeyPath: cfg.Bootstrap.SSHKeyPath,
-			Port:    portOfBootstrap(cfg),
-		})
-	}
 	return component.New(options)
+}
+
+func ComponentTarget(commands *agentcommand.Service) component.TargetBinder {
+	return func(ctx context.Context, host inventory.Host, operation string) (adapter.Target, error) {
+		principal, _ := api.PrincipalFrom(ctx)
+		actor := principal.Identity
+		if actor == "" {
+			actor = attempt.HolderManager
+		}
+		return agenttarget.New(agenttarget.Options{
+			Commands:  commands,
+			Scope:     host.Cluster,
+			Hostname:  host.DNSName,
+			Operation: operation,
+			Actor:     actor,
+			Effective: principal.Effective,
+		}), nil
+	}
 }
 
 func componentAdapters(definitions definition.Registry, payloadRoot string) (*adapter.Registry, error) {
@@ -477,8 +501,8 @@ func coverageService(database *store.DB, source *privilegeSources) (*coverage.Se
 	return coverage.New(coverage.Options{DB: database, Manifest: source.manifest, Emitted: source.emitted})
 }
 
-func deliverySource(database *store.DB, authority *epoch.Service, cfg config.Config, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service) (*delivery.Service, error) {
-	if source == nil || cfg.Bootstrap.SSHKeyPath == "" || cfg.DistributionManifest.MediaRoot == "" {
+func deliverySource(database *store.DB, authority *epoch.Service, cfg config.Config, source *privilegeSources, hosts *inventory.Service, attempts *attempt.Manager, operations *operation.Service, commands *agentcommand.Service) (*delivery.Service, error) {
+	if source == nil || cfg.DistributionManifest.MediaRoot == "" {
 		return nil, nil
 	}
 
@@ -489,13 +513,21 @@ func deliverySource(database *store.DB, authority *epoch.Service, cfg config.Con
 		Attempts:           attempts,
 		Operations:         operations,
 		Manifest:           source.manifest,
-		Emitted:            source.emitted,
 		Verification:       source.verification,
 		MediaRoot:          cfg.DistributionManifest.MediaRoot,
 		RoleManifest:       source.manifestSource,
 		RoleManifestSchema: source.schemaSource,
-		SSHKeyPath:         cfg.Bootstrap.SSHKeyPath,
-		Port:               portOfBootstrap(cfg),
+		Target: func(host inventory.Host, label string, principal api.Principal, correlationID string) adapter.Target {
+			return agenttarget.New(agenttarget.Options{
+				Commands:      commands,
+				Scope:         host.Cluster,
+				Hostname:      host.DNSName,
+				Operation:     label,
+				Actor:         principal.Identity,
+				Effective:     principal.Effective,
+				CorrelationID: correlationID,
+			})
+		},
 	})
 }
 

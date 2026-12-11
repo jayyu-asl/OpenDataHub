@@ -36,7 +36,7 @@ type recorder struct {
 	fail   map[string]error
 }
 
-func (r *recorder) run(ctx context.Context, path string, arguments ...string) (string, string, error) {
+func (r *recorder) run(ctx context.Context, _ []byte, path string, arguments ...string) (string, string, error) {
 	r.calls = append(r.calls, call{path: path, arguments: arguments})
 	key := path + " " + strings.Join(arguments, " ")
 	if failure, found := r.fail[key]; found {
@@ -546,7 +546,7 @@ type unitHost struct {
 	calls []call
 }
 
-func (h *unitHost) run(_ context.Context, path string, arguments ...string) (string, string, error) {
+func (h *unitHost) run(_ context.Context, _ []byte, path string, arguments ...string) (string, string, error) {
 	recorded := call{path: path, arguments: arguments}
 	h.calls = append(h.calls, recorded)
 	if path == entry.SudoPath && h.deny {

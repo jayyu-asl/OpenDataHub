@@ -14,6 +14,7 @@ type Document struct {
 type PlacedDocument struct {
 	ID      string
 	Content []byte
+	Digest  string
 }
 
 type Observed struct {
@@ -39,12 +40,59 @@ func (m Manifest) VerifyDocuments(documents []PlacedDocument) error {
 		if !declared {
 			return refuse(CodeUnknownDocument, "the distribution pins no document: %s", document.ID)
 		}
-		if len(document.Content) == 0 {
-			return refuse(CodeMediaDamaged, "the placed document %s carries no content", document.ID)
+		reproduced := document.Digest
+		if len(document.Content) > 0 {
+			reproduced = fileDigest(document.Content)
 		}
-		reproduced := fileDigest(document.Content)
+		if reproduced == "" {
+			return refuse(CodeMediaDamaged, "the placed document %s carries no content and no digest", document.ID)
+		}
 		if reproduced != digest {
 			return refuse(CodeDigestMismatch, "the placed document %s reproduces %s and the distribution pins %s", document.ID, reproduced, digest)
+		}
+	}
+	return nil
+}
+
+func (m Manifest) VerifyPlaced(bundleID string, entries []Entry, observed []Observed) error {
+	reference, err := m.Resolve(bundleID)
+	if err != nil {
+		return err
+	}
+	if err := m.VerifyPayload(bundleID, entries); err != nil {
+		return err
+	}
+	if len(observed) == 0 {
+		return refuse(CodeMediaDamaged, "no placed file of %s was read", bundleID)
+	}
+
+	shipped := make(map[string][]byte, len(entries))
+	for _, entry := range entries {
+		shipped[entry.Path] = entry.Content
+	}
+	prefix := reference.PayloadRoot + "/"
+	seen := make(map[string]bool, len(observed))
+	for _, item := range observed {
+		if !strings.HasPrefix(item.Path, prefix) {
+			return refuse(CodePathTraversal, "the placed file %s is outside the immutable payload %s of %s", item.Path, reference.PayloadRoot, bundleID)
+		}
+		relative := strings.TrimPrefix(item.Path, prefix)
+		content, carried := shipped[relative]
+		if !carried {
+			return refuse(CodeMediaDamaged, "the placed payload carries a file the distribution does not: %s", relative)
+		}
+		if seen[relative] {
+			return refuse(CodeMediaDamaged, "the placed payload names one path twice: %s", relative)
+		}
+		seen[relative] = true
+		reproduced := fileDigest(content)
+		if reproduced != item.Digest {
+			return refuse(CodeDigestMismatch, "the placed file %s is %s and the payload of %s carries %s", item.Path, item.Digest, bundleID, reproduced)
+		}
+	}
+	for _, entry := range entries {
+		if !seen[entry.Path] {
+			return refuse(CodeMediaDamaged, "the placed payload of %s carries no %s", bundleID, entry.Path)
 		}
 	}
 	return nil

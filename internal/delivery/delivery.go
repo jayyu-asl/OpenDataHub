@@ -9,15 +9,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
-	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
-	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
 	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
@@ -33,8 +33,6 @@ const (
 	ReasonOperationNotFound   = "operation_not_found"
 	ReasonOperationKind       = "operation_kind"
 	ReasonOperationHost       = "operation_host"
-	ReasonHostKeyMismatch     = "host_key_mismatch"
-	ReasonRouteUnavailable    = "route_unavailable"
 	ReasonEntryNotEmitted     = steprun.ReasonEntryNotEmitted
 	ReasonListingRefused      = steprun.ReasonListingRefused
 	ReasonPrivilegesMissing   = steprun.ReasonPrivilegesMissing
@@ -47,7 +45,6 @@ const (
 	ReasonStatePrerequisite   = "state_prerequisite_unmet"
 	ReasonUnknownState        = "unknown_state"
 	ReasonPayloadAbsent       = "payload_absent"
-	ReasonPayloadUnroutable   = "payload_path_unroutable"
 	ReasonDestinationAbsent   = "payload_destination_absent"
 	ReasonUnitUndeclared      = "unit_undeclared"
 	ReasonUnitNotRunning      = "unit_not_running"
@@ -72,6 +69,7 @@ const (
 
 var (
 	ErrNoDatabase     = errors.New("delivery: the management database is not open")
+	ErrNoTarget       = errors.New("delivery: no command target is wired")
 	ErrNoAttempts     = errors.New("delivery: the attempt engine is not wired")
 	ErrNoVerification = errors.New("delivery: no signed distribution verification is configured")
 	ErrNoMediaRoot    = errors.New("delivery: no media root is configured")
@@ -82,9 +80,7 @@ type EpochAuthority interface {
 	Value() int64
 }
 
-type Route = steprun.Route
-
-type Dialer = steprun.Dialer
+type TargetBinder func(host inventory.Host, label string, principal api.Principal, correlationID string) adapter.Target
 
 type Options struct {
 	DB                 *store.DB
@@ -93,14 +89,11 @@ type Options struct {
 	Attempts           *attempt.Manager
 	Operations         *operation.Service
 	Manifest           rolemanifest.Manifest
-	Emitted            privilege.Emitted
 	Verification       distribution.Verification
 	MediaRoot          string
 	RoleManifest       []byte
 	RoleManifestSchema []byte
-	SSHKeyPath         string
-	Port               int
-	Dial               Dialer
+	Target             TargetBinder
 }
 
 type Service struct {
@@ -110,15 +103,13 @@ type Service struct {
 	attempts     *attempt.Manager
 	operations   *operation.Service
 	manifest     rolemanifest.Manifest
-	list         privilege.List
 	verification distribution.Verification
 	pinned       distribution.Manifest
 	mediaRoot    string
 	roleSource   []byte
 	schemaSource []byte
-	keyPath      string
-	port         int
-	dial         Dialer
+	target       TargetBinder
+	requests     atomic.Uint64
 }
 
 func New(opts Options) (*Service, error) {
@@ -134,10 +125,8 @@ func New(opts Options) (*Service, error) {
 	if strings.TrimSpace(opts.MediaRoot) == "" {
 		return nil, ErrNoMediaRoot
 	}
-
-	list, declared := opts.Emitted.List(rolemanifest.Manager)
-	if !declared {
-		return nil, fmt.Errorf("delivery: the emitted lists carry no manager's list")
+	if opts.Target == nil {
+		return nil, ErrNoTarget
 	}
 
 	pinned, err := distribution.Parse(opts.Verification.Source, opts.Verification.SchemaSource)
@@ -148,13 +137,6 @@ func New(opts Options) (*Service, error) {
 		return nil, fmt.Errorf("delivery: %s lies inside the immutable payload root %s", violation, pinned.PayloadRoot)
 	}
 
-	dial := opts.Dial
-	if dial == nil {
-		dial = func(ctx context.Context, target sshroute.Target) (Route, error) {
-			return sshroute.Dial(ctx, target)
-		}
-	}
-
 	return &Service{
 		db:           opts.DB,
 		epoch:        opts.Epoch,
@@ -162,15 +144,12 @@ func New(opts Options) (*Service, error) {
 		attempts:     opts.Attempts,
 		operations:   opts.Operations,
 		manifest:     opts.Manifest,
-		list:         list,
 		verification: opts.Verification,
 		pinned:       pinned,
 		mediaRoot:    opts.MediaRoot,
 		roleSource:   opts.RoleManifest,
 		schemaSource: opts.RoleManifestSchema,
-		keyPath:      opts.SSHKeyPath,
-		port:         opts.Port,
-		dial:         dial,
+		target:       opts.Target,
 	}, nil
 }
 

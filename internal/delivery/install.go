@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sort"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
@@ -59,14 +60,17 @@ type RunReport struct {
 	Steps             []StepReport `json:"steps"`
 	Refused           string       `json:"refused"`
 	MissingPrivileges []string     `json:"missing_privileges"`
+	Unchanged         bool         `json:"unchanged"`
 }
 
 type session struct {
-	service *Service
-	steprun.Runner
+	service   *Service
+	target    adapter.Target
 	host      inventory.Host
 	principal api.Principal
 	cluster   string
+	label     string
+	unchanged bool
 }
 
 func TargetRef(host, step string) string {
@@ -139,18 +143,15 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 		return RunReport{}, api.Deny(api.CodeConflict, map[string]string{"reason": ReasonOperationHost, "host": host.DNSName})
 	}
 
-	route, err := s.openRoute(ctx, host)
-	if err != nil {
-		return RunReport{}, err
-	}
-	defer func() { _ = route.Close() }()
-
+	principal := api.Principal{Identity: input.Actor, Effective: input.Effective}
 	run := &session{
 		service:   s,
-		Runner:    steprun.Runner{Route: route, List: s.list},
+		target:    s.target(host, input.OperationID, principal, input.CorrelationID),
 		host:      host,
-		principal: api.Principal{Identity: input.Actor, Effective: input.Effective},
+		principal: principal,
 		cluster:   input.Cluster,
+		label:     input.OperationID,
+		unchanged: true,
 	}
 	report := RunReport{OperationID: recorded.ID, Host: host.DNSName, Steps: []StepReport{}, MissingPrivileges: []string{}}
 
@@ -217,6 +218,7 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 		return RunReport{}, err
 	}
 	report.State = after.State
+	report.Unchanged = run.unchanged && report.Refused == ""
 	return report, nil
 }
 
@@ -278,8 +280,12 @@ func (r *session) documents(ctx context.Context) steprun.Result {
 				Stop:        true,
 			}
 		}
-		result, err := r.Run(ctx, []string{catPath, destination}, nil)
-		if err != nil || result.ExitCode != 0 {
+		result, refusal := r.run(ctx, []string{sha256sumPath, destination}, nil)
+		if refusal != nil {
+			return *refusal
+		}
+		digest, readable := digestOf(result.Stdout)
+		if result.ExitCode != 0 || !readable {
 			return steprun.Result{
 				Outcome:     effect.OutcomeFailed,
 				RefusalKind: effect.RefusalCommandFailed,
@@ -288,7 +294,7 @@ func (r *session) documents(ctx context.Context) steprun.Result {
 				Stop:        true,
 			}
 		}
-		placed = append(placed, distribution.PlacedDocument{ID: document, Content: []byte(result.Stdout)})
+		placed = append(placed, distribution.PlacedDocument{ID: document, Digest: digest})
 	}
 
 	if err := distribution.VerifyDocumentsRecorded(ctx, service.db, attribution, service.verification, placed); err != nil {
@@ -310,9 +316,9 @@ func (r *session) packages(ctx context.Context) steprun.Result {
 		}
 	}
 
-	installed, err := r.installed(ctx, packages)
-	if err != nil {
-		return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+	installed, refusal := r.installed(ctx, packages)
+	if refusal != nil {
+		return *refusal
 	}
 	if len(installed) == len(packages) {
 		return steprun.Result{Outcome: effect.OutcomeObserved, Observed: effect.StatePresent, Missing: []string{}}
@@ -324,18 +330,16 @@ func (r *session) packages(ctx context.Context) steprun.Result {
 			"-y", disablerepoAll, enablerepo + service.manifest.OfflineRepository, installVerb,
 		}, packages...),
 	}
-	if !r.List.Admits(command.Text()) {
-		return r.NotEmitted(command.Text())
-	}
-	if _, refusal := r.Listing(ctx, []string{command.Text()}); refusal != nil {
+	if refusal := r.apply(ctx, command.Argv()); refusal != nil {
 		return *refusal
 	}
-	if _, refusal := r.Privileged(ctx, command); refusal != nil {
-		return *refusal
-	}
+	r.unchanged = false
 
-	installed, err = r.installed(ctx, packages)
-	if err != nil || len(installed) != len(packages) {
+	installed, refusal = r.installed(ctx, packages)
+	if refusal != nil {
+		return *refusal
+	}
+	if len(installed) != len(packages) {
 		return steprun.Result{
 			Outcome:     effect.OutcomeFailed,
 			RefusalKind: effect.RefusalWrongTargetState,
@@ -348,18 +352,55 @@ func (r *session) packages(ctx context.Context) steprun.Result {
 	return steprun.Result{Outcome: effect.OutcomeObserved, Observed: effect.StatePresent, Missing: []string{}}
 }
 
-func (r *session) installed(ctx context.Context, packages []string) (map[string]bool, error) {
+func (r *session) installed(ctx context.Context, packages []string) (map[string]bool, *steprun.Result) {
 	found := map[string]bool{}
 	for _, name := range packages {
-		result, err := r.Run(ctx, []string{rpmPath, queryArgument, name}, nil)
-		if err != nil {
-			return nil, err
+		result, refusal := r.run(ctx, []string{rpmPath, queryArgument, name}, nil)
+		if refusal != nil {
+			return nil, refusal
 		}
 		if result.ExitCode == 0 {
 			found[name] = true
 		}
 	}
 	return found, nil
+}
+
+func (r *session) run(ctx context.Context, argv []string, stdin []byte) (adapter.Result, *steprun.Result) {
+	result, err := r.target.Run(ctx, argv, stdin)
+	if err != nil {
+		refusal := r.refusalOf(err)
+		return adapter.Result{}, &refusal
+	}
+	return result, nil
+}
+
+func (r *session) apply(ctx context.Context, argv []string) *steprun.Result {
+	result, refusal := r.run(ctx, argv, nil)
+	if refusal != nil {
+		return refusal
+	}
+	if result.ExitCode != 0 {
+		failed := steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
+		return &failed
+	}
+	return nil
+}
+
+func (r *session) refusalOf(err error) steprun.Result {
+	var refused *adapter.PolicyRefusal
+	if errors.As(err, &refused) {
+		return steprun.Result{
+			Outcome:     effect.OutcomeFailed,
+			RefusalKind: effect.RefusalPolicyRefused,
+			Reason:      ReasonEntryNotEmitted,
+			Missing:     []string{refused.Command},
+			Command:     refused.Command,
+			MissingList: refused.List,
+			Stop:        true,
+		}
+	}
+	return steprun.Failed(ReasonCommandFailed, effect.RefusalCommandFailed)
 }
 
 func declaredPackages(manifest rolemanifest.Manifest, intended []inventory.IntendedRole) []string {

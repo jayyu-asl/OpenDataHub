@@ -1197,7 +1197,7 @@ var documentJSON = []byte(`{
     "/api/v1/clusters/{cluster}/configuration/{definition}/{role}/changes/{version}/distribute": {
       "post": {
         "operationId": "distributeConfigurationChange",
-        "summary": "Distribute one recorded change through the manager account over the verified SSH route and record the file digests it placed, leaving the restart pending until it is observed",
+        "summary": "Distribute one recorded change on the host by the Agent — staged under the role's staging path, installed to its declared literal destination and read back for its effective digest — and record the file digests it placed, leaving the restart pending until it is observed",
         "tags": [
           "configuration"
         ],
@@ -1792,10 +1792,10 @@ var documentJSON = []byte(`{
                             "type": "string",
                             "format": "date-time"
                           },
-                          "approved_by": {
+                          "confirmed_by": {
                             "type": "string"
                           },
-                          "approved_at": {
+                          "confirmed_at": {
                             "oneOf": [
                               {
                                 "type": "string",
@@ -1838,8 +1838,8 @@ var documentJSON = []byte(`{
                           "state",
                           "change_id",
                           "detected_at",
-                          "approved_by",
-                          "approved_at",
+                          "confirmed_by",
+                          "confirmed_at",
                           "restore_operation_id",
                           "restored_at"
                         ]
@@ -2187,10 +2187,10 @@ var documentJSON = []byte(`{
                           "type": "string",
                           "format": "date-time"
                         },
-                        "approved_by": {
+                        "confirmed_by": {
                           "type": "string"
                         },
-                        "approved_at": {
+                        "confirmed_at": {
                           "oneOf": [
                             {
                               "type": "string",
@@ -2233,8 +2233,8 @@ var documentJSON = []byte(`{
                         "state",
                         "change_id",
                         "detected_at",
-                        "approved_by",
-                        "approved_at",
+                        "confirmed_by",
+                        "confirmed_at",
                         "restore_operation_id",
                         "restored_at"
                       ]
@@ -2442,6 +2442,9 @@ var documentJSON = []byte(`{
                           "instance": {
                             "type": "string"
                           },
+                          "host": {
+                            "type": "string"
+                          },
                           "key": {
                             "type": "string"
                           },
@@ -2471,6 +2474,7 @@ var documentJSON = []byte(`{
                           "definition_major",
                           "role",
                           "instance",
+                          "host",
                           "key",
                           "layer",
                           "value",
@@ -2615,6 +2619,9 @@ var documentJSON = []byte(`{
                     "instance": {
                       "type": "string"
                     },
+                    "host": {
+                      "type": "string"
+                    },
                     "key": {
                       "type": "string"
                     },
@@ -2644,6 +2651,7 @@ var documentJSON = []byte(`{
                     "definition_major",
                     "role",
                     "instance",
+                    "host",
                     "key",
                     "layer",
                     "value",
@@ -2770,6 +2778,9 @@ var documentJSON = []byte(`{
                     "instance": {
                       "type": "string"
                     },
+                    "host": {
+                      "type": "string"
+                    },
                     "key": {
                       "type": "string"
                     },
@@ -2799,6 +2810,7 @@ var documentJSON = []byte(`{
                     "definition_major",
                     "role",
                     "instance",
+                    "host",
                     "key",
                     "layer",
                     "value",
@@ -4630,6 +4642,15 @@ var documentJSON = []byte(`{
                                     },
                                     "effect_class": {
                                       "type": "string"
+                                    },
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "stdin": {
+                                      "type": "string"
                                     }
                                   },
                                   "additionalProperties": false,
@@ -4853,6 +4874,21 @@ var documentJSON = []byte(`{
                                       "observed_state": {
                                         "type": "string"
                                       },
+                                      "exit_status": {
+                                        "type": "integer"
+                                      },
+                                      "stdout": {
+                                        "type": "string"
+                                      },
+                                      "stderr": {
+                                        "type": "string"
+                                      },
+                                      "stdout_truncated": {
+                                        "type": "boolean"
+                                      },
+                                      "stderr_truncated": {
+                                        "type": "boolean"
+                                      },
                                       "satisfies_success": {
                                         "type": "boolean"
                                       },
@@ -4871,6 +4907,11 @@ var documentJSON = []byte(`{
                                       "attempt_id",
                                       "probe",
                                       "observed_state",
+                                      "exit_status",
+                                      "stdout",
+                                      "stderr",
+                                      "stdout_truncated",
+                                      "stderr_truncated",
                                       "satisfies_success",
                                       "terminal",
                                       "observed_at"
@@ -5992,6 +6033,15 @@ var documentJSON = []byte(`{
                                         },
                                         "effect_class": {
                                           "type": "string"
+                                        },
+                                        "command": {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        },
+                                        "stdin": {
+                                          "type": "string"
                                         }
                                       },
                                       "additionalProperties": false,
@@ -6215,6 +6265,21 @@ var documentJSON = []byte(`{
                                           "observed_state": {
                                             "type": "string"
                                           },
+                                          "exit_status": {
+                                            "type": "integer"
+                                          },
+                                          "stdout": {
+                                            "type": "string"
+                                          },
+                                          "stderr": {
+                                            "type": "string"
+                                          },
+                                          "stdout_truncated": {
+                                            "type": "boolean"
+                                          },
+                                          "stderr_truncated": {
+                                            "type": "boolean"
+                                          },
                                           "satisfies_success": {
                                             "type": "boolean"
                                           },
@@ -6233,6 +6298,11 @@ var documentJSON = []byte(`{
                                           "attempt_id",
                                           "probe",
                                           "observed_state",
+                                          "exit_status",
+                                          "stdout",
+                                          "stderr",
+                                          "stdout_truncated",
+                                          "stderr_truncated",
                                           "satisfies_success",
                                           "terminal",
                                           "observed_at"
@@ -6571,6 +6641,15 @@ var documentJSON = []byte(`{
                                         },
                                         "effect_class": {
                                           "type": "string"
+                                        },
+                                        "command": {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        },
+                                        "stdin": {
+                                          "type": "string"
                                         }
                                       },
                                       "additionalProperties": false,
@@ -6794,6 +6873,21 @@ var documentJSON = []byte(`{
                                           "observed_state": {
                                             "type": "string"
                                           },
+                                          "exit_status": {
+                                            "type": "integer"
+                                          },
+                                          "stdout": {
+                                            "type": "string"
+                                          },
+                                          "stderr": {
+                                            "type": "string"
+                                          },
+                                          "stdout_truncated": {
+                                            "type": "boolean"
+                                          },
+                                          "stderr_truncated": {
+                                            "type": "boolean"
+                                          },
                                           "satisfies_success": {
                                             "type": "boolean"
                                           },
@@ -6812,6 +6906,11 @@ var documentJSON = []byte(`{
                                           "attempt_id",
                                           "probe",
                                           "observed_state",
+                                          "exit_status",
+                                          "stdout",
+                                          "stderr",
+                                          "stdout_truncated",
+                                          "stderr_truncated",
                                           "satisfies_success",
                                           "terminal",
                                           "observed_at"
@@ -7297,6 +7396,15 @@ var documentJSON = []byte(`{
                           },
                           "missing_list": {
                             "type": "string"
+                          },
+                          "exit_status": {
+                            "type": "integer"
+                          },
+                          "stdout": {
+                            "type": "string"
+                          },
+                          "stderr": {
+                            "type": "string"
                           }
                         },
                         "additionalProperties": false,
@@ -7316,7 +7424,10 @@ var documentJSON = []byte(`{
                           "actuator_state",
                           "command_digest",
                           "command",
-                          "missing_list"
+                          "missing_list",
+                          "exit_status",
+                          "stdout",
+                          "stderr"
                         ]
                       },
                       "type": "array"
@@ -7444,7 +7555,7 @@ var documentJSON = []byte(`{
                     "host": {
                       "type": "string"
                     },
-                    "service": {
+                    "definition": {
                       "type": "string"
                     },
                     "role": {
@@ -7475,7 +7586,7 @@ var documentJSON = []byte(`{
                   "required": [
                     "cluster",
                     "host",
-                    "service",
+                    "definition",
                     "role",
                     "instance",
                     "state",
@@ -7625,6 +7736,15 @@ var documentJSON = []byte(`{
                                       "type": "string"
                                     },
                                     "effect_class": {
+                                      "type": "string"
+                                    },
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "stdin": {
                                       "type": "string"
                                     }
                                   },
@@ -7849,6 +7969,21 @@ var documentJSON = []byte(`{
                                       "observed_state": {
                                         "type": "string"
                                       },
+                                      "exit_status": {
+                                        "type": "integer"
+                                      },
+                                      "stdout": {
+                                        "type": "string"
+                                      },
+                                      "stderr": {
+                                        "type": "string"
+                                      },
+                                      "stdout_truncated": {
+                                        "type": "boolean"
+                                      },
+                                      "stderr_truncated": {
+                                        "type": "boolean"
+                                      },
                                       "satisfies_success": {
                                         "type": "boolean"
                                       },
@@ -7867,6 +8002,11 @@ var documentJSON = []byte(`{
                                       "attempt_id",
                                       "probe",
                                       "observed_state",
+                                      "exit_status",
+                                      "stdout",
+                                      "stderr",
+                                      "stdout_truncated",
+                                      "stderr_truncated",
                                       "satisfies_success",
                                       "terminal",
                                       "observed_at"
@@ -8144,6 +8284,9 @@ var documentJSON = []byte(`{
                         "type": "string"
                       },
                       "type": "array"
+                    },
+                    "unchanged": {
+                      "type": "boolean"
                     }
                   },
                   "additionalProperties": false,
@@ -8154,7 +8297,8 @@ var documentJSON = []byte(`{
                     "state",
                     "steps",
                     "refused",
-                    "missing_privileges"
+                    "missing_privileges",
+                    "unchanged"
                   ]
                 }
               }
@@ -9208,6 +9352,15 @@ var documentJSON = []byte(`{
                                           },
                                           "effect_class": {
                                             "type": "string"
+                                          },
+                                          "command": {
+                                            "items": {
+                                              "type": "string"
+                                            },
+                                            "type": "array"
+                                          },
+                                          "stdin": {
+                                            "type": "string"
                                           }
                                         },
                                         "additionalProperties": false,
@@ -9431,6 +9584,21 @@ var documentJSON = []byte(`{
                                             "observed_state": {
                                               "type": "string"
                                             },
+                                            "exit_status": {
+                                              "type": "integer"
+                                            },
+                                            "stdout": {
+                                              "type": "string"
+                                            },
+                                            "stderr": {
+                                              "type": "string"
+                                            },
+                                            "stdout_truncated": {
+                                              "type": "boolean"
+                                            },
+                                            "stderr_truncated": {
+                                              "type": "boolean"
+                                            },
                                             "satisfies_success": {
                                               "type": "boolean"
                                             },
@@ -9449,6 +9617,11 @@ var documentJSON = []byte(`{
                                             "attempt_id",
                                             "probe",
                                             "observed_state",
+                                            "exit_status",
+                                            "stdout",
+                                            "stderr",
+                                            "stdout_truncated",
+                                            "stderr_truncated",
                                             "satisfies_success",
                                             "terminal",
                                             "observed_at"
@@ -10022,6 +10195,15 @@ var documentJSON = []byte(`{
                                   },
                                   "effect_class": {
                                     "type": "string"
+                                  },
+                                  "command": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "stdin": {
+                                    "type": "string"
                                   }
                                 },
                                 "additionalProperties": false,
@@ -10214,6 +10396,15 @@ var documentJSON = []byte(`{
                                       "type": "string"
                                     },
                                     "effect_class": {
+                                      "type": "string"
+                                    },
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "stdin": {
                                       "type": "string"
                                     }
                                   },
@@ -10438,6 +10629,21 @@ var documentJSON = []byte(`{
                                       "observed_state": {
                                         "type": "string"
                                       },
+                                      "exit_status": {
+                                        "type": "integer"
+                                      },
+                                      "stdout": {
+                                        "type": "string"
+                                      },
+                                      "stderr": {
+                                        "type": "string"
+                                      },
+                                      "stdout_truncated": {
+                                        "type": "boolean"
+                                      },
+                                      "stderr_truncated": {
+                                        "type": "boolean"
+                                      },
                                       "satisfies_success": {
                                         "type": "boolean"
                                       },
@@ -10456,6 +10662,11 @@ var documentJSON = []byte(`{
                                       "attempt_id",
                                       "probe",
                                       "observed_state",
+                                      "exit_status",
+                                      "stdout",
+                                      "stderr",
+                                      "stdout_truncated",
+                                      "stderr_truncated",
                                       "satisfies_success",
                                       "terminal",
                                       "observed_at"
@@ -10697,6 +10908,15 @@ var documentJSON = []byte(`{
                                     },
                                     "effect_class": {
                                       "type": "string"
+                                    },
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "stdin": {
+                                      "type": "string"
                                     }
                                   },
                                   "additionalProperties": false,
@@ -10920,6 +11140,21 @@ var documentJSON = []byte(`{
                                       "observed_state": {
                                         "type": "string"
                                       },
+                                      "exit_status": {
+                                        "type": "integer"
+                                      },
+                                      "stdout": {
+                                        "type": "string"
+                                      },
+                                      "stderr": {
+                                        "type": "string"
+                                      },
+                                      "stdout_truncated": {
+                                        "type": "boolean"
+                                      },
+                                      "stderr_truncated": {
+                                        "type": "boolean"
+                                      },
                                       "satisfies_success": {
                                         "type": "boolean"
                                       },
@@ -10938,6 +11173,11 @@ var documentJSON = []byte(`{
                                       "attempt_id",
                                       "probe",
                                       "observed_state",
+                                      "exit_status",
+                                      "stdout",
+                                      "stderr",
+                                      "stdout_truncated",
+                                      "stderr_truncated",
                                       "satisfies_success",
                                       "terminal",
                                       "observed_at"
@@ -11206,6 +11446,15 @@ var documentJSON = []byte(`{
                                     },
                                     "effect_class": {
                                       "type": "string"
+                                    },
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "stdin": {
+                                      "type": "string"
                                     }
                                   },
                                   "additionalProperties": false,
@@ -11429,6 +11678,21 @@ var documentJSON = []byte(`{
                                       "observed_state": {
                                         "type": "string"
                                       },
+                                      "exit_status": {
+                                        "type": "integer"
+                                      },
+                                      "stdout": {
+                                        "type": "string"
+                                      },
+                                      "stderr": {
+                                        "type": "string"
+                                      },
+                                      "stdout_truncated": {
+                                        "type": "boolean"
+                                      },
+                                      "stderr_truncated": {
+                                        "type": "boolean"
+                                      },
                                       "satisfies_success": {
                                         "type": "boolean"
                                       },
@@ -11447,6 +11711,11 @@ var documentJSON = []byte(`{
                                       "attempt_id",
                                       "probe",
                                       "observed_state",
+                                      "exit_status",
+                                      "stdout",
+                                      "stderr",
+                                      "stdout_truncated",
+                                      "stderr_truncated",
                                       "satisfies_success",
                                       "terminal",
                                       "observed_at"
@@ -12025,6 +12294,15 @@ var documentJSON = []byte(`{
                                   },
                                   "effect_class": {
                                     "type": "string"
+                                  },
+                                  "command": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "stdin": {
+                                    "type": "string"
                                   }
                                 },
                                 "additionalProperties": false,
@@ -12209,6 +12487,15 @@ var documentJSON = []byte(`{
                                       "type": "string"
                                     },
                                     "effect_class": {
+                                      "type": "string"
+                                    },
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "stdin": {
                                       "type": "string"
                                     }
                                   },
@@ -12433,6 +12720,21 @@ var documentJSON = []byte(`{
                                       "observed_state": {
                                         "type": "string"
                                       },
+                                      "exit_status": {
+                                        "type": "integer"
+                                      },
+                                      "stdout": {
+                                        "type": "string"
+                                      },
+                                      "stderr": {
+                                        "type": "string"
+                                      },
+                                      "stdout_truncated": {
+                                        "type": "boolean"
+                                      },
+                                      "stderr_truncated": {
+                                        "type": "boolean"
+                                      },
                                       "satisfies_success": {
                                         "type": "boolean"
                                       },
@@ -12451,6 +12753,11 @@ var documentJSON = []byte(`{
                                       "attempt_id",
                                       "probe",
                                       "observed_state",
+                                      "exit_status",
+                                      "stdout",
+                                      "stderr",
+                                      "stdout_truncated",
+                                      "stderr_truncated",
                                       "satisfies_success",
                                       "terminal",
                                       "observed_at"
@@ -12684,6 +12991,15 @@ var documentJSON = []byte(`{
                                     },
                                     "effect_class": {
                                       "type": "string"
+                                    },
+                                    "command": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "stdin": {
+                                      "type": "string"
                                     }
                                   },
                                   "additionalProperties": false,
@@ -12907,6 +13223,21 @@ var documentJSON = []byte(`{
                                       "observed_state": {
                                         "type": "string"
                                       },
+                                      "exit_status": {
+                                        "type": "integer"
+                                      },
+                                      "stdout": {
+                                        "type": "string"
+                                      },
+                                      "stderr": {
+                                        "type": "string"
+                                      },
+                                      "stdout_truncated": {
+                                        "type": "boolean"
+                                      },
+                                      "stderr_truncated": {
+                                        "type": "boolean"
+                                      },
                                       "satisfies_success": {
                                         "type": "boolean"
                                       },
@@ -12925,6 +13256,11 @@ var documentJSON = []byte(`{
                                       "attempt_id",
                                       "probe",
                                       "observed_state",
+                                      "exit_status",
+                                      "stdout",
+                                      "stderr",
+                                      "stdout_truncated",
+                                      "stderr_truncated",
                                       "satisfies_success",
                                       "terminal",
                                       "observed_at"

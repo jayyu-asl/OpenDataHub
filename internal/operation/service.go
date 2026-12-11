@@ -171,6 +171,11 @@ type Observation struct {
 	AttemptID        string    `json:"attempt_id"`
 	Probe            string    `json:"probe"`
 	ObservedState    string    `json:"observed_state"`
+	ExitStatus       int32     `json:"exit_status"`
+	Stdout           string    `json:"stdout"`
+	Stderr           string    `json:"stderr"`
+	StdoutTruncated  bool      `json:"stdout_truncated"`
+	StderrTruncated  bool      `json:"stderr_truncated"`
 	SatisfiesSuccess bool      `json:"satisfies_success"`
 	Terminal         bool      `json:"terminal"`
 	ObservedAt       time.Time `json:"observed_at"`
@@ -285,6 +290,8 @@ type preparedIntent struct {
 	desiredState string
 	probe        string
 	effectClass  string
+	command      []string
+	stdin        sql.NullString
 }
 
 type prepared struct {
@@ -320,7 +327,7 @@ func New(opts Options) (*Service, error) {
 	service.selectSteps = store.Bind(engine, "SELECT step_id, ordinal, name, state, depends_on FROM operation_step WHERE operation_id = ? ORDER BY ordinal")
 	service.selectIntents = store.Bind(engine, "SELECT t.intent_id, t.step_id, t.target_ref, t.service, t.host, t.desired_state, t.success_probe, t.effect_class, t.state, t.preflight_refusal, t.fence, t.attempt_count, t.retry_count, t.cancel_requested_at, t.terminal_observation_id FROM target_intent t JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY s.ordinal, t.target_ref")
 	service.selectAttempts = store.Bind(engine, "SELECT a.attempt_id, a.intent_id, a.fence, a.state, a.refusal_kind, a.refusal_operation, a.refusal_command, a.refusal_missing_list, a.issued_at, a.acked_at, a.result_at FROM attempt a JOIN target_intent t ON t.intent_id = a.intent_id JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY a.fence")
-	service.selectObservation = store.Bind(engine, "SELECT o.observation_id, o.intent_id, o.attempt_id, o.probe, o.observed_state, o.satisfies_success, o.terminal, o.observed_at FROM observation o JOIN target_intent t ON t.intent_id = o.intent_id JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY o.observed_at, o.observation_id")
+	service.selectObservation = store.Bind(engine, "SELECT o.observation_id, o.intent_id, o.attempt_id, o.probe, o.observed_state, o.exit_status, o.stdout, o.stderr, o.stdout_truncated, o.stderr_truncated, o.satisfies_success, o.terminal, o.observed_at FROM observation o JOIN target_intent t ON t.intent_id = o.intent_id JOIN operation_step s ON s.step_id = t.step_id WHERE s.operation_id = ? ORDER BY o.observed_at, o.observation_id")
 	return service, nil
 }
 
@@ -336,7 +343,7 @@ func (s *Service) Submit(ctx context.Context, submission Submission) (Result, er
 		return Result{}, err
 	}
 
-	dispatched := !attempt.ManagedKind(string(submission.Kind))
+	dispatched := !attempt.ManagedKind(string(submission.Kind)) && submission.Kind != KindAgentCommand
 	if dispatched {
 		if err := s.refuseUndeclaredTargets(submission.Plan); err != nil {
 			return Result{}, err
@@ -677,11 +684,31 @@ func prepare(submission Submission) (prepared, error) {
 				desiredState: target.DesiredState,
 				probe:        target.Probe,
 				effectClass:  target.EffectClass,
+				command:      target.Command,
+				stdin:        stdinOf(target.Stdin),
 			})
 		}
 		record.steps = append(record.steps, preparedStep)
 	}
 	return record, nil
+}
+
+func commandOf(intent preparedIntent) string {
+	if len(intent.command) == 0 {
+		return "[]"
+	}
+	encoded, err := json.Marshal(intent.command)
+	if err != nil {
+		return "[]"
+	}
+	return string(encoded)
+}
+
+func stdinOf(stdin string) sql.NullString {
+	if stdin == "" {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: stdin, Valid: true}
 }
 
 func dependenciesOf(step Step) []string {
@@ -713,7 +740,7 @@ func (s *Service) insert(ctx context.Context, tx *sql.Tx, record prepared, refus
 	}
 
 	insertStep := store.Bind(s.engine, "INSERT INTO operation_step (step_id, operation_id, ordinal, name, state, depends_on) VALUES (?, ?, ?, ?, ?, ?)")
-	insertIntent := store.Bind(s.engine, "INSERT INTO target_intent (intent_id, step_id, target_ref, service, host, desired_state, success_probe, effect_class, state, preflight_refusal, fence, attempt_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)")
+	insertIntent := store.Bind(s.engine, "INSERT INTO target_intent (intent_id, step_id, target_ref, service, host, desired_state, success_probe, effect_class, state, preflight_refusal, fence, attempt_count, command, stdin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)")
 	for _, step := range record.steps {
 		if _, err := tx.ExecContext(ctx, insertStep, step.id, record.operationID, step.ordinal, step.name, StateApproved, step.dependsOn); err != nil {
 			return "", false, fmt.Errorf("operation: cannot record the operation step: %w", err)
@@ -723,7 +750,7 @@ func (s *Service) insert(ctx context.Context, tx *sql.Tx, record prepared, refus
 			if refusal, refused := refusals[intent.ref]; refused {
 				state, reason = StateFailed, refusal.Reason
 			}
-			if _, err := tx.ExecContext(ctx, insertIntent, intent.id, step.id, intent.ref, intent.service, intent.host, intent.desiredState, intent.probe, intent.effectClass, state, reason); err != nil {
+			if _, err := tx.ExecContext(ctx, insertIntent, intent.id, step.id, intent.ref, intent.service, intent.host, intent.desiredState, intent.probe, intent.effectClass, state, reason, commandOf(intent), intent.stdin); err != nil {
 				return "", false, fmt.Errorf("operation: cannot record the target intent: %w", err)
 			}
 			if reason == "" {
@@ -950,11 +977,15 @@ func (s *Service) readObservations(ctx context.Context, operationID string, step
 	for rows.Next() {
 		var record Observation
 		var intentID string
-		var attemptID sql.NullString
-		if err := rows.Scan(&record.ID, &intentID, &attemptID, &record.Probe, &record.ObservedState, &record.SatisfiesSuccess, &record.Terminal, &record.ObservedAt); err != nil {
+		var attemptID, stdout, stderr sql.NullString
+		if err := rows.Scan(&record.ID, &intentID, &attemptID, &record.Probe, &record.ObservedState,
+			&record.ExitStatus, &stdout, &stderr, &record.StdoutTruncated, &record.StderrTruncated,
+			&record.SatisfiesSuccess, &record.Terminal, &record.ObservedAt); err != nil {
 			return fmt.Errorf("operation: cannot read an operation observation: %w", err)
 		}
 		record.AttemptID = attemptID.String
+		record.Stdout = stdout.String
+		record.Stderr = stderr.String
 		record.ObservedAt = record.ObservedAt.UTC()
 		position, found := positions[intentID]
 		if !found {

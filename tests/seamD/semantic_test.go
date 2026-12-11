@@ -417,6 +417,98 @@ var semanticCases = []seamCase{
 			}
 		},
 	},
+	{
+		Name: "a state row carries the host's identity and not its DNS name",
+		Run: func(t *testing.T, db *store.DB) {
+			seedCluster(t, db)
+			seedHost(t, db, legacyHost, legacyHostName)
+			seedIntendedRole(t, db, legacyHost, legacyInstance)
+			changeID := seedChange(t, db)
+
+			rows := []struct {
+				name   string
+				table  string
+				insert string
+				values func(hostID string) []any
+			}{
+				{
+					name:  "role instance state",
+					table: "role_instance_state",
+					insert: `INSERT INTO role_instance_state (cluster_name, host_id, definition_id, definition_major, role, instance, state, observed_state, evidence_digest)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					values: func(hostID string) []any {
+						return []any{schemaCluster, hostID, legacyDefinition, 1, legacyRole, legacyInstance, "installed", "installed", legacyDigest}
+					},
+				},
+				{
+					name:  "configuration instance state",
+					table: "configuration_instance_state",
+					insert: `INSERT INTO configuration_instance_state (cluster_name, definition_id, definition_major, role, instance, host_id, version, desired, distributed, effective, report, evidence_digest)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					values: func(hostID string) []any {
+						return []any{schemaCluster, legacyDefinition, 1, legacyRole, legacyInstance, hostID, 1, "{}", "{}", "{}", "none", legacyDigest}
+					},
+				},
+				{
+					name:  "drift record",
+					table: "configuration_drift",
+					insert: `INSERT INTO configuration_drift (drift_id, cluster_name, definition_id, definition_major, role, instance, host_id, path, version, expected_digest, observed_digest, state, change_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					values: func(hostID string) []any {
+						return []any{newID(t, "drf"), schemaCluster, legacyDefinition, 1, legacyRole, legacyInstance, hostID, "/etc/zookeeper/zookeeper-voter/conf/zoo.cfg", 1, legacyDigest, legacyDigest, "open", changeID}
+					},
+				},
+				{
+					name:  "native snippet",
+					table: "configuration_native_snippet",
+					insert: `INSERT INTO configuration_native_snippet (snippet_id, cluster_name, definition_id, definition_major, role, instance, host_id, snippet_key, layer, snippet_value, value_digest, actor)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					values: func(hostID string) []any {
+						return []any{newID(t, "snp"), schemaCluster, legacyDefinition, 1, legacyRole, legacyInstance, hostID, "clientPort", "native", "2181", legacyDigest, legacyConfirmation}
+					},
+				},
+			}
+
+			for _, row := range rows {
+				if err := exec(t, db, row.insert, row.values(legacyHost)...); err != nil {
+					t.Fatalf("the %s was rejected for a host the inventory carries: %v", row.name, err)
+				}
+				if err := exec(t, db, row.insert, row.values("hst-absent")...); err == nil {
+					t.Fatalf("the %s was accepted for a host the inventory does not carry", row.name)
+				}
+				if n := count(t, db, "SELECT count(*) FROM "+row.table+" WHERE host_id = ?", "hst-absent"); n != 0 {
+					t.Fatalf("%s rows for an absent host = %d, want 0", row.name, n)
+				}
+			}
+		},
+	},
+	{
+		Name: "one native snippet key is recorded once per host",
+		Run: func(t *testing.T, db *store.DB) {
+			seedCluster(t, db)
+			seedHost(t, db, legacyHost, legacyHostName)
+			seedHost(t, db, "hst-legacy-zk2", "zk2.example.test")
+
+			insert := `INSERT INTO configuration_native_snippet (snippet_id, cluster_name, definition_id, definition_major, role, instance, host_id, snippet_key, layer, snippet_value, value_digest, actor)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			values := func(hostID string, key string, value string) []any {
+				return []any{newID(t, "snp"), schemaCluster, legacyDefinition, 1, legacyRole, legacyInstance, hostID, key, "native", value, legacyDigest, legacyConfirmation}
+			}
+
+			if err := exec(t, db, insert, values(legacyHost, "clientPort", "2181")...); err != nil {
+				t.Fatalf("the snippet of the first host was rejected: %v", err)
+			}
+			if err := exec(t, db, insert, values("hst-legacy-zk2", "clientPort", "2182")...); err != nil {
+				t.Fatalf("the same key on another host was rejected: %v", err)
+			}
+			if err := exec(t, db, insert, values(legacyHost, "clientPort", "2183")...); err == nil {
+				t.Fatal("the same key was recorded twice for one host")
+			}
+			if n := count(t, db, "SELECT count(*) FROM configuration_native_snippet WHERE snippet_key = ?", "clientPort"); n != 2 {
+				t.Fatalf("snippet rows = %d, want one per host", n)
+			}
+		},
+	},
 }
 
 func TestSemanticContract(t *testing.T) {

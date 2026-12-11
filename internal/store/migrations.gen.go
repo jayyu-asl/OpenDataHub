@@ -496,6 +496,88 @@ CREATE TABLE IF NOT EXISTS configuration_change_file (
     CONSTRAINT configuration_native_snippet_layer CHECK (layer = 'native')
 );
 `},
+		{Version: "1700", Name: "state_keyed_on_host_id", SQL: `ALTER TABLE role_instance_state ADD COLUMN IF NOT EXISTS host_id varchar(64);
+
+UPDATE role_instance_state s SET host_id = h.host_id FROM host h WHERE h.cluster_name = s.cluster_name AND h.dns_name = s.host;
+
+DELETE FROM role_instance_state WHERE host_id IS NULL;
+
+ALTER TABLE role_instance_state ALTER COLUMN host_id SET NOT NULL;
+
+ALTER TABLE role_instance_state DROP CONSTRAINT IF EXISTS role_instance_state_pkey;
+
+ALTER TABLE role_instance_state DROP COLUMN IF EXISTS host;
+
+ALTER TABLE role_instance_state ADD CONSTRAINT role_instance_state_pkey PRIMARY KEY (cluster_name, host_id, service, definition_major, role, instance);
+
+ALTER TABLE role_instance_state DROP CONSTRAINT IF EXISTS role_instance_state_host;
+
+ALTER TABLE role_instance_state ADD CONSTRAINT role_instance_state_host FOREIGN KEY (host_id) REFERENCES host (host_id);
+
+ALTER TABLE configuration_instance_state ADD COLUMN IF NOT EXISTS host_id varchar(64);
+
+UPDATE configuration_instance_state s SET host_id = h.host_id FROM host h WHERE h.cluster_name = s.cluster_name AND h.dns_name = s.host;
+
+DELETE FROM configuration_instance_state WHERE host_id IS NULL;
+
+ALTER TABLE configuration_instance_state ALTER COLUMN host_id SET NOT NULL;
+
+ALTER TABLE configuration_instance_state DROP COLUMN IF EXISTS host;
+
+ALTER TABLE configuration_instance_state DROP CONSTRAINT IF EXISTS configuration_instance_state_host;
+
+ALTER TABLE configuration_instance_state ADD CONSTRAINT configuration_instance_state_host FOREIGN KEY (host_id) REFERENCES host (host_id);
+
+ALTER TABLE configuration_drift ADD COLUMN IF NOT EXISTS host_id varchar(64);
+
+UPDATE configuration_drift s SET host_id = h.host_id FROM host h WHERE h.cluster_name = s.cluster_name AND h.dns_name = s.host;
+
+DELETE FROM configuration_drift WHERE host_id IS NULL;
+
+ALTER TABLE configuration_drift ALTER COLUMN host_id SET NOT NULL;
+
+ALTER TABLE configuration_drift DROP COLUMN IF EXISTS host;
+
+ALTER TABLE configuration_drift DROP CONSTRAINT IF EXISTS configuration_drift_host;
+
+ALTER TABLE configuration_drift ADD CONSTRAINT configuration_drift_host FOREIGN KEY (host_id) REFERENCES host (host_id);
+
+ALTER TABLE configuration_native_snippet ADD COLUMN IF NOT EXISTS host_id varchar(64);
+
+UPDATE configuration_native_snippet n SET host_id = h.host_id FROM host_intended_role i JOIN host h ON h.host_id = i.host_id WHERE i.role = n.role AND i.instance = n.instance AND h.cluster_name = n.cluster_name;
+
+DELETE FROM configuration_native_snippet WHERE host_id IS NULL;
+
+ALTER TABLE configuration_native_snippet ALTER COLUMN host_id SET NOT NULL;
+
+ALTER TABLE configuration_native_snippet DROP CONSTRAINT IF EXISTS configuration_native_snippet_once;
+
+ALTER TABLE configuration_native_snippet ADD CONSTRAINT configuration_native_snippet_once UNIQUE (cluster_name, definition_id, definition_major, role, host_id, instance, snippet_key);
+
+ALTER TABLE configuration_native_snippet DROP CONSTRAINT IF EXISTS configuration_native_snippet_host;
+
+ALTER TABLE configuration_native_snippet ADD CONSTRAINT configuration_native_snippet_host FOREIGN KEY (host_id) REFERENCES host (host_id);
+`},
+		{Version: "1710", Name: "definition_and_confirmation", SQL: `ALTER TABLE role_instance_state RENAME COLUMN service TO definition_id;
+
+ALTER TABLE configuration_drift RENAME COLUMN approved_by TO confirmed_by;
+
+ALTER TABLE configuration_drift RENAME COLUMN approved_at TO confirmed_at;
+`},
+		{Version: "1750", Name: "agent_command", SQL: `ALTER TABLE target_intent ADD COLUMN IF NOT EXISTS command text;
+
+ALTER TABLE target_intent ADD COLUMN IF NOT EXISTS stdin text;
+`},
+		{Version: "1760", Name: "command_output", SQL: `ALTER TABLE observation ADD COLUMN IF NOT EXISTS exit_status integer NOT NULL DEFAULT 0;
+
+ALTER TABLE observation ADD COLUMN IF NOT EXISTS stdout text;
+
+ALTER TABLE observation ADD COLUMN IF NOT EXISTS stderr text;
+
+ALTER TABLE observation ADD COLUMN IF NOT EXISTS stdout_truncated boolean NOT NULL DEFAULT false;
+
+ALTER TABLE observation ADD COLUMN IF NOT EXISTS stderr_truncated boolean NOT NULL DEFAULT false;
+`},
 	},
 	EngineMySQL: {
 		{Version: "0001", Name: "core_records", SQL: `CREATE TABLE IF NOT EXISTS operation (
@@ -1033,6 +1115,115 @@ CREATE TABLE IF NOT EXISTS configuration_change_file (
     UNIQUE KEY configuration_native_snippet_once (cluster_name, definition_id, definition_major, role, instance, snippet_key),
     CONSTRAINT configuration_native_snippet_layer CHECK (layer = 'native')
 ) ENGINE = InnoDB;
+`},
+		{Version: "1700", Name: "state_keyed_on_host_id", SQL: `SET @odh_role_instance_state_host_id = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE role_instance_state ADD COLUMN host_id varchar(64) NULL', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_instance_state' AND COLUMN_NAME = 'host_id');
+PREPARE odh_role_instance_state_host_id_stmt FROM @odh_role_instance_state_host_id;
+EXECUTE odh_role_instance_state_host_id_stmt;
+DEALLOCATE PREPARE odh_role_instance_state_host_id_stmt;
+SET @odh_role_instance_state_backfill = (SELECT IF(COUNT(*) = 0, 'SELECT 1', 'UPDATE role_instance_state s JOIN host h ON h.cluster_name = s.cluster_name AND h.dns_name = s.host SET s.host_id = h.host_id') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_instance_state' AND COLUMN_NAME = 'host');
+PREPARE odh_role_instance_state_backfill_stmt FROM @odh_role_instance_state_backfill;
+EXECUTE odh_role_instance_state_backfill_stmt;
+DEALLOCATE PREPARE odh_role_instance_state_backfill_stmt;
+DELETE FROM role_instance_state WHERE host_id IS NULL;
+SET @odh_role_instance_state_key = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE role_instance_state MODIFY host_id varchar(64) NOT NULL, DROP PRIMARY KEY, ADD PRIMARY KEY (cluster_name, host_id, service, definition_major, role, instance), DROP COLUMN host', 'SELECT 1') FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_instance_state' AND INDEX_NAME = 'PRIMARY' AND COLUMN_NAME = 'host_id');
+PREPARE odh_role_instance_state_key_stmt FROM @odh_role_instance_state_key;
+EXECUTE odh_role_instance_state_key_stmt;
+DEALLOCATE PREPARE odh_role_instance_state_key_stmt;
+SET @odh_role_instance_state_host = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE role_instance_state ADD CONSTRAINT role_instance_state_host_reference FOREIGN KEY (host_id) REFERENCES host (host_id)', 'SELECT 1') FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_instance_state' AND CONSTRAINT_NAME = 'role_instance_state_host_reference');
+PREPARE odh_role_instance_state_host_stmt FROM @odh_role_instance_state_host;
+EXECUTE odh_role_instance_state_host_stmt;
+DEALLOCATE PREPARE odh_role_instance_state_host_stmt;
+SET @odh_configuration_instance_state_host_id = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE configuration_instance_state ADD COLUMN host_id varchar(64) NULL', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_instance_state' AND COLUMN_NAME = 'host_id');
+PREPARE odh_configuration_instance_state_host_id_stmt FROM @odh_configuration_instance_state_host_id;
+EXECUTE odh_configuration_instance_state_host_id_stmt;
+DEALLOCATE PREPARE odh_configuration_instance_state_host_id_stmt;
+SET @odh_configuration_instance_state_backfill = (SELECT IF(COUNT(*) = 0, 'SELECT 1', 'UPDATE configuration_instance_state s JOIN host h ON h.cluster_name = s.cluster_name AND h.dns_name = s.host SET s.host_id = h.host_id') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_instance_state' AND COLUMN_NAME = 'host');
+PREPARE odh_configuration_instance_state_backfill_stmt FROM @odh_configuration_instance_state_backfill;
+EXECUTE odh_configuration_instance_state_backfill_stmt;
+DEALLOCATE PREPARE odh_configuration_instance_state_backfill_stmt;
+DELETE FROM configuration_instance_state WHERE host_id IS NULL;
+SET @odh_configuration_instance_state_host = (SELECT IF(COUNT(*) = 0, 'SELECT 1', 'ALTER TABLE configuration_instance_state MODIFY host_id varchar(64) NOT NULL, DROP COLUMN host') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_instance_state' AND COLUMN_NAME = 'host');
+PREPARE odh_configuration_instance_state_host_stmt FROM @odh_configuration_instance_state_host;
+EXECUTE odh_configuration_instance_state_host_stmt;
+DEALLOCATE PREPARE odh_configuration_instance_state_host_stmt;
+SET @odh_configuration_instance_state_host_reference = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE configuration_instance_state ADD CONSTRAINT configuration_instance_state_host_reference FOREIGN KEY (host_id) REFERENCES host (host_id)', 'SELECT 1') FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_instance_state' AND CONSTRAINT_NAME = 'configuration_instance_state_host_reference');
+PREPARE odh_configuration_instance_state_host_reference_stmt FROM @odh_configuration_instance_state_host_reference;
+EXECUTE odh_configuration_instance_state_host_reference_stmt;
+DEALLOCATE PREPARE odh_configuration_instance_state_host_reference_stmt;
+SET @odh_configuration_drift_host_id = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE configuration_drift ADD COLUMN host_id varchar(64) NULL', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_drift' AND COLUMN_NAME = 'host_id');
+PREPARE odh_configuration_drift_host_id_stmt FROM @odh_configuration_drift_host_id;
+EXECUTE odh_configuration_drift_host_id_stmt;
+DEALLOCATE PREPARE odh_configuration_drift_host_id_stmt;
+SET @odh_configuration_drift_backfill = (SELECT IF(COUNT(*) = 0, 'SELECT 1', 'UPDATE configuration_drift s JOIN host h ON h.cluster_name = s.cluster_name AND h.dns_name = s.host SET s.host_id = h.host_id') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_drift' AND COLUMN_NAME = 'host');
+PREPARE odh_configuration_drift_backfill_stmt FROM @odh_configuration_drift_backfill;
+EXECUTE odh_configuration_drift_backfill_stmt;
+DEALLOCATE PREPARE odh_configuration_drift_backfill_stmt;
+DELETE FROM configuration_drift WHERE host_id IS NULL;
+SET @odh_configuration_drift_host = (SELECT IF(COUNT(*) = 0, 'SELECT 1', 'ALTER TABLE configuration_drift MODIFY host_id varchar(64) NOT NULL, DROP COLUMN host') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_drift' AND COLUMN_NAME = 'host');
+PREPARE odh_configuration_drift_host_stmt FROM @odh_configuration_drift_host;
+EXECUTE odh_configuration_drift_host_stmt;
+DEALLOCATE PREPARE odh_configuration_drift_host_stmt;
+SET @odh_configuration_drift_host_reference = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE configuration_drift ADD CONSTRAINT configuration_drift_host_reference FOREIGN KEY (host_id) REFERENCES host (host_id)', 'SELECT 1') FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_drift' AND CONSTRAINT_NAME = 'configuration_drift_host_reference');
+PREPARE odh_configuration_drift_host_reference_stmt FROM @odh_configuration_drift_host_reference;
+EXECUTE odh_configuration_drift_host_reference_stmt;
+DEALLOCATE PREPARE odh_configuration_drift_host_reference_stmt;
+SET @odh_configuration_native_snippet_host_id = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE configuration_native_snippet ADD COLUMN host_id varchar(64) NULL', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_native_snippet' AND COLUMN_NAME = 'host_id');
+PREPARE odh_configuration_native_snippet_host_id_stmt FROM @odh_configuration_native_snippet_host_id;
+EXECUTE odh_configuration_native_snippet_host_id_stmt;
+DEALLOCATE PREPARE odh_configuration_native_snippet_host_id_stmt;
+UPDATE configuration_native_snippet n JOIN host_intended_role i ON i.role = n.role AND i.instance = n.instance JOIN host h ON h.host_id = i.host_id AND h.cluster_name = n.cluster_name SET n.host_id = i.host_id WHERE n.host_id IS NULL;
+DELETE FROM configuration_native_snippet WHERE host_id IS NULL;
+SET @odh_configuration_native_snippet_once = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE configuration_native_snippet MODIFY host_id varchar(64) NOT NULL, DROP INDEX configuration_native_snippet_once, ADD UNIQUE KEY configuration_native_snippet_once (cluster_name, definition_id, definition_major, role, host_id, instance, snippet_key)', 'SELECT 1') FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_native_snippet' AND INDEX_NAME = 'configuration_native_snippet_once' AND COLUMN_NAME = 'host_id');
+PREPARE odh_configuration_native_snippet_once_stmt FROM @odh_configuration_native_snippet_once;
+EXECUTE odh_configuration_native_snippet_once_stmt;
+DEALLOCATE PREPARE odh_configuration_native_snippet_once_stmt;
+SET @odh_configuration_native_snippet_host = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE configuration_native_snippet ADD CONSTRAINT configuration_native_snippet_host_reference FOREIGN KEY (host_id) REFERENCES host (host_id)', 'SELECT 1') FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_native_snippet' AND CONSTRAINT_NAME = 'configuration_native_snippet_host_reference');
+PREPARE odh_configuration_native_snippet_host_stmt FROM @odh_configuration_native_snippet_host;
+EXECUTE odh_configuration_native_snippet_host_stmt;
+DEALLOCATE PREPARE odh_configuration_native_snippet_host_stmt;
+`},
+		{Version: "1710", Name: "definition_and_confirmation", SQL: `SET @odh_role_instance_state_definition_id = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE role_instance_state CHANGE COLUMN service definition_id varchar(128) NOT NULL', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_instance_state' AND COLUMN_NAME = 'definition_id');
+PREPARE odh_role_instance_state_definition_id_stmt FROM @odh_role_instance_state_definition_id;
+EXECUTE odh_role_instance_state_definition_id_stmt;
+DEALLOCATE PREPARE odh_role_instance_state_definition_id_stmt;
+SET @odh_configuration_drift_confirmed_by = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE configuration_drift CHANGE COLUMN approved_by confirmed_by varchar(255) NULL', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_drift' AND COLUMN_NAME = 'confirmed_by');
+PREPARE odh_configuration_drift_confirmed_by_stmt FROM @odh_configuration_drift_confirmed_by;
+EXECUTE odh_configuration_drift_confirmed_by_stmt;
+DEALLOCATE PREPARE odh_configuration_drift_confirmed_by_stmt;
+SET @odh_configuration_drift_confirmed_at = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE configuration_drift CHANGE COLUMN approved_at confirmed_at datetime(6) NULL', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'configuration_drift' AND COLUMN_NAME = 'confirmed_at');
+PREPARE odh_configuration_drift_confirmed_at_stmt FROM @odh_configuration_drift_confirmed_at;
+EXECUTE odh_configuration_drift_confirmed_at_stmt;
+DEALLOCATE PREPARE odh_configuration_drift_confirmed_at_stmt;
+`},
+		{Version: "1750", Name: "agent_command", SQL: `SET @odh_target_intent_command = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE target_intent ADD COLUMN command text', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_intent' AND COLUMN_NAME = 'command');
+PREPARE odh_target_intent_command_stmt FROM @odh_target_intent_command;
+EXECUTE odh_target_intent_command_stmt;
+DEALLOCATE PREPARE odh_target_intent_command_stmt;
+SET @odh_target_intent_stdin = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE target_intent ADD COLUMN stdin text', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'target_intent' AND COLUMN_NAME = 'stdin');
+PREPARE odh_target_intent_stdin_stmt FROM @odh_target_intent_stdin;
+EXECUTE odh_target_intent_stdin_stmt;
+DEALLOCATE PREPARE odh_target_intent_stdin_stmt;
+`},
+		{Version: "1760", Name: "command_output", SQL: `SET @odh_observation_exit_status = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE observation ADD COLUMN exit_status int NOT NULL DEFAULT 0', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'observation' AND COLUMN_NAME = 'exit_status');
+PREPARE odh_observation_exit_status_stmt FROM @odh_observation_exit_status;
+EXECUTE odh_observation_exit_status_stmt;
+DEALLOCATE PREPARE odh_observation_exit_status_stmt;
+SET @odh_observation_stdout = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE observation ADD COLUMN stdout text', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'observation' AND COLUMN_NAME = 'stdout');
+PREPARE odh_observation_stdout_stmt FROM @odh_observation_stdout;
+EXECUTE odh_observation_stdout_stmt;
+DEALLOCATE PREPARE odh_observation_stdout_stmt;
+SET @odh_observation_stderr = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE observation ADD COLUMN stderr text', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'observation' AND COLUMN_NAME = 'stderr');
+PREPARE odh_observation_stderr_stmt FROM @odh_observation_stderr;
+EXECUTE odh_observation_stderr_stmt;
+DEALLOCATE PREPARE odh_observation_stderr_stmt;
+SET @odh_observation_stdout_truncated = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE observation ADD COLUMN stdout_truncated tinyint(1) NOT NULL DEFAULT 0', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'observation' AND COLUMN_NAME = 'stdout_truncated');
+PREPARE odh_observation_stdout_truncated_stmt FROM @odh_observation_stdout_truncated;
+EXECUTE odh_observation_stdout_truncated_stmt;
+DEALLOCATE PREPARE odh_observation_stdout_truncated_stmt;
+SET @odh_observation_stderr_truncated = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE observation ADD COLUMN stderr_truncated tinyint(1) NOT NULL DEFAULT 0', 'SELECT 1') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'observation' AND COLUMN_NAME = 'stderr_truncated');
+PREPARE odh_observation_stderr_truncated_stmt FROM @odh_observation_stderr_truncated;
+EXECUTE odh_observation_stderr_truncated_stmt;
+DEALLOCATE PREPARE odh_observation_stderr_truncated_stmt;
 `},
 	},
 }

@@ -7,6 +7,7 @@ const (
 	NonInteractive = "-n"
 	SystemctlPath  = "/usr/bin/systemctl"
 	InstallPath    = "/usr/bin/install"
+	TeePath        = "/usr/bin/tee"
 	GroupaddPath   = "/usr/sbin/groupadd"
 	UseraddPath    = "/usr/sbin/useradd"
 	DnfPath        = "/usr/bin/dnf"
@@ -16,11 +17,14 @@ const (
 const (
 	listFlag       = "-l"
 	listTerminator = "--"
+	runAsFlag      = "-u"
+	rootRunAs      = "root"
 )
 
 type Entry struct {
 	Command   string
 	Arguments []string
+	RunAs     string
 	Note      string
 }
 
@@ -39,9 +43,19 @@ func (e Entry) Argv() []string {
 }
 
 func (e Entry) SudoArgv() []string {
-	argv := make([]string, 0, len(e.Arguments)+3)
+	argv := make([]string, 0, len(e.Arguments)+5)
 	argv = append(argv, SudoPath, NonInteractive)
+	if e.RunAs != "" {
+		argv = append(argv, runAsFlag, e.RunAs)
+	}
 	return append(argv, e.Argv()...)
+}
+
+func (e Entry) RunAsTarget() string {
+	if e.RunAs == "" {
+		return rootRunAs
+	}
+	return e.RunAs
 }
 
 func (e Entry) PermitProbeArgv() []string {
@@ -52,6 +66,12 @@ func (e Entry) PermitProbeArgv() []string {
 
 func (e Entry) Text() string {
 	return strings.Join(e.Argv(), " ")
+}
+
+var sudoEscapes = strings.NewReplacer("\\", "\\\\", ",", "\\,", ":", "\\:", "#", "\\#", "!", "\\!")
+
+func (e Entry) SudoText() string {
+	return sudoEscapes.Replace(e.Text())
 }
 
 func ListArgv() []string {

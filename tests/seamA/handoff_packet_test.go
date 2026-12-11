@@ -18,6 +18,11 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentcommand"
+	"github.com/jayyu-asl/OpenDataHub/internal/agenttarget"
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
@@ -214,6 +219,14 @@ func (h *handoffHost) answer(command string) (string, string, int) {
 	return "", "bash: " + argv[0] + ": command not found\n", 127
 }
 
+func (h *handoffHost) execute(_ context.Context, stdin []byte, path string, arguments ...string) (string, string, error) {
+	stdout, stderr, status := h.answer(strings.Join(append([]string{path}, arguments...), " "))
+	if status != 0 {
+		return stdout, stderr, agentclient.Exit{Status: int32(status)}
+	}
+	return stdout, stderr, nil
+}
+
 func (h *handoffHost) mountAt(target string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -244,7 +257,10 @@ func (h *handoffHost) digestOfPath(path, digest string) {
 	h.digests[path] = strings.TrimPrefix(digest, "sha256:")
 }
 
-const handoffAgentID = "agent-handoff"
+const (
+	handoffAgentID      = "agent-handoff"
+	handoffDeliveryHost = "delivery.example.test"
+)
 
 func clusterHandoffPacketPath(cluster string) string {
 	return "/api/v1/clusters/" + cluster + "/handoff-packet"
@@ -338,6 +354,10 @@ func newHandoffEnvironment(t *testing.T, db *store.DB) *handoffEnvironment {
 	if err != nil {
 		t.Fatalf("build the role preparation service: %v", err)
 	}
+	commands, err := agentcommand.New(agentcommand.Options{Operations: operations, Attempts: attempts})
+	if err != nil {
+		t.Fatalf("build the command service: %v", err)
+	}
 	deliveryService, err := delivery.New(delivery.Options{
 		DB:                 db,
 		Epoch:              holdingEpoch{},
@@ -345,13 +365,21 @@ func newHandoffEnvironment(t *testing.T, db *store.DB) *handoffEnvironment {
 		Attempts:           attempts,
 		Operations:         operations,
 		Manifest:           manifest,
-		Emitted:            emitted,
 		Verification:       verification,
 		MediaRoot:          mediaRoot,
 		RoleManifest:       roleSource,
 		RoleManifestSchema: schemaSource,
-		SSHKeyPath:         key,
-		Port:               number,
+		Target: func(host inventory.Host, label string, principal api.Principal, correlationID string) adapter.Target {
+			return agenttarget.New(agenttarget.Options{
+				Commands:      commands,
+				Scope:         host.Cluster,
+				Hostname:      host.DNSName,
+				Operation:     label,
+				Actor:         principal.Identity,
+				Effective:     principal.Effective,
+				CorrelationID: correlationID,
+			})
+		},
 	})
 	if err != nil {
 		t.Fatalf("build the delivery service: %v", err)
@@ -382,6 +410,7 @@ func newHandoffEnvironment(t *testing.T, db *store.DB) *handoffEnvironment {
 	})
 	server := httptest.NewServer(registry.Handler(service))
 	t.Cleanup(server.Close)
+	serveAgent(t, attempts, privilege.Admit(manifest), host.execute, deliveryAgentID, handoffDeliveryHost)
 
 	return &handoffEnvironment{
 		fixture:  &fixture{db: db, service: service, server: server, client: newClient(t), guest: newClient(t), attempts: attempts},
@@ -816,7 +845,7 @@ func TestTheArtifactAndRuntimeIdentitiesComeFromThePinnedDistributionAndTheRecor
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		env := newHandoffEnvironment(t, db)
 		token := operatorToken(t, env.fixture)
-		hostID := seedHandoffHost(t, env, token, "localhost", roleReference("namenode", "nn1"))
+		hostID := seedHandoffHost(t, env, token, handoffDeliveryHost, roleReference("namenode", "nn1"))
 
 		reference, err := env.pinned.Resolve("hadoop")
 		if err != nil {
@@ -883,7 +912,7 @@ func TestTheArtifactAndRuntimeIdentitiesComeFromThePinnedDistributionAndTheRecor
 			t.Fatalf("the packet carries %d host runtimes: %v", len(hosts), artifacts["hosts"])
 		}
 		runtime := object(t, hosts[0])
-		if runtime["host"] != "localhost" || runtime["state"] != "recorded" {
+		if runtime["host"] != handoffDeliveryHost || runtime["state"] != "recorded" {
 			t.Fatalf("the host runtime = %v", runtime)
 		}
 		bundles := items(t, runtime["bundles"])

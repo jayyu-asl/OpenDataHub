@@ -33,9 +33,9 @@ func newPayloadSourcesFixture(t *testing.T) payloadSourcesFixture {
 	if err != nil {
 		t.Fatalf("emit the shared lists: %v", err)
 	}
-	list, declared := emitted.List(rolemanifest.Manager)
+	list, declared := emitted.List(rolemanifest.Agent)
 	if !declared {
-		t.Fatal("the emitted lists carry no manager's list")
+		t.Fatal("the emitted lists carry no agent's list")
 	}
 	return payloadSourcesFixture{manifest: manifest, emitted: emitted, list: list, pinned: pinned}
 }
@@ -69,9 +69,12 @@ func TestOneBundleIsInstalledByExactlyTheEntriesTheEmittedListCarries(t *testing
 
 	base := "/opt/odh/bundles/hadoop-3.5.0-0183bf060292"
 	want := []string{
-		entry.InstallPath + " -m 0644 " + base + "/etc/core-site.xml " + base + "/etc/hdfs-site.xml /etc/hadoop/namenode/conf/",
-		entry.InstallPath + " -m 0644 " + base + "/etc/core-site.xml " + base + "/etc/hdfs-site.xml /etc/hadoop/datanode/conf/",
-		entry.InstallPath + " -m 0644 " + base + "/systemd/odh-namenode-nn1.service " + base + "/systemd/odh-namenode-nn2.service /etc/systemd/system/",
+		entry.InstallPath + " -m 0644 " + base + "/etc/core-site.xml /etc/hadoop/namenode/conf/",
+		entry.InstallPath + " -m 0644 " + base + "/etc/hdfs-site.xml /etc/hadoop/namenode/conf/",
+		entry.InstallPath + " -m 0644 " + base + "/etc/core-site.xml /etc/hadoop/datanode/conf/",
+		entry.InstallPath + " -m 0644 " + base + "/etc/hdfs-site.xml /etc/hadoop/datanode/conf/",
+		entry.InstallPath + " -m 0644 " + base + "/systemd/odh-namenode-nn1.service /etc/systemd/system/",
+		entry.InstallPath + " -m 0644 " + base + "/systemd/odh-namenode-nn2.service /etc/systemd/system/",
 		entry.SystemctlPath + " daemon-reload",
 	}
 	if len(commands) != len(want) {
@@ -82,7 +85,7 @@ func TestOneBundleIsInstalledByExactlyTheEntriesTheEmittedListCarries(t *testing
 			t.Fatalf("command %d = %q, want %q", index, command.Text(), want[index])
 		}
 		if !f.list.Admits(command.Text()) {
-			t.Fatalf("the manager's list does not admit %q", command.Text())
+			t.Fatalf("the agent's list does not admit %q", command.Text())
 		}
 		if got := strings.Join(command.SudoArgv(), " "); got != entry.SudoPath+" "+entry.NonInteractive+" "+want[index] {
 			t.Fatalf("sudo argv = %q, want the emitted entry behind sudo -n", got)
@@ -122,7 +125,7 @@ func TestAPayloadFromADirectoryTheEmittedListDoesNotCoverIsNotAdmitted(t *testin
 		t.Fatalf("commands = %v, want the configuration install", textOf(commands))
 	}
 	if f.list.Admits(commands[0].Text()) {
-		t.Fatalf("the manager's list admits %q, which lies outside the pinned payload directory", commands[0].Text())
+		t.Fatalf("the agent's list admits %q, which lies outside the pinned payload directory", commands[0].Text())
 	}
 }
 

@@ -32,20 +32,18 @@ const (
 	CodeConfigurationGone    = "configuration_absent"
 	CodeActionUnknown        = "action_unknown"
 	CodeActionPortNotLiteral = "action_port_not_literal"
+	CodeReadbackUndeclared   = "readback_undeclared"
 
 	payloadPlaceholder = "{payload}"
 	configArgument     = "--config"
 	myidFile           = "myid"
 
-	runUserPath    = "/usr/sbin/runuser"
 	installPath    = entry.InstallPath
 	catPath        = "/usr/bin/cat"
 	ncPath         = "/usr/bin/nc"
 	statPath       = "/usr/bin/stat"
 	testPath       = "/usr/bin/test"
-	quotaVerb      = "setquota"
 	quotaFlag      = "-n"
-	listQuotaVerb  = "listquota"
 	quotaCountMark = "count="
 
 	defaultPayloadRoot = "/opt/odh/bundles/zookeeper"
@@ -59,6 +57,7 @@ const (
 	dataDirectoryKey   = "dataDir"
 	serverPrefix       = "server."
 	stopVerb           = "stop"
+	startVerb          = "start"
 	stoppingBudget     = 15 * time.Second
 	stoppingPoll       = 250 * time.Millisecond
 )
@@ -201,7 +200,7 @@ func (a *Adapter) Drain(ctx context.Context, request adapter.Request, target ada
 			fmt.Sprintf("remaining=%d majority=%d", len(before), majority))
 	}
 
-	stopped, err := a.stop(ctx, instance, configuration, target)
+	stopped, err := a.stop(ctx, instance, target)
 	if err != nil {
 		return adapter.Observation{}, a.refusedTarget(request, adapter.OperationDrain, err)
 	}
@@ -223,6 +222,9 @@ func (a *Adapter) Drain(ctx context.Context, request adapter.Request, target ada
 	}
 
 	reading := observation(adapter.OperationDrain, action, effect.StateDrained)
+	reading.ExitStatus = int32(stopped.ExitCode)
+	reading.Stdout = []byte(stopped.Stdout)
+	reading.Stderr = []byte(stopped.Stderr)
 	reading.EvidenceDigest = digest(instance, configuration.source, strings.Join(before, ","), strings.Join(after, ","), stopped.Stdout)
 	return reading, nil
 }
@@ -237,7 +239,7 @@ func (a *Adapter) Offboard(ctx context.Context, request adapter.Request, target 
 	if err != nil {
 		return adapter.Observation{}, a.refuse(request, adapter.OperationOffboard, CodeNotInstalled, err.Error())
 	}
-	if _, err := a.stop(ctx, instance, configuration, target); err != nil {
+	if _, err := a.stop(ctx, instance, target); err != nil {
 		return adapter.Observation{}, a.refusedTarget(request, adapter.OperationOffboard, err)
 	}
 	reading := observation(adapter.OperationOffboard, action, effect.StateAbsent)
@@ -262,7 +264,12 @@ func (a *Adapter) Action(ctx context.Context, request adapter.ActionRequest, tar
 		return adapter.Observation{}, a.refuseAction(request, CodeActionPortNotLiteral, configuration.port())
 	}
 
-	actuated, err := a.asAccount(ctx, a.literalAction(declared, instance), target)
+	if declared.Readback == nil || len(declared.Readback.Arguments) == 0 {
+		return adapter.Observation{}, a.refuseAction(request, CodeReadbackUndeclared, declared.ID)
+	}
+
+	unit := effect.ActuatorActionUnitName(ID, declared.ID, instance)
+	actuated, err := target.Run(ctx, entry.Systemctl(startVerb, unit).Argv(), nil)
 	if err != nil {
 		return adapter.Observation{}, a.refusedActionTarget(request, err)
 	}
@@ -271,7 +278,7 @@ func (a *Adapter) Action(ctx context.Context, request adapter.ActionRequest, tar
 		actuatorState = effect.StateStopped
 	}
 
-	answer, err := a.asAccount(ctx, a.listQuota(declared), target)
+	answer, err := target.Run(ctx, a.readback(declared, instance), nil)
 	if err != nil {
 		return adapter.Observation{}, a.refusedActionTarget(request, err)
 	}
@@ -288,6 +295,9 @@ func (a *Adapter) Action(ctx context.Context, request adapter.ActionRequest, tar
 		ActuatorState:  actuatorState,
 		CommandDigest:  digest(strings.Join(a.literalAction(declared, instance), " ")),
 		EvidenceDigest: digest(instance, configuration.source, fmt.Sprint(actuated.ExitCode), answer.Stdout, answer.Stderr),
+		ExitStatus:     int32(answer.ExitCode),
+		Stdout:         []byte(answer.Stdout),
+		Stderr:         []byte(answer.Stderr),
 	}
 	return reading, nil
 }
@@ -309,26 +319,9 @@ func (a *Adapter) literalAction(action definition.Action, instance string) []str
 	return line
 }
 
-func (a *Adapter) listQuota(action definition.Action) []string {
+func (a *Adapter) readback(action definition.Action, instance string) []string {
 	line := []string{a.payloadRoot + "/" + action.Actuator.Executable}
-	arguments := action.Actuator.Arguments
-	for index, argument := range arguments {
-		switch {
-		case argument == quotaVerb:
-			line = append(line, listQuotaVerb)
-		case argument == quotaFlag:
-			continue
-		case index > 0 && arguments[index-1] == quotaFlag:
-			continue
-		default:
-			line = append(line, argument)
-		}
-	}
-	return line
-}
-
-func (a *Adapter) asAccount(ctx context.Context, line []string, target adapter.Target) (adapter.Result, error) {
-	return target.Run(ctx, append([]string{runUserPath, "-u", a.role.Account.Name, "--"}, line...), nil)
+	return append(line, action.Readback.ArgumentsFor(instance)...)
 }
 
 func quotaOf(action definition.Action) string {
@@ -512,12 +505,12 @@ func (a *Adapter) waitNotAdmitting(ctx context.Context, instance string, parsed 
 	}
 }
 
-func (a *Adapter) stop(ctx context.Context, instance string, parsed configuration, target adapter.Target) (adapter.Result, error) {
-	executable, arguments, err := a.componentCommand(instance)
-	if err != nil {
-		return adapter.Result{}, err
+func (a *Adapter) stop(ctx context.Context, instance string, target adapter.Target) (adapter.Result, error) {
+	unit, found := a.unit(instance)
+	if !found {
+		return adapter.Result{}, &adapter.Refusal{Code: CodeInstanceUnknown, Definition: ID, Field: "units", Detail: instance}
 	}
-	return target.Run(ctx, append([]string{executable}, append(arguments, stopVerb)...), nil)
+	return target.Run(ctx, entry.Systemctl(stopVerb, unit.Name).Argv(), nil)
 }
 
 func (a *Adapter) installed(ctx context.Context, instance string, target adapter.Target) (bool, []string, error) {

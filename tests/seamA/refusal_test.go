@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
@@ -365,6 +366,11 @@ func TestAPolicyRefusedIntentIsTerminalAndIsNeverReclaimed(t *testing.T) {
 	})
 }
 
+func sameEffect(left, right effect.TypedEffect) bool {
+	return left.Kind == right.Kind && left.Unit == right.Unit && left.Target == right.Target &&
+		strings.Join(left.Argv, " ") == strings.Join(right.Argv, " ") && string(left.Stdin) == string(right.Stdin)
+}
+
 func TestATimeoutAndItsRetryDispatchTheSameReviewedEntry(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		f := newOperationFixture(t, db)
@@ -382,7 +388,7 @@ func TestATimeoutAndItsRetryDispatchTheSameReviewedEntry(t *testing.T) {
 		if second.Fence != first.Fence+1 || second.IntentID != first.IntentID {
 			t.Fatalf("retry = %+v, want the same intent under a new fence", second)
 		}
-		if second.Effect != first.Effect {
+		if !sameEffect(second.Effect, first.Effect) {
 			t.Fatalf("retry effect = %+v, want the first effect %+v", second.Effect, first.Effect)
 		}
 		control := reviewedEntry(t, "start", second.Effect.Unit)

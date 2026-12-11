@@ -7,15 +7,24 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	agentv1 "github.com/jayyu-asl/OpenDataHub/contracts/agent/v1"
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentcommand"
+	"github.com/jayyu-asl/OpenDataHub/internal/agenttarget"
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
+	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
@@ -40,6 +49,7 @@ const (
 	delivBundle      = "hadoop"
 	delivOtherBundle = "zookeeper"
 	delivAbsent      = "trino"
+	delivAgentID     = "agent-t0-deliv"
 )
 
 const delivDockerfile = `FROM ` + preflightBase + `
@@ -58,6 +68,7 @@ RUN mkdir -p /tmp/build \
  && createrepo_c /srv/os-standin >/dev/null \
  && install -m 0644 /src/repository.repo /src/customer.repo /etc/yum.repos.d/ \
  && useradd --system --shell /sbin/nologin odh-manager \
+ && useradd --system --shell /sbin/nologin odh-agent \
  && rm -rf /tmp/build /src
 `
 
@@ -250,11 +261,110 @@ func t0Transition(t *testing.T, f *fixture, token string, hostID string, bundle 
 		"/api/v1/clusters/"+t0Cluster+"/hosts/"+hostID+"/bundles/"+bundle+"/transitions", body, bearerHeader(token))
 }
 
+type delivAgent struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+
+	mu     sync.Mutex
+	failed error
+}
+
+func serveT0DeliveryAgent(t *testing.T, f *fixture, admission privilege.Admission, container *t0Container) *delivAgent {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	agent := &delivAgent{cancel: cancel, done: make(chan struct{})}
+	executor := agentclient.Executor{Admission: admission, Run: container.run}
+	go func() {
+		defer close(agent.done)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			default:
+			}
+			claimed, err := f.attempts.Claim(ctx, attempt.ClaimInput{AgentID: delivAgentID, Host: t0HostName})
+			if err != nil {
+				agent.fail(ctx, err)
+				return
+			}
+			if !claimed.HasWork {
+				time.Sleep(5 * time.Millisecond)
+				continue
+			}
+			acknowledged, err := f.attempts.Ack(ctx, delivAgentID, claimed.AttemptID, claimed.Fence)
+			if err != nil {
+				agent.fail(ctx, err)
+				return
+			}
+			if !acknowledged.Accepted {
+				continue
+			}
+			worked := executor.Execute(ctx, &agentv1.Effect{
+				Kind:   claimed.Effect.Kind,
+				Unit:   claimed.Effect.Unit,
+				Target: claimed.Effect.Target,
+				Argv:   claimed.Effect.Argv,
+				Stdin:  claimed.Effect.Stdin,
+			}, claimed.Probe)
+			outcome := effect.OutcomeObserved
+			if worked.RefusalKind != "" {
+				outcome = effect.OutcomeFailed
+			}
+			recorded, err := f.attempts.Result(ctx, attempt.ResultInput{
+				AgentID:           delivAgentID,
+				AttemptID:         claimed.AttemptID,
+				Fence:             claimed.Fence,
+				Outcome:           outcome,
+				RefusalKind:       worked.RefusalKind,
+				Probe:             worked.Probe,
+				ObservedState:     worked.ObservedState,
+				MissingPrivileges: worked.MissingPrivileges,
+				Operation:         worked.Operation,
+				Command:           worked.Command,
+				MissingList:       worked.MissingList,
+				ExitStatus:        worked.ExitStatus,
+				Stdout:            worked.Stdout,
+				Stderr:            worked.Stderr,
+				StdoutTruncated:   worked.StdoutTruncated,
+				StderrTruncated:   worked.StderrTruncated,
+				Source:            attempt.SourceAgent,
+			})
+			if err != nil {
+				agent.fail(ctx, err)
+				return
+			}
+			if !recorded.Accepted {
+				agent.fail(ctx, fmt.Errorf("the manager refused the agent's result: %s", recorded.Reason))
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-agent.done
+		agent.mu.Lock()
+		defer agent.mu.Unlock()
+		if agent.failed != nil {
+			t.Errorf("the agent standing in for the host stopped: %v", agent.failed)
+		}
+	})
+	return agent
+}
+
+func (a *delivAgent) fail(ctx context.Context, err error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.failed == nil && ctx.Err() == nil {
+		a.failed = err
+	}
+}
+
 func runDELIVOFF(t *testing.T) {
 	clearRecord(t, t0CaseDELIV)
 
 	_, manifest, _, _ := t0Emitted(t)
-	accountA := manifest.Accounts[rolemanifest.Manager].Name
+	accountB := manifest.Accounts[rolemanifest.Agent].Name
 	buildT0Image(t, delivImage, delivDockerfile, delivFiles())
 
 	roleSource, err := os.ReadFile(roleManifestPath)
@@ -298,7 +408,7 @@ func runDELIVOFF(t *testing.T) {
 			t.Fatal("the emitted lists carry no agent's list")
 		}
 
-		container := startT0Container(t, delivImage, accountA)
+		container := startT0Container(t, delivImage, accountB)
 		container.installSudoers(managersList.Account, managersList.Sudoers)
 		container.installSudoers(agentsList.Account, agentsList.Sudoers)
 		if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {
@@ -333,6 +443,10 @@ func runDELIVOFF(t *testing.T) {
 			if err != nil {
 				return app.Dependencies{}, err
 			}
+			commands, err := agentcommand.New(agentcommand.Options{Operations: parts.Operations, Attempts: parts.Attempts, Interval: 10 * time.Millisecond, Timeout: time.Minute})
+			if err != nil {
+				return app.Dependencies{}, err
+			}
 			service, err := delivery.New(delivery.Options{
 				DB:                 parts.DB,
 				Epoch:              parts.Epoch,
@@ -340,13 +454,21 @@ func runDELIVOFF(t *testing.T) {
 				Attempts:           parts.Attempts,
 				Operations:         parts.Operations,
 				Manifest:           manifest,
-				Emitted:            emitted,
 				Verification:       verification,
 				MediaRoot:          mediaRoot,
 				RoleManifest:       roleSource,
 				RoleManifestSchema: schemaSource,
-				SSHKeyPath:         key,
-				Dial:               container.deliveryDialer(),
+				Target: func(host inventory.Host, label string, principal api.Principal, correlationID string) adapter.Target {
+					return agenttarget.New(agenttarget.Options{
+						Commands:      commands,
+						Scope:         host.Cluster,
+						Hostname:      host.DNSName,
+						Operation:     label,
+						Actor:         principal.Identity,
+						Effective:     principal.Effective,
+						CorrelationID: correlationID,
+					})
+				},
 			})
 			if err != nil {
 				return app.Dependencies{}, err
@@ -357,6 +479,7 @@ func runDELIVOFF(t *testing.T) {
 		f.bootstrap(t)
 		token := f.createToken(t, f.client, f.signIn(t, f.client, t0Actor, t0Password))
 		host := t0PrepareHost(t, f, inventory.IntendedRole{Role: "namenode", Instance: "nn1"})
+		serveT0DeliveryAgent(t, f, privilege.Admit(manifest), container)
 
 		prepared := t0RunRolePreparation(t, f, token, host.HostID, t0SubmitRolePreparation(t, f, token, host.HostID, "deliv-off-prepare")[0])
 		if prepared.State != operation.StateCompleted || prepared.Refused != "" {
@@ -422,7 +545,7 @@ func runDELIVOFF(t *testing.T) {
 			t.Fatalf("carry the customer repository install to the container: %v", err)
 		}
 		if result.ExitCode == 0 || !t0SudoDenied(result.Stderr) {
-			t.Fatalf("the customer repository install ran as %s with exit %d (%s)", accountA, result.ExitCode, result.Stderr)
+			t.Fatalf("the customer repository install ran as %s with exit %d (%s)", accountB, result.ExitCode, result.Stderr)
 		}
 
 		for _, state := range []delivery.State{delivery.StateDownloaded, delivery.StateVerified, delivery.StateDistributedStaged, delivery.StateSelectedActive} {
@@ -477,15 +600,18 @@ func runDELIVOFF(t *testing.T) {
 		if n := count(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", distribution.ActionVerificationRefused); n != 3 {
 			t.Fatalf("recorded verification refusals = %d, want one per refusal that reaches the verification seam", n)
 		}
-		if n := count(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", "intent_completed"); n != 6 {
-			t.Fatalf("completed intents = %d, want one per step of the role preparation and of the install", n)
+		if n := count(t, db, "SELECT count(*) FROM management_audit a JOIN target_intent t ON t.intent_id = a.object_id JOIN operation_step s ON s.step_id = t.step_id JOIN operation o ON o.operation_id = s.operation_id WHERE a.action = ? AND o.kind <> ?", "intent_completed", "agent_command"); n != 6 {
+			t.Fatalf("completed managed intents = %d, want one per step of the role preparation and of the install", n)
+		}
+		if n := count(t, db, "SELECT count(*) FROM management_audit a JOIN target_intent t ON t.intent_id = a.object_id JOIN operation_step s ON s.step_id = t.step_id JOIN operation o ON o.operation_id = s.operation_id WHERE a.action = ? AND o.kind = ?", "intent_completed", "agent_command"); n == 0 {
+			t.Fatal("the install completed no command through the Agent")
 		}
 		container.assertCarried(t)
 
 		observed = append(observed,
-			engine+": with outbound connectivity denied the emitted W3 entry installed the signed ODH closure "+delivBundle+" and its dependency as "+accountA+", the customer operating-system package stayed out of the closure, every repository file stayed byte-identical and no name resolved",
+			engine+": with outbound connectivity denied the Agent ran the emitted W3 entry and installed the signed ODH closure "+delivBundle+" and its dependency as "+accountB+", the customer operating-system package stayed out of the closure, every repository file stayed byte-identical and no name resolved",
 			engine+": the placed role manifest and its schema were read from the host and verified against the digests the distribution pins before any package entry ran",
-			engine+": the Manager reproduced the content digest of the payload placed under "+reference.PayloadRoot+" over the same unprivileged route before any entry ran, and the emitted W2 entries then installed the configuration of the intended role into /etc/hadoop/namenode/conf and the bundle's unit files into /etc/systemd/system as "+accountA+", followed by one daemon reload",
+			engine+": the Manager reproduced the content digest of the payload the Agent read under "+reference.PayloadRoot+" before any entry ran, and the emitted W2 entries then installed the configuration of the intended role into /etc/hadoop/namenode/conf and the bundle's unit files into /etc/systemd/system as "+accountB+", followed by one daemon reload",
 			engine+": the activation states downloaded, verified, distributed_staged and selected_active were recorded separately, and the running state was refused with "+delivery.ReasonUnitNotRunning+" because the container carries no systemd as init",
 			engine+": damaged media, a subset claiming the full distribution, a mismatched media revision, material the distribution does not pin and planted material were each refused, and the three that reach the verification seam were recorded in the management audit chain",
 		)

@@ -27,6 +27,8 @@ type Bundle struct {
 
 type Resolver func(artifact string) (Bundle, error)
 
+const ShapeIdentity = "*"
+
 func DistributionResolver(pinned distribution.Manifest) Resolver {
 	return func(artifact string) (Bundle, error) {
 		reference, err := pinned.Resolve(artifact)
@@ -62,7 +64,7 @@ type List struct {
 }
 
 func (l List) Line(item Entry) string {
-	return l.Account + " ALL=(root) NOPASSWD: " + item.Text()
+	return l.Account + " ALL=(" + item.Command.RunAsTarget() + ") NOPASSWD: " + item.Command.SudoText()
 }
 
 type Unit struct {
@@ -104,9 +106,33 @@ type builder struct {
 	seen     map[string]bool
 	lists    map[string][]Entry
 	units    []Unit
+	shape    bool
+}
+
+func DeclaredFamilyInstallation(manifest rolemanifest.Manifest) ([]entry.Entry, error) {
+	b := &builder{
+		manifest: manifest,
+		bundles:  make(map[string]Bundle),
+		seen:     make(map[string]bool),
+		lists:    make(map[string][]Entry, 2),
+	}
+	for _, family := range manifest.Families {
+		if err := b.familyInstallation(family); err != nil {
+			return nil, err
+		}
+	}
+	entries := make([]entry.Entry, 0, len(b.lists[rolemanifest.Agent]))
+	for _, item := range b.lists[rolemanifest.Agent] {
+		entries = append(entries, item.Command)
+	}
+	return entries, nil
 }
 
 func Emit(manifest rolemanifest.Manifest, resolve Resolver) (Emitted, error) {
+	return emit(manifest, resolve, false)
+}
+
+func emit(manifest rolemanifest.Manifest, resolve Resolver, shape bool) (Emitted, error) {
 	if resolve == nil {
 		return Emitted{}, refuse(RuleUnresolvedArtifact, "no artifact reference resolver was supplied")
 	}
@@ -116,20 +142,36 @@ func Emit(manifest rolemanifest.Manifest, resolve Resolver) (Emitted, error) {
 		bundles:  make(map[string]Bundle, len(manifest.Artifacts)),
 		seen:     make(map[string]bool),
 		lists:    make(map[string][]Entry, 2),
+		shape:    shape,
 	}
-	if err := b.managerList(); err != nil {
+	if err := b.installation(); err != nil {
 		return Emitted{}, err
 	}
 	if err := b.agentList(); err != nil {
 		return Emitted{}, err
 	}
-	if err := b.actuatorUnits(); err != nil {
-		return Emitted{}, err
+	if !shape {
+		if err := b.agentCommands(); err != nil {
+			return Emitted{}, err
+		}
+		if err := b.actuatorUnits(); err != nil {
+			return Emitted{}, err
+		}
 	}
 	if err := b.audit(); err != nil {
 		return Emitted{}, err
 	}
 	return b.emitted(), nil
+}
+
+func agentShape(manifest rolemanifest.Manifest) (Emitted, error) {
+	payload, declared := manifest.Roots.Get(rolemanifest.RootPayload)
+	if !declared {
+		return Emitted{}, refuse(RuleForbiddenDestination, "the manifest declares no payload root")
+	}
+	return emit(manifest, func(string) (Bundle, error) {
+		return Bundle{PayloadRoot: payload, Identity: ShapeIdentity}, nil
+	}, true)
 }
 
 func (b *builder) emitted() Emitted {
@@ -179,12 +221,17 @@ func (b *builder) account(key string) string {
 }
 
 func (b *builder) add(key string, command entry.Entry) {
-	seen := key + "\x00" + command.Text()
+	seen := key + "\x00" + command.Text() + "\x00" + command.RunAs
 	if b.seen[seen] {
 		return
 	}
 	b.seen[seen] = true
 	b.lists[key] = append(b.lists[key], Entry{Command: command})
+}
+
+func (b *builder) addInstallation(command entry.Entry) {
+	b.add(rolemanifest.Manager, command)
+	b.add(rolemanifest.Agent, command)
 }
 
 func (b *builder) root(name string) (string, error) {
@@ -195,7 +242,7 @@ func (b *builder) root(name string) (string, error) {
 	return path, nil
 }
 
-func (b *builder) managerList() error {
+func (b *builder) installation() error {
 	for _, family := range b.manifest.Families {
 		if err := b.familyInstallation(family); err != nil {
 			return err
@@ -284,7 +331,7 @@ func (b *builder) payloadInstallation() error {
 		base := bundle.PayloadRoot + "/" + bundle.Identity
 
 		for _, role := range b.manifest.ArtifactRoles(artifact.ID) {
-			b.add(rolemanifest.Manager, entry.Entry{
+			b.add(rolemanifest.Agent, entry.Entry{
 				Command: entry.InstallPath,
 				Arguments: []string{
 					"-m", ConfigurationMode, base + "/etc/*", b.manifest.ConfigurationPath(artifact.ID, role) + "/",
@@ -292,7 +339,7 @@ func (b *builder) payloadInstallation() error {
 				Note: fmt.Sprintf("Installs the role configuration shipped by the %s bundle into the configuration directory of the %s role.", bundle.Identity, role),
 			})
 		}
-		b.add(rolemanifest.Manager, entry.Entry{
+		b.add(rolemanifest.Agent, entry.Entry{
 			Command: entry.InstallPath,
 			Arguments: []string{
 				"-m", ConfigurationMode, base + "/systemd/*", units + "/",
@@ -304,14 +351,14 @@ func (b *builder) payloadInstallation() error {
 }
 
 func (b *builder) unitInstallation() error {
-	b.add(rolemanifest.Manager, entry.Entry{
+	b.add(rolemanifest.Agent, entry.Entry{
 		Command:   entry.SystemctlPath,
 		Arguments: []string{"daemon-reload"},
-		Note:      "Reloads the unit files the manager has just installed.",
+		Note:      "Reloads the unit files that have just been installed.",
 	})
 
 	for _, pattern := range b.manifest.RoleInstancePatterns() {
-		b.add(rolemanifest.Manager, entry.Entry{
+		b.add(rolemanifest.Agent, entry.Entry{
 			Command:   entry.SystemctlPath,
 			Arguments: []string{"enable", pattern.Unit},
 			Note:      fmt.Sprintf("Enables every installed %s unit so that it starts with the host.", pattern.Role),
@@ -332,7 +379,7 @@ func (b *builder) unitInstallation() error {
 				if err != nil {
 					return err
 				}
-				b.add(rolemanifest.Manager, enableUnit(unit))
+				b.add(rolemanifest.Agent, enableUnit(unit))
 			}
 		}
 	}
@@ -365,10 +412,10 @@ func (b *builder) packageInstallation() error {
 		if wildcard.Position != rolemanifest.PositionOfflineRepositoryInstall {
 			continue
 		}
-		if wildcard.Account != rolemanifest.Manager {
+		if wildcard.Account != rolemanifest.Manager && wildcard.Account != rolemanifest.Agent {
 			return refuse(RuleForbiddenAccount, "the offline repository install is declared for the account %q", wildcard.Account)
 		}
-		b.add(rolemanifest.Manager, entry.Entry{
+		b.addInstallation(entry.Entry{
 			Command: entry.DnfPath,
 			Arguments: []string{
 				"-y", "--disablerepo=*", "--enablerepo=" + b.manifest.OfflineRepository, "install", "*",
@@ -407,13 +454,13 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 	}
 	homePath := home + "/" + family.Account
 
-	b.add(rolemanifest.Manager, entry.Entry{
+	b.addInstallation(entry.Entry{
 		Command:   entry.GroupaddPath,
 		Arguments: []string{"--system", family.Group},
 		Note:      fmt.Sprintf("Creates the %s system group when it is absent.", family.Group),
 	})
 
-	b.add(rolemanifest.Manager, entry.Entry{
+	b.addInstallation(entry.Entry{
 		Command: entry.UseraddPath,
 		Arguments: []string{
 			"--system", "--no-create-home", "--gid", family.Group,
@@ -426,18 +473,18 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 		path := b.manifest.ConfigurationPath(family.Artifact, role.Role)
 		directory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryConfiguration, family.Account, family.Group), path)
 		directory.Note = fmt.Sprintf("Creates the configuration directory %s of the %s role %s, owned by root so that no role account can rewrite its own configuration.", path, family.Family, role.Role)
-		b.add(rolemanifest.Manager, directory)
+		b.addInstallation(directory)
 	}
 
 	logPath := b.manifest.LogPath(family.Account)
 	logDirectory := DirectoryEntry(DirectoryPlacementOf(rolemanifest.DirectoryLog, family.Account, family.Group), logPath)
 	logDirectory.Note = fmt.Sprintf("Creates the local log directory %s of the %s family, owned by %s.", logPath, family.Family, family.Account)
-	b.add(rolemanifest.Manager, logDirectory)
+	b.addInstallation(logDirectory)
 
 	if family.HomeRequired {
 		home := HomeEntry(family.Account, family.Group, homePath)
 		home.Note = fmt.Sprintf("Creates the home directory %s of %s once, when the account is created.", homePath, family.Account)
-		b.add(rolemanifest.Manager, home)
+		b.addInstallation(home)
 	}
 	return nil
 }
@@ -445,15 +492,21 @@ func (b *builder) familyInstallation(family rolemanifest.Family) error {
 func (b *builder) configurationDistribution() error {
 	for _, family := range b.manifest.Families {
 		for _, role := range family.Roles {
+			directory := b.manifest.ConfigurationPath(family.Artifact, role.Role)
 			for _, file := range role.ConfigurationFiles {
-				b.add(rolemanifest.Manager, entry.Entry{
-					Command: entry.InstallPath,
-					Arguments: []string{
-						"-m", file.Mode, "-o", file.Owner, "-g", file.Group,
-						b.manifest.ConfigurationStagingPath(family.Family, role.Role, file.Path), file.Path,
-					},
-					Note: fmt.Sprintf("Installs the rendered %s of the %s role from the literal staging path the manager wrote, so one configuration change carries no wildcard.", file.Path, role.Role),
-				})
+				if !strings.HasPrefix(file.Path, directory+"/") {
+					return refuse(RuleForbiddenDestination, "the configuration file %s of the %s role is outside its declared configuration directory %s", file.Path, role.Role, directory)
+				}
+				placement := PlacementOf(b.manifest, family.Family, role.Role, file)
+				stagingDirectory := placement.DirectoryEntry()
+				stagingDirectory.Note = fmt.Sprintf("Creates the staging directory %s, which the %s account owns, so configuration placement writes it as itself rather than as the manager.", placement.Directory, placement.Account)
+				b.add(rolemanifest.Agent, stagingDirectory)
+				staged := placement.StagingEntry()
+				staged.Note = fmt.Sprintf("Writes the rendered %s of the %s role from standard input into the %s account's own staging path, so placing it needs no manager account.", file.Path, role.Role, placement.Account)
+				b.add(rolemanifest.Agent, staged)
+				installed := placement.InstallEntry()
+				installed.Note = fmt.Sprintf("Installs the rendered %s of the %s role from its literal staging path, so one configuration change carries no wildcard.", file.Path, role.Role)
+				b.add(rolemanifest.Agent, installed)
 			}
 		}
 	}
@@ -502,6 +555,26 @@ func (b *builder) agentList() error {
 				}
 			}
 		}
+	}
+	return nil
+}
+
+func (b *builder) agentCommands() error {
+	commands, err := DeclaredCommands(b.manifest)
+	if err != nil {
+		return err
+	}
+	for _, command := range commands {
+		bundle, err := b.bundle(command.Artifact)
+		if err != nil {
+			return err
+		}
+		b.add(rolemanifest.Agent, entry.Entry{
+			Command:   bundle.PayloadRoot + "/" + bundle.Identity + "/" + command.Executable,
+			Arguments: command.Arguments,
+			RunAs:     command.RunAs,
+			Note:      fmt.Sprintf("%s It runs as the %s account, so the component's own permissions bound it.", command.Reason, command.RunAs),
+		})
 	}
 	return nil
 }

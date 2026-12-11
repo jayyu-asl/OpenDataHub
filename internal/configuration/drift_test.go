@@ -2,21 +2,13 @@ package configuration_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
-	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/configuration"
-	"github.com/jayyu-asl/OpenDataHub/internal/definition"
-	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
-	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
-	"github.com/jayyu-asl/OpenDataHub/internal/operation"
-	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
-	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
-	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
-	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
@@ -27,92 +19,12 @@ const (
 	driftRestoreKind   = "configuration_drift_restore"
 )
 
-type driftRoute struct {
-	content map[string]string
-	asked   [][]string
-	written []string
-	keep    bool
-}
-
-func (r *driftRoute) Run(_ context.Context, argv []string, stdin []byte) (sshroute.Result, error) {
-	r.asked = append(r.asked, argv)
-	switch argv[0] {
-	case ddPath:
-		path := strings.TrimPrefix(argv[1], "of=")
-		r.content[path] = string(stdin)
-		r.written = append(r.written, path)
-		return sshroute.Result{}, nil
-	case catPath:
-		return sshroute.Result{Stdout: r.content[argv[1]]}, nil
-	case sudoPath:
-		if len(argv) > 3 && argv[2] == installPath && r.keep {
-			staged, destination := argv[len(argv)-2], argv[len(argv)-1]
-			r.content[destination] = r.content[staged]
-		}
-		return sshroute.Result{}, nil
-	}
-	return sshroute.Result{}, nil
-}
-
-func (r *driftRoute) Close() error { return nil }
-
-type drifting struct {
-	service  *configuration.Service
-	attempts *attempt.Manager
-	route    *driftRoute
-}
-
-func newDrifting(t *testing.T, db *store.DB) drifting {
+func newDrifting(t *testing.T, db *store.DB) placing {
 	t.Helper()
-
-	manifest, err := rolemanifest.Load(roleManifestPath, roleSchemaPath)
-	if err != nil {
-		t.Fatalf("load the role manifest: %v", err)
-	}
-	pinned, err := distribution.Load(distributionManifestPath, distributionSchemaPath)
-	if err != nil {
-		t.Fatalf("load the pinned distribution: %v", err)
-	}
-	emitted, err := privilege.Emit(manifest, privilege.DistributionResolver(pinned))
-	if err != nil {
-		t.Fatalf("emit the shared lists: %v", err)
-	}
-	registry, err := definition.LoadAll(definitionsDir, definitionSchema)
-	if err != nil {
-		t.Fatalf("load the shipped definitions: %v", err)
-	}
-	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: stubEpoch{}, Derivation: privilege.NewDerivation(manifest)})
-	if err != nil {
-		t.Fatalf("build the attempt engine: %v", err)
-	}
-	operations, err := operation.New(operation.Options{DB: db, Epoch: stubEpoch{}, Attempts: attempts, Derivation: privilege.NewDerivation(manifest)})
-	if err != nil {
-		t.Fatalf("build the operation service: %v", err)
-	}
-	hosts, err := inventory.New(inventory.Options{DB: db, Epoch: stubEpoch{}})
-	if err != nil {
-		t.Fatalf("build the inventory service: %v", err)
-	}
-	route := &driftRoute{content: map[string]string{}, keep: true}
-	service, err := configuration.New(configuration.Options{
-		DB:             db,
-		Definitions:    registry,
-		DefinitionRoot: definitionsDir,
-		Operations:     operations,
-		Attempts:       attempts,
-		Inventory:      hosts,
-		Manifest:       &manifest,
-		Emitted:        emitted,
-		OpenRoute:      func(context.Context, inventory.Host) (steprun.Route, error) { return route, nil },
-		Epoch:          stubEpoch{},
-	})
-	if err != nil {
-		t.Fatalf("build the configuration service: %v", err)
-	}
-	return drifting{service: service, attempts: attempts, route: route}
+	return newPlacing(t, db, nil)
 }
 
-func distributed(t *testing.T, fixture drifting, key string) configuration.Change {
+func distributed(t *testing.T, fixture placing, key string) configuration.Change {
 	t.Helper()
 
 	change, err := submitChange(t, fixture.service, key, zookeeperBaseline(), nil)
@@ -136,7 +48,7 @@ func distributed(t *testing.T, fixture drifting, key string) configuration.Chang
 	return change
 }
 
-func verifyDrift(t *testing.T, fixture drifting) configuration.DriftReport {
+func verifyDrift(t *testing.T, fixture placing) configuration.DriftReport {
 	t.Helper()
 
 	report, err := fixture.service.Verify(context.Background(), configuration.VerifyInput{
@@ -152,7 +64,7 @@ func verifyDrift(t *testing.T, fixture drifting) configuration.DriftReport {
 	return report
 }
 
-func openDrift(t *testing.T, fixture drifting) configuration.Drift {
+func openDrift(t *testing.T, fixture placing) configuration.Drift {
 	t.Helper()
 
 	drifts, err := fixture.service.Drifts(context.Background(), testCluster, "zookeeper", zookeeperRole)
@@ -207,7 +119,7 @@ func TestAHandEditedFileIsDriftOnDemandAndTheStatesReadNoEffectiveDigestWhileThe
 		}
 
 		handEdit := "clientPort=9999\n"
-		fixture.route.content[zooConfigPath] = handEdit
+		fixture.setEvery(zooConfigPath, handEdit)
 
 		report := verifyDrift(t, fixture)
 		if report.DriftedFiles != 3 || len(report.Instances) != 3 {
@@ -248,7 +160,9 @@ func TestADistributionTheHostDoesNotKeepIsDriftForTheVerificationTheDistribution
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		fixture := newDrifting(t, db)
 		placeVoters(t, db, zkHostA, zkHostB, zkHostC)
-		fixture.route.keep = false
+		for _, host := range fixture.voters() {
+			host.keep = false
+		}
 
 		distributed(t, fixture, "first")
 
@@ -268,10 +182,10 @@ func TestARestoreWithoutApprovalIsRefusedAndChangesNothing(t *testing.T) {
 		placeVoters(t, db, zkHostA, zkHostB, zkHostC)
 		distributed(t, fixture, "first")
 		handEdit := "clientPort=9999\n"
-		fixture.route.content[zooConfigPath] = handEdit
+		fixture.setEvery(zooConfigPath, handEdit)
 		verifyDrift(t, fixture)
 		drift := openDrift(t, fixture)
-		written := len(fixture.route.written)
+		written := len(fixture.host(zkHostA).writtenPaths())
 
 		_, err := fixture.service.Restore(context.Background(), configuration.RestoreInput{
 			Cluster:        testCluster,
@@ -284,10 +198,10 @@ func TestARestoreWithoutApprovalIsRefusedAndChangesNothing(t *testing.T) {
 		})
 		requireRefused(t, err, configuration.ReasonApprovalRequired)
 
-		if fixture.route.content[zooConfigPath] != handEdit {
+		if fixture.host(zkHostA).content(zooConfigPath) != handEdit {
 			t.Fatal("the refused restore overwrote the hand-edited file")
 		}
-		if len(fixture.route.written) != written {
+		if len(fixture.host(zkHostA).writtenPaths()) != written {
 			t.Fatal("the refused restore wrote to the host")
 		}
 		if count(t, db, "SELECT count(*) FROM operation WHERE kind = ?", driftRestoreKind) != 0 {
@@ -307,7 +221,7 @@ func TestAnApprovedRestoreWritesTheApprovedDigestBackWithItsOwnOperationAndAudit
 		fixture := newDrifting(t, db)
 		placeVoters(t, db, zkHostA, zkHostB, zkHostC)
 		change := distributed(t, fixture, "first")
-		fixture.route.content[zooConfigPath] = "clientPort=9999\n"
+		fixture.host(zkHostA).set(zooConfigPath, "clientPort=9999\n")
 		verifyDrift(t, fixture)
 		drift := openDrift(t, fixture)
 
@@ -331,8 +245,8 @@ func TestAnApprovedRestoreWritesTheApprovedDigestBackWithItsOwnOperationAndAudit
 		if restored.Restored.State != configuration.DriftRestored {
 			t.Fatalf("restored = %+v, want the drift recorded as restored", restored.Restored)
 		}
-		if restored.Restored.ApprovedBy != testActor || restored.Restored.ApprovedAt == nil || restored.Restored.RestoredAt == nil {
-			t.Fatalf("restored = %+v, want the approval attributed to the actor", restored.Restored)
+		if restored.Restored.ConfirmedBy != testActor || restored.Restored.ConfirmedAt == nil || restored.Restored.RestoredAt == nil {
+			t.Fatalf("restored = %+v, want the confirmation attributed to the operator", restored.Restored)
 		}
 		if restored.Restored.RestoreOperation == "" || restored.OperationID != restored.Restored.RestoreOperation {
 			t.Fatalf("restored = %+v, want its own operation", restored.Restored)
@@ -343,7 +257,7 @@ func TestAnApprovedRestoreWritesTheApprovedDigestBackWithItsOwnOperationAndAudit
 		if restored.Report.DriftedFiles != 0 {
 			t.Fatalf("report = %+v, want the restore re-observed as settled", restored.Report)
 		}
-		if fixture.route.content[zooConfigPath] != approvedFile(t, change, "zk1").Content {
+		if fixture.host(zkHostA).content(zooConfigPath) != approvedFile(t, change, "zk1").Content {
 			t.Fatal("the approved restore did not write the approved content back")
 		}
 		if count(t, db, "SELECT count(*) FROM management_audit WHERE action = ? AND actor = ? AND object_id = ?", driftRestoreAction, testActor, drift.DriftID) != 1 {
@@ -387,9 +301,9 @@ func TestALaterDistributionRefusesWhileDriftIsOpen(t *testing.T) {
 		placeVoters(t, db, zkHostA, zkHostB, zkHostC)
 		change := distributed(t, fixture, "first")
 		handEdit := "clientPort=9999\n"
-		fixture.route.content[zooConfigPath] = handEdit
+		fixture.setEvery(zooConfigPath, handEdit)
 		verifyDrift(t, fixture)
-		written := len(fixture.route.written)
+		written := len(fixture.host(zkHostA).writtenPaths())
 
 		_, err := fixture.service.Distribute(context.Background(), configuration.DistributeInput{
 			Cluster:    testCluster,
@@ -401,14 +315,135 @@ func TestALaterDistributionRefusesWhileDriftIsOpen(t *testing.T) {
 		})
 		requireRefused(t, err, configuration.ReasonDriftPending)
 
-		if len(fixture.route.written) != written {
+		if len(fixture.host(zkHostA).writtenPaths()) != written {
 			t.Fatal("the refused distribution wrote to the host")
 		}
-		if fixture.route.content[zooConfigPath] != handEdit {
+		if fixture.host(zkHostA).content(zooConfigPath) != handEdit {
 			t.Fatal("the refused distribution overwrote the deliberate intervention")
 		}
 		if strings.TrimSpace(openDrift(t, fixture).DriftID) == "" {
 			t.Fatal("the refused distribution closed the drift")
+		}
+	})
+}
+
+func renameHost(t *testing.T, db *store.DB, dnsName string, renamed string) {
+	t.Helper()
+
+	if _, err := db.SQL().ExecContext(context.Background(), db.Rebind("UPDATE host SET dns_name = ? WHERE dns_name = ?"), renamed, dnsName); err != nil {
+		t.Fatalf("rename the host %s to %s: %v", dnsName, renamed, err)
+	}
+}
+
+func TestARenamedHostKeepsItsDriftAndTheRestoreRecordsTheConfirmation(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		const renamed = "host-a-renamed.example"
+		fixture := newDrifting(t, db)
+		placeVoters(t, db, zkHostA, zkHostB, zkHostC)
+		change := distributed(t, fixture, "first")
+		fixture.setEvery(zooConfigPath, "clientPort=9999\n")
+		verifyDrift(t, fixture)
+		opened := openDrift(t, fixture)
+
+		renameHost(t, db, zkHostA, renamed)
+		fixture.rekey(zkHostA, renamed)
+
+		carried := openDrift(t, fixture)
+		if carried.DriftID != opened.DriftID || carried.ObservedDigest != opened.ObservedDigest {
+			t.Fatalf("drift after the rename = %+v, want the record the host kept", carried)
+		}
+		if carried.Host != renamed {
+			t.Fatalf("drift host = %q, want the host's current DNS name %q", carried.Host, renamed)
+		}
+
+		_, err := fixture.service.Distribute(context.Background(), configuration.DistributeInput{
+			Cluster:    testCluster,
+			Definition: "zookeeper",
+			Role:       zookeeperRole,
+			Version:    change.Version,
+			Actor:      testActor,
+			Effective:  testActor,
+		})
+		requireRefused(t, err, configuration.ReasonDriftPending)
+
+		restored, err := fixture.service.Restore(context.Background(), configuration.RestoreInput{
+			Cluster:                testCluster,
+			Definition:             "zookeeper",
+			Role:                   zookeeperRole,
+			DriftID:                carried.DriftID,
+			ApprovedObservedDigest: carried.ObservedDigest,
+			IdempotencyKey:         "restore-after-rename",
+			Actor:                  testActor,
+			Effective:              testActor,
+		})
+		if err != nil {
+			t.Fatalf("restore the drift of the renamed host: %v", err)
+		}
+		if restored.Restored.State != configuration.DriftRestored {
+			t.Fatalf("restored = %+v, want the drift recorded as restored", restored.Restored)
+		}
+		if restored.Restored.ConfirmedBy != testActor || restored.Restored.ConfirmedAt == nil {
+			t.Fatalf("restored = %+v, want the confirmation attributed to the operator who echoed the digest", restored.Restored)
+		}
+		if restored.Restored.ObservedDigest != restored.Restored.ExpectedDigest {
+			t.Fatalf("restored = %+v, want the confirmed digest back at the approved one", restored.Restored)
+		}
+		var approvedBy string
+		var approvedAt sql.NullTime
+		query := store.Bind(db.Engine(), "SELECT approved_by, approved_at FROM operation WHERE operation_id = ?")
+		if err := db.SQL().QueryRowContext(context.Background(), query, restored.OperationID).Scan(&approvedBy, &approvedAt); err != nil {
+			t.Fatalf("read the operation that approved the restoration: %v", err)
+		}
+		if approvedBy != testActor || !approvedAt.Valid {
+			t.Fatalf("operation approved_by/approved_at = %q/%v, want the submitter's approval at submission", approvedBy, approvedAt)
+		}
+	})
+}
+
+func TestAConfirmationTheHostNoLongerHoldsIsRefusedWithItsStableCode(t *testing.T) {
+	storetest.Both(t, func(t *testing.T, db *store.DB) {
+		fixture := newDrifting(t, db)
+		placeVoters(t, db, zkHostA, zkHostB, zkHostC)
+		distributed(t, fixture, "first")
+		fixture.setEvery(zooConfigPath, "clientPort=9999\n")
+		verifyDrift(t, fixture)
+		confirmed := openDrift(t, fixture)
+		written := len(fixture.host(zkHostA).writtenPaths())
+
+		fixture.setEvery(zooConfigPath, "clientPort=8888\n")
+
+		_, err := fixture.service.Restore(context.Background(), configuration.RestoreInput{
+			Cluster:                testCluster,
+			Definition:             "zookeeper",
+			Role:                   zookeeperRole,
+			DriftID:                confirmed.DriftID,
+			ApprovedObservedDigest: confirmed.ObservedDigest,
+			IdempotencyKey:         "restore-stale",
+			Actor:                  testActor,
+			Effective:              testActor,
+		})
+		requireRefused(t, err, configuration.ReasonApprovalStale)
+		var refusal *configuration.Refusal
+		if errors.As(err, &refusal) {
+			if refusal.Params["approved"] != confirmed.ObservedDigest || refusal.Params["observed"] == "" {
+				t.Fatalf("refusal params = %v, want the confirmed digest against the one the host now holds", refusal.Params)
+			}
+		}
+		if len(fixture.host(zkHostA).writtenPaths()) != written {
+			t.Fatal("the refused restore wrote to the host")
+		}
+		if count(t, db, "SELECT count(*) FROM operation WHERE kind = ?", driftRestoreKind) != 0 {
+			t.Fatal("the refused restore submitted an operation")
+		}
+		if count(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", driftRestoreAction) != 0 {
+			t.Fatal("the refused restore recorded an audit row that claims a change")
+		}
+		observed := openDrift(t, fixture)
+		if observed.State != configuration.DriftOpen {
+			t.Fatalf("drift = %+v, want the drift still open", observed)
+		}
+		if observed.ObservedDigest == confirmed.ObservedDigest {
+			t.Fatal("the stale confirmation did not record the digest the host now holds")
 		}
 	})
 }

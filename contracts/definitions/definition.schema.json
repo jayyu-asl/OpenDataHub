@@ -549,6 +549,23 @@
         }
       }
     },
+    "readback": {
+      "description": "The command that reports what an actuator's effect left behind. It runs the actuator's own executable, as the role account, and carries the arguments verbatim, so the reported answer is the component's and both the acting command and the reporting one are reviewed in one place.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "arguments"
+      ],
+      "properties": {
+        "arguments": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/argument"
+          }
+        }
+      }
+    },
     "action": {
       "type": "object",
       "additionalProperties": false,
@@ -585,6 +602,9 @@
         },
         "actuator": {
           "$ref": "#/$defs/actuator"
+        },
+        "readback": {
+          "$ref": "#/$defs/readback"
         }
       }
     },

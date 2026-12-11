@@ -73,7 +73,7 @@ What the host has: the digest read back from the configuration file, together wi
 _Avoid_: Live configuration (when the process has not restarted yet), running configuration
 
 **Configuration Drift**:
-One configuration file of one Service Role Instance whose observed digest differs from the digest that change version distributed. It is recorded per instance and file with the expected and the observed digest, detected by every verification and on demand, and restored only by an explicit action that names the observed digest it approves, carries its own operation and its own audit record. A distribution refuses while drift is open.
+One configuration file of one Service Role Instance whose observed digest differs from the digest that change version distributed. It is recorded per instance and file with the expected and the observed digest, detected by every verification and on demand, and restored only by an explicit action that names the observed digest it confirms, carries its own operation and its own audit record. A distribution refuses while drift is open.
 _Avoid_: change (which is a recorded version), out of sync, config error
 
 **Pending Restart**:
@@ -241,11 +241,11 @@ The single privilege list of the manager account, generated from the role manife
 _Avoid_: per-host list, installer sudoers, the retired letter names ([ADR-0033](docs/adr/0033-the-two-host-accounts-are-the-manager-and-the-agent.md))
 
 **Agent's List**:
-The single privilege list of the agent account, generated from the role manifest and identical on every host of a Customer Deployment, granting routine unit control of data-plane and foundation roles and of the admitted actuator units.
+The single privilege list of the agent account, generated from the role manifest and identical on every host of a Customer Deployment, granting routine unit control of data-plane and foundation roles and of the admitted actuator units — the drain's stop among them, because it stops the declared role unit — and the component's own declared native readback, run as the role account its declaration names.
 _Avoid_: per-host list, agent sudoers, the retired letter names ([ADR-0033](docs/adr/0033-the-two-host-accounts-are-the-manager-and-the-agent.md))
 
 **Privilege Entry**:
-One literal command and argument vector a host account may run as root without a password, emitted from the role manifest into that account's list. The command the Agent executes is this entry, character for character.
+One literal command and argument vector a host account may run without a password, emitted from the role manifest into that account's list, as root unless the entry is the component's own command and names the role account as its run-as target. The command the Agent executes is this entry, character for character.
 _Avoid_: sudo rule, template, privileged helper
 
 **Effect Note**:

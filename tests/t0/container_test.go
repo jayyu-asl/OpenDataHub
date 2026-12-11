@@ -17,7 +17,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/jayyu-asl/OpenDataHub/internal/delivery"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
@@ -68,6 +68,12 @@ func buildT0Image(t *testing.T, tag string, dockerfile string, files map[string]
 func startT0Container(t *testing.T, image string, account string, arguments ...string) *t0Container {
 	t.Helper()
 
+	return startT0ContainerOn(t, image, account, verifyNetwork, arguments...)
+}
+
+func startT0ContainerOn(t *testing.T, image string, account, network string, arguments ...string) *t0Container {
+	t.Helper()
+
 	if !effect.Literal(account) {
 		t.Fatalf("the principal account %q is not a literal token", account)
 	}
@@ -79,7 +85,7 @@ func startT0Container(t *testing.T, image string, account string, arguments ...s
 	name := "odh-t0-" + fmt.Sprintf("%x", suffix)
 
 	run := append([]string{
-		"run", "-d", "--name", name, "--network", verifyNetwork,
+		"run", "-d", "--name", name, "--network", network,
 		"-v", staging + ":" + t0Artifacts,
 	}, arguments...)
 	run = append(run, image, "sleep", "infinity")
@@ -144,13 +150,13 @@ func (c *t0Container) Run(ctx context.Context, argv []string, stdin []byte) (ssh
 	return c.exec(ctx, c.account, stdin, argv)
 }
 
-func (c *t0Container) run(ctx context.Context, path string, arguments ...string) (string, string, error) {
-	result, err := c.exec(ctx, c.account, nil, append([]string{path}, arguments...))
+func (c *t0Container) run(ctx context.Context, stdin []byte, path string, arguments ...string) (string, string, error) {
+	result, err := c.exec(ctx, c.account, stdin, append([]string{path}, arguments...))
 	if err != nil {
 		return "", "", err
 	}
 	if result.ExitCode != 0 {
-		return result.Stdout, result.Stderr, fmt.Errorf("exit status %d", result.ExitCode)
+		return result.Stdout, result.Stderr, agentclient.Exit{Status: int32(result.ExitCode)}
 	}
 	return result.Stdout, result.Stderr, nil
 }
@@ -159,13 +165,6 @@ func (c *t0Container) Close() error { return nil }
 
 func (c *t0Container) rolePreparationDialer() roleprep.Dialer {
 	return func(_ context.Context, target sshroute.Target) (roleprep.Route, error) {
-		c.addressed(target)
-		return c, nil
-	}
-}
-
-func (c *t0Container) deliveryDialer() delivery.Dialer {
-	return func(_ context.Context, target sshroute.Target) (delivery.Route, error) {
 		c.addressed(target)
 		return c, nil
 	}

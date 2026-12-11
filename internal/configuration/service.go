@@ -12,15 +12,14 @@ import (
 	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
-	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
-	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -41,6 +40,17 @@ type EpochAuthority interface {
 
 type ObservationBinder func(ctx context.Context, identity definition.Identity, service, role, instance string, host inventory.Host) (adapter.Observation, error)
 
+type TargetRequest struct {
+	Cluster       string
+	Host          inventory.Host
+	Operation     string
+	Actor         string
+	Effective     string
+	CorrelationID string
+}
+
+type TargetBinder func(ctx context.Context, request TargetRequest) (adapter.Target, error)
+
 type Options struct {
 	DB             *store.DB
 	Definitions    definition.Registry
@@ -49,11 +59,7 @@ type Options struct {
 	Attempts       *attempt.Manager
 	Inventory      *inventory.Service
 	Manifest       *rolemanifest.Manifest
-	Emitted        privilege.Emitted
-	OpenRoute      func(ctx context.Context, host inventory.Host) (steprun.Route, error)
-	Dial           steprun.Dialer
-	SSHKeyPath     string
-	Port           int
+	Target         TargetBinder
 	Observation    ObservationBinder
 	Epoch          EpochAuthority
 	Now            func() time.Time
@@ -68,12 +74,7 @@ type Service struct {
 	attempts       *attempt.Manager
 	inventory      *inventory.Service
 	manifest       *rolemanifest.Manifest
-	list           privilege.List
-	open           func(ctx context.Context, host inventory.Host) (steprun.Route, error)
-	dial           steprun.Dialer
-	sshKeyPath     string
-	port           int
-	managerAccount string
+	target         TargetBinder
 	observation    ObservationBinder
 	epoch          EpochAuthority
 	now            func() time.Time
@@ -92,20 +93,10 @@ func New(opts Options) (*Service, error) {
 		attempts:       opts.Attempts,
 		inventory:      opts.Inventory,
 		manifest:       opts.Manifest,
-		list:           listOf(opts.Emitted),
-		dial:           opts.Dial,
-		sshKeyPath:     opts.SSHKeyPath,
-		port:           opts.Port,
+		target:         opts.Target,
 		observation:    opts.Observation,
 		epoch:          opts.Epoch,
 		now:            opts.Now,
-	}
-	if opts.Manifest != nil {
-		service.managerAccount = opts.Manifest.Accounts[rolemanifest.Manager].Name
-	}
-	service.open = opts.OpenRoute
-	if service.open == nil {
-		service.open = service.openRoute
 	}
 	if service.now == nil {
 		service.now = func() time.Time { return time.Now().UTC() }
@@ -288,6 +279,10 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
+type rowQueryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 func (s *Service) scanChange(ctx context.Context, query string, args ...any) (Change, error) {
 	return scanChangeRow(s.db.SQL().QueryRowContext(ctx, query, args...))
 }
@@ -386,7 +381,7 @@ func (s *Service) prepare(ctx context.Context, input PreviewInput) (prepared, er
 }
 
 func (s *Service) placement(ctx context.Context, cluster string, role string) ([]Instance, error) {
-	query := store.Bind(s.engine, `SELECT i.instance, h.dns_name FROM host_intended_role i JOIN host h ON h.host_id = i.host_id
+	query := store.Bind(s.engine, `SELECT i.instance, h.host_id, h.dns_name FROM host_intended_role i JOIN host h ON h.host_id = i.host_id
 WHERE h.cluster_name = ? AND i.role = ? ORDER BY h.dns_name, i.instance`)
 	rows, err := s.db.SQL().QueryContext(ctx, query, cluster, role)
 	if err != nil {
@@ -397,7 +392,7 @@ WHERE h.cluster_name = ? AND i.role = ? ORDER BY h.dns_name, i.instance`)
 	instances := make([]Instance, 0)
 	for rows.Next() {
 		var instance Instance
-		if err := rows.Scan(&instance.Instance, &instance.Host); err != nil {
+		if err := rows.Scan(&instance.Instance, &instance.HostID, &instance.Host); err != nil {
 			return nil, fmt.Errorf("configuration: cannot read a placement: %w", err)
 		}
 		instances = append(instances, instance)
@@ -406,6 +401,19 @@ WHERE h.cluster_name = ? AND i.role = ? ORDER BY h.dns_name, i.instance`)
 		return nil, fmt.Errorf("configuration: cannot read the placement: %w", err)
 	}
 	return instances, nil
+}
+
+func (s *Service) hostIdentity(ctx context.Context, queryer rowQueryer, cluster string, dnsName string) (string, error) {
+	query := store.Bind(s.engine, `SELECT host_id FROM host WHERE cluster_name = ? AND dns_name = ?`)
+	var hostID string
+	err := queryer.QueryRowContext(ctx, query, cluster, dnsName).Scan(&hostID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", api.Deny(api.CodePreconditionFailed, map[string]string{"reason": ReasonHostNotPlaced, "host": dnsName})
+	}
+	if err != nil {
+		return "", fmt.Errorf("configuration: cannot read the host identity: %w", err)
+	}
+	return hostID, nil
 }
 
 func (s *Service) RenderedValues(ctx context.Context, cluster string, definitionID string, role string) (map[string]map[string]string, error) {
@@ -589,15 +597,14 @@ func newID() string {
 	return changePrefix + "-" + hex.EncodeToString(buffer[:])
 }
 
+func placementLabel() string {
+	return OperationPlacement + "/" + newID()
+}
+
 func refusalOf(err error) error {
 	var refused *definition.Refusal
 	if errors.As(err, &refused) {
 		return &Refusal{Reason: refused.Code, Key: refused.Field, Params: refused.Params}
 	}
 	return err
-}
-
-func listOf(emitted privilege.Emitted) privilege.List {
-	list, _ := emitted.List(rolemanifest.Manager)
-	return list
 }

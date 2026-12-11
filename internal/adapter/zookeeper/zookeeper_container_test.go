@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/definition"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
+	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 )
 
@@ -29,6 +31,8 @@ const (
 	payloadRoot           = "/opt/zookeeper"
 	instanceRoot          = "/srv"
 	configurationRelative = "/etc/zookeeper/zookeeper-voter/conf"
+	zookeeperAccount      = "odh-zookeeper"
+	startVerb             = "start"
 )
 
 type container struct {
@@ -38,11 +42,66 @@ type container struct {
 type containerTarget struct {
 	container string
 	commands  []string
+	unitRuns  []string
+	accounts  map[string]string
+	actuators map[string][]string
+}
+
+func componentAccounts(t *testing.T) map[string]string {
+	t.Helper()
+
+	manifest, err := rolemanifest.Load("../../../contracts/roles/starter-set.json", "../../../contracts/roles/role-manifest.schema.json")
+	if err != nil {
+		t.Fatalf("load the role manifest: %v", err)
+	}
+	commands, err := privilege.DeclaredCommands(manifest)
+	if err != nil {
+		t.Fatalf("derive the component commands the role manifest declares: %v", err)
+	}
+	accounts := map[string]string{}
+	for _, command := range commands {
+		if command.Artifact != zookeeper.Artifact {
+			continue
+		}
+		accounts[path.Base(command.Executable)+" "+strings.Join(command.Arguments, " ")] = command.RunAs
+	}
+	return accounts
+}
+
+func actuatorCommands(t *testing.T) map[string][]string {
+	t.Helper()
+
+	manifest, err := rolemanifest.Load("../../../contracts/roles/starter-set.json", "../../../contracts/roles/role-manifest.schema.json")
+	if err != nil {
+		t.Fatalf("load the role manifest: %v", err)
+	}
+	commands := map[string][]string{}
+	for _, action := range manifest.NativeActions {
+		if action.Artifact != zookeeper.Artifact {
+			continue
+		}
+		for _, instance := range action.Instances {
+			argv := []string{payloadRoot + "/" + action.Executable}
+			commands[action.ActuatorUnitName(instance)] = append(argv, action.ArgumentsFor(instance)...)
+		}
+	}
+	return commands
 }
 
 func (t *containerTarget) Run(ctx context.Context, argv []string, stdin []byte) (adapter.Result, error) {
 	t.commands = append(t.commands, strings.Join(argv, " "))
-	arguments := append([]string{"exec", "-i", t.container}, argv...)
+	if len(argv) == 3 && argv[0] == entry.SystemctlPath && argv[1] == startVerb {
+		if unit, declared := t.actuators[argv[2]]; declared {
+			t.unitRuns = append(t.unitRuns, strings.Join(unit, " "))
+			issued := append([]string{"/usr/sbin/runuser", "-u", zookeeperAccount, "--"}, unit...)
+			return run(ctx, stdin, append([]string{"exec", "-i", t.container}, issued...)...)
+		}
+	}
+	issued := argv
+	if account, declared := t.accounts[path.Base(argv[0])+" "+strings.Join(argv[1:], " ")]; declared {
+		issued = append([]string{"/usr/sbin/runuser", "-u", account, "--"}, argv...)
+	}
+	arguments := append([]string{"exec", "-i", t.container}, issued...)
 	return run(ctx, stdin, arguments...)
 }
 
@@ -195,7 +254,7 @@ func TestTheNativeActionRunsAsTheZooKeeperAccountAndTheEnsembleReportsTheQuota(t
 	c.start(t, "2")
 	c.start(t, "3")
 	a := newAdapter(t)
-	target := &containerTarget{container: c.name}
+	target := &containerTarget{container: c.name, accounts: componentAccounts(t), actuators: actuatorCommands(t)}
 
 	action := adapter.ActionRequest{
 		Request: request(adapter.OperationObserve, "zk1", nil),
@@ -224,8 +283,35 @@ func TestTheNativeActionRunsAsTheZooKeeperAccountAndTheEnsembleReportsTheQuota(t
 	if !strings.Contains(answer.Stdout+answer.Stderr, "count=1000") {
 		t.Fatalf("listquota does not show the quota the actuator set: %s%s", answer.Stdout, answer.Stderr)
 	}
-	if !strings.Contains(strings.Join(target.commands, "\n"), "runuser -u odh-zookeeper -- "+payloadRoot+"/bin/zkCli.sh -server 127.0.0.1:2181 setquota -n 1000 /") {
-		t.Fatalf("the literal command did not run as odh-zookeeper: %v", target.commands)
+	issued := strings.Join(target.commands, "\n")
+	for _, line := range []string{
+		entry.SystemctlPath + " " + startVerb + " odh-zookeeper-actuator-zookeeper-setquota@zk1.service",
+		payloadRoot + "/bin/zkCli.sh -server 127.0.0.1:2181 listquota /zookeeper",
+	} {
+		if !strings.Contains(issued, line) {
+			t.Fatalf("the adapter did not issue the literal command %q: %v", line, target.commands)
+		}
+	}
+	if ran := strings.Join(target.unitRuns, "\n"); !strings.Contains(ran, payloadRoot+"/bin/zkCli.sh -server 127.0.0.1:2181 setquota -n 1000 /zookeeper") {
+		t.Fatalf("the actuator unit did not run its declared command: %v", target.unitRuns)
+	}
+	for _, named := range []string{"runuser", "-u "} {
+		if strings.Contains(issued, named) {
+			t.Fatalf("the adapter named %q in a command, which the entry carries instead: %v", named, target.commands)
+		}
+	}
+	for _, command := range target.commands {
+		for _, field := range strings.Fields(command) {
+			if field == zookeeperAccount {
+				t.Fatalf("the adapter named the account %q as a run-as in %q, which the entry carries instead", zookeeperAccount, command)
+			}
+		}
+	}
+	if account := target.accounts["zkCli.sh -server 127.0.0.1:2181 listquota /zookeeper"]; account != zookeeperAccount {
+		t.Fatalf("the readback entry runs as %q, want the ZooKeeper role account", account)
+	}
+	if reading.Stdout == nil || !strings.Contains(string(reading.Stdout), "count=1000") {
+		t.Fatalf("the action's answer = %q, want the ensemble's own listquota answer", reading.Stdout)
 	}
 
 	c.write(t, instanceRoot+"/zk1"+configurationRelative+"/zoo.cfg", strings.Replace(zooConfiguration("1"), "clientPort=2181", "clientPort=2182", 1))
@@ -236,7 +322,7 @@ func TestTheNativeActionRunsAsTheZooKeeperAccountAndTheEnsembleReportsTheQuota(t
 		t.Fatalf("a rendered clientPort other than 2181 = %v, want %s", refused, zookeeper.CodeActionPortNotLiteral)
 	}
 	for _, command := range target.commands[ran:] {
-		if strings.Contains(command, "zkCli.sh") {
+		if strings.Contains(command, "zkCli.sh") || strings.Contains(command, entry.SystemctlPath) {
 			t.Fatalf("the refused action still ran %q, want nothing before the actuator starts", command)
 		}
 	}

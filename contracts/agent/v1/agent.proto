@@ -27,12 +27,15 @@ enum EffectKind {
   EFFECT_KIND_PROBE = 6;
   EFFECT_KIND_PATRONI_CALL = 7;
   EFFECT_KIND_PRIVILEGE_LIST = 8;
+  EFFECT_KIND_RUN_COMMAND = 9;
 }
 
 message Effect {
   EffectKind kind = 1;
   string unit = 2;
   string target = 3;
+  repeated string argv = 4;
+  bytes stdin = 5;
 }
 
 message EnrollRequest {
@@ -151,6 +154,11 @@ message ResultRequest {
   string command = 11;
   string missing_list = 12;
   repeated string effective_privileges = 13;
+  int32 exit_status = 14;
+  bytes stdout = 15;
+  bytes stderr = 16;
+  bool stdout_truncated = 17;
+  bool stderr_truncated = 18;
 }
 
 message ResultResponse {

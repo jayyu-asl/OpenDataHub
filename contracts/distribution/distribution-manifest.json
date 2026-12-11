@@ -345,17 +345,17 @@
         "id": "zookeeper",
         "major": 1
       },
-      "document": "sha256:5d5972a4f51407bd1e62a3f1975a72138a934631c552324049eec28f29b6253e"
+      "document": "sha256:a278c3fe501cf9db3018b81cf00bcdd4bca6b5b6e407398491a8d978cfc8ef91"
     }
   ],
   "placed_documents": [
     {
       "id": "role-manifest",
-      "digest": "sha256:58fd13b55ed2bbfc4621c875711e443f30c5cf98d1ef9c45afaadb73baec2e51"
+      "digest": "sha256:8fba75e56241c66cfdc565fb7fd1865e5925a6ad33c20c45e6177d1685b909dc"
     },
     {
       "id": "role-manifest-schema",
-      "digest": "sha256:39304cf9892936d71bd1dbc4c0b10d142e2c1b85076d3dbc028417581eb71bd7"
+      "digest": "sha256:99788a1f67d25e2e762462903c0587c28be08e4a106e84125ffdb9b3f02f80dc"
     }
   ]
 }

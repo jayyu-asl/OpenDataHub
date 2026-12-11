@@ -3,49 +3,39 @@ package delivery
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 
-	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
+	"github.com/jayyu-asl/OpenDataHub/internal/adapter"
+	"github.com/jayyu-asl/OpenDataHub/internal/agentcommand"
+	"github.com/jayyu-asl/OpenDataHub/internal/agenttarget"
+	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
-	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
-	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
 	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 )
 
 const (
-	germanDenial             = "sudo: Ein Passwort ist notwendig\n"
 	roleManifestPath         = "../../contracts/roles/starter-set.json"
 	roleSchemaPath           = "../../contracts/roles/role-manifest.schema.json"
 	distributionManifestPath = "../../contracts/distribution/distribution-manifest.json"
 	distributionSchemaPath   = "../../contracts/distribution/distribution-manifest.schema.json"
 )
 
-type installRoute struct {
-	attempt  sshroute.Result
-	probe    sshroute.Result
-	probeErr error
-	listing  string
-	asked    [][]string
+type scriptedTarget struct {
+	answer  adapter.Result
+	refusal error
+	asked   [][]string
 }
 
-func (r *installRoute) Run(_ context.Context, argv []string, _ []byte) (sshroute.Result, error) {
-	r.asked = append(r.asked, argv)
-	switch {
-	case len(argv) == 3 && argv[2] == "--list":
-		return sshroute.Result{Stdout: r.listing}, nil
-	case len(argv) > 3 && argv[2] == "-l" && argv[3] == "--":
-		return r.probe, r.probeErr
-	case argv[0] == rpmPath:
-		return sshroute.Result{ExitCode: 1}, nil
+func (t *scriptedTarget) Run(_ context.Context, argv []string, _ []byte) (adapter.Result, error) {
+	t.asked = append(t.asked, argv)
+	if t.refusal != nil {
+		return adapter.Result{}, t.refusal
 	}
-	return r.attempt, nil
+	return t.answer, nil
 }
-
-func (r *installRoute) Close() error { return nil }
 
 func TestTheOfflineInstallPlanCarriesTheDocumentsThePackagesAndThePayloadInOrder(t *testing.T) {
 	host := inventory.Host{DNSName: "node-a"}
@@ -74,80 +64,167 @@ func TestTheOfflineInstallPlanCarriesTheDocumentsThePackagesAndThePayloadInOrder
 	}
 }
 
-func TestALocalizedDenialOnTheOfflineInstallIsClassifiedByTheProbeAndNotBySudosText(t *testing.T) {
+func TestThePackagesStepReportsTheAgentsRefusalAndTheFailedCommandAsTheyAre(t *testing.T) {
 	manifest, err := rolemanifest.Load(roleManifestPath, roleSchemaPath)
 	if err != nil {
 		t.Fatalf("load the role manifest: %v", err)
 	}
-	pinned, err := distribution.Load(distributionManifestPath, distributionSchemaPath)
-	if err != nil {
-		t.Fatalf("load the pinned distribution: %v", err)
-	}
-	emitted, err := privilege.Emit(manifest, privilege.DistributionResolver(pinned))
-	if err != nil {
-		t.Fatalf("emit the shared lists: %v", err)
-	}
-	list, declared := emitted.List(rolemanifest.Manager)
-	if !declared {
-		t.Fatal("the emitted lists carry no manager's list")
-	}
 
 	host := inventory.Host{DNSName: "node-a", IntendedRoles: []inventory.IntendedRole{{Role: "namenode", Instance: "nn1"}}}
 	packages := declaredPackages(manifest, host.IntendedRoles)
-	command := entry.Entry{
+	install := entry.Entry{
 		Command: entry.DnfPath,
 		Arguments: append([]string{
 			"-y", disablerepoAll, enablerepo + manifest.OfflineRepository, installVerb,
 		}, packages...),
 	}
-	if !list.Admits(command.Text()) {
-		t.Fatalf("the manager's list does not admit %q", command.Text())
-	}
-	listing := "User odh-manager may run the following commands on node-a:\n    (root) NOPASSWD: " + command.Text() + "\n"
+	query := []string{rpmPath, queryArgument, packages[0]}
 
 	cases := []struct {
-		name     string
-		probe    sshroute.Result
-		probeErr error
-		want     string
+		name    string
+		target  *scriptedTarget
+		refusal steprun.Result
 	}{
-		{name: "the probe is refused", probe: sshroute.Result{ExitCode: 1}, want: effect.RefusalPolicyRefused},
-		{name: "the probe permits the entry", probe: sshroute.Result{ExitCode: 0}, want: effect.RefusalCommandFailed},
-		{name: "the probe cannot answer", probeErr: errors.New("sshroute: the remote command did not start"), want: effect.RefusalCommandFailed},
+		{
+			name:    "the agent refuses the install",
+			target:  &scriptedTarget{refusal: &adapter.PolicyRefusal{Command: install.Text(), List: "odh-agent"}},
+			refusal: steprun.Result{RefusalKind: effect.RefusalPolicyRefused, Reason: ReasonEntryNotEmitted, Command: install.Text(), MissingList: "odh-agent"},
+		},
+		{
+			name:    "the agent cannot answer",
+			target:  &scriptedTarget{refusal: errors.New("agentcommand: command_unanswered")},
+			refusal: steprun.Result{RefusalKind: effect.RefusalCommandFailed, Reason: ReasonCommandFailed},
+		},
 	}
 	for _, item := range cases {
-		route := &installRoute{
-			attempt:  sshroute.Result{ExitCode: 1, Stderr: germanDenial},
-			probe:    item.probe,
-			probeErr: item.probeErr,
-			listing:  listing,
-		}
-		session := &session{service: &Service{manifest: manifest, list: list}, Runner: steprun.Runner{Route: route, List: list}, host: host}
+		item.target.answer = adapter.Result{ExitCode: 1}
+		step := &session{service: &Service{manifest: manifest}, target: item.target, host: host}
 
-		refusal := session.packages(context.Background())
-		if refusal.RefusalKind != item.want {
-			t.Fatalf("%s: refusal kind = %q, want %q", item.name, refusal.RefusalKind, item.want)
+		refusal := step.packages(context.Background())
+		if refusal.RefusalKind != item.refusal.RefusalKind || refusal.Reason != item.refusal.Reason {
+			t.Fatalf("%s: refusal = %+v, want %+v", item.name, refusal, item.refusal)
 		}
-		if item.want != effect.RefusalPolicyRefused {
-			continue
+		if refusal.Command != item.refusal.Command || refusal.MissingList != item.refusal.MissingList {
+			t.Fatalf("%s: refusal names %q and list %q, want %q and %q", item.name, refusal.Command, refusal.MissingList, item.refusal.Command, item.refusal.MissingList)
 		}
-		if refusal.Command != command.Text() || refusal.MissingList != list.Account {
-			t.Fatalf("%s: refusal names %q and list %q, want the attempted entry and the list it belongs to", item.name, refusal.Command, refusal.MissingList)
+		if !refusal.Stop {
+			t.Fatalf("%s: refusal does not stop the run", item.name)
 		}
-		if len(refusal.Missing) != 1 || refusal.Missing[0] != command.Text() {
-			t.Fatalf("%s: missing = %+v, want the attempted entry", item.name, refusal.Missing)
+		if len(item.target.asked) != 1 || !sameArgv(item.target.asked[0], query) {
+			t.Fatalf("%s: the target ran %v, want the one package query before anything else", item.name, item.target.asked)
 		}
-		probes := 0
-		for _, argv := range route.asked {
-			if len(argv) > 3 && argv[2] == "-l" && argv[3] == "--" {
-				probes++
-				if got := strings.Join(argv, " "); got != "/usr/bin/sudo -n -l -- "+command.Text() {
-					t.Fatalf("%s: the probe = %q", item.name, got)
-				}
+	}
+
+	packages_ := &packageTarget{}
+	step := &session{service: &Service{manifest: manifest}, target: packages_, host: host}
+	if result := step.packages(context.Background()); result.Outcome != effect.OutcomeObserved {
+		t.Fatalf("the packages step = %+v, want it observed once the agent answers", result)
+	}
+	runs := packages_.asked
+	if len(runs) != 3 {
+		t.Fatalf("the target ran %v, want the query, the install and the query again", runs)
+	}
+	if !sameArgv(runs[1], install.Argv()) || !sameArgv(runs[2], query) {
+		t.Fatalf("the target ran %v, want the plain install entry through the agent and the query after it", runs)
+	}
+
+	failingStep := &session{service: &Service{manifest: manifest}, target: &failingInstall{install: install.Argv()}, host: host}
+	if result := failingStep.packages(context.Background()); result.RefusalKind != effect.RefusalCommandFailed || result.Reason != ReasonCommandFailed {
+		t.Fatalf("a failed install entry = %+v, want the command failure", result)
+	}
+}
+
+type packageTarget struct {
+	installed bool
+	asked     [][]string
+}
+
+func (p *packageTarget) Run(_ context.Context, argv []string, _ []byte) (adapter.Result, error) {
+	p.asked = append(p.asked, argv)
+	if len(argv) == 3 && argv[1] == queryArgument {
+		if p.installed {
+			return adapter.Result{ExitCode: 0, Stdout: argv[2] + "-3.5.0-1.x86_64\n"}, nil
+		}
+		return adapter.Result{ExitCode: 1}, nil
+	}
+	p.installed = true
+	return adapter.Result{ExitCode: 0}, nil
+}
+
+type failingInstall struct {
+	install []string
+}
+
+func (f *failingInstall) Run(_ context.Context, argv []string, _ []byte) (adapter.Result, error) {
+	if sameArgv(argv, f.install) {
+		return adapter.Result{ExitCode: 4, Stderr: "Error: nothing to do\n"}, nil
+	}
+	return adapter.Result{ExitCode: 1}, nil
+}
+
+func sameArgv(got, want []string) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for index := range want {
+		if got[index] != want[index] {
+			return false
+		}
+	}
+	return true
+}
+
+func TestALocalizedDenialIsNotReadAsTheManagersVerdict(t *testing.T) {
+	step := &session{}
+	if reason := step.refusalOf(errors.New("sudo: Ein Passwort ist notwendig")).Reason; reason != ReasonCommandFailed {
+		t.Fatalf("reason = %q, want the command failure rather than a reading of sudo's text", reason)
+	}
+}
+
+type commandRecorder struct {
+	operations []string
+}
+
+func (r *commandRecorder) Run(_ context.Context, request agentcommand.Request) (adapter.Result, error) {
+	r.operations = append(r.operations, request.Operation)
+	return adapter.Result{}, nil
+}
+
+func TestEachTransitionRequestAndEachCommandInItCarriesItsOwnNumber(t *testing.T) {
+	commands := &commandRecorder{}
+	service := &Service{target: func(_ inventory.Host, label string, _ api.Principal, _ string) adapter.Target {
+		return agenttarget.New(agenttarget.Options{
+			Commands:  commands,
+			Scope:     "cluster-a",
+			Hostname:  "node-a",
+			Operation: label,
+			Actor:     "operator",
+		})
+	}}
+	host := inventory.Host{DNSName: "node-a"}
+	principal := api.Principal{Identity: "operator"}
+
+	for _, correlationID := range []string{"correlation-1", "correlation-2"} {
+		target := service.transitionTarget(host, "hadoop", StateVerified, principal, correlationID)
+		for range 2 {
+			if _, err := target.Run(context.Background(), []string{"/usr/bin/cat", "/etc/hadoop/namenode/conf/hdfs-site.xml"}, nil); err != nil {
+				t.Fatalf("run = %v", err)
 			}
 		}
-		if probes != 1 {
-			t.Fatalf("%s: probes = %d, want exactly one", item.name, probes)
+	}
+
+	want := []string{
+		"bundle/hadoop/verified/1/1",
+		"bundle/hadoop/verified/1/2",
+		"bundle/hadoop/verified/2/1",
+		"bundle/hadoop/verified/2/2",
+	}
+	if len(commands.operations) != len(want) {
+		t.Fatalf("operations = %v, want %v", commands.operations, want)
+	}
+	for index, operation := range want {
+		if commands.operations[index] != operation {
+			t.Fatalf("operation %d = %q, want %q", index, commands.operations[index], operation)
 		}
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
+	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 )
 
@@ -44,7 +45,7 @@ const (
 
 var ErrNotWired = errors.New("component: the inventory, attempt, operation or adapter service is not wired")
 
-type TargetBinder func(ctx context.Context, host inventory.Host) (adapter.Target, error)
+type TargetBinder func(ctx context.Context, host inventory.Host, operation string) (adapter.Target, error)
 
 type RenderedValues interface {
 	RenderedValues(ctx context.Context, cluster, definitionID, role string) (map[string]map[string]string, error)
@@ -132,6 +133,9 @@ type StepReport struct {
 	CommandDigest  string `json:"command_digest"`
 	Command        string `json:"command"`
 	MissingList    string `json:"missing_list"`
+	ExitStatus     int32  `json:"exit_status"`
+	Stdout         string `json:"stdout"`
+	Stderr         string `json:"stderr"`
 }
 
 type ActionRecord struct {
@@ -286,7 +290,7 @@ func (s *Service) Run(ctx context.Context, input RunInput) (RunReport, error) {
 	if s.target == nil {
 		return RunReport{}, api.Deny(api.CodeUnavailable, map[string]string{"reason": ReasonTargetUnbound})
 	}
-	target, err := s.target(ctx, found.host)
+	target, err := s.target(ctx, found.host, operationLabel(recorded.ID, string(operationOf(recorded.Plan))))
 	if err != nil {
 		return RunReport{}, err
 	}
@@ -357,7 +361,7 @@ func (s *Service) Observe(ctx context.Context, locator Locator) (adapter.Observa
 	if s.target == nil {
 		return adapter.Observation{}, api.Deny(api.CodeUnavailable, map[string]string{"reason": ReasonTargetUnbound})
 	}
-	target, err := s.target(ctx, found.host)
+	target, err := s.target(ctx, found.host, operationLabel("", string(adapter.OperationObserve)))
 	if err != nil {
 		return adapter.Observation{}, err
 	}
@@ -414,6 +418,9 @@ func (s *Service) advance(ctx context.Context, found deployment, target adapter.
 		report.ObservedState = reading.ObservedState
 		report.Satisfies = reading.Satisfies
 		report.EvidenceDigest = reading.EvidenceDigest
+		report.ExitStatus = reading.ExitStatus
+		report.Stdout = string(reading.Stdout)
+		report.Stderr = string(reading.Stderr)
 	} else {
 		report.Outcome = effect.OutcomeFailed
 		report.RefusalKind = refusal.kind
@@ -455,12 +462,13 @@ type refusal struct {
 func refusalOf(err error) *refusal {
 	var policy *adapter.PolicyRefusal
 	if errors.As(err, &policy) {
+		refused := steprun.PolicyRefused(policy)
 		return &refusal{
-			code:        effect.RefusalPolicyRefused,
-			kind:        effect.RefusalPolicyRefused,
+			code:        refused.RefusalKind,
+			kind:        refused.RefusalKind,
 			detail:      policy.Error(),
-			command:     policy.Command,
-			missingList: policy.List,
+			command:     refused.Command,
+			missingList: refused.MissingList,
 		}
 	}
 	var typed *adapter.Refusal
@@ -544,6 +552,13 @@ func TargetRef(service, host, instance string) string {
 	return service + refSeparator + host + refSeparator + instance
 }
 
+func operationLabel(operationID, step string) string {
+	if operationID == "" {
+		return step
+	}
+	return operationID + refSeparator + step
+}
+
 func declaresInstance(role definition.Role, instance string) bool {
 	if strings.TrimSpace(instance) == "" {
 		return false
@@ -594,7 +609,13 @@ func samePlan(recorded, declared operation.Plan) bool {
 	if recorded.Steps[0].Name != declared.Steps[0].Name || len(recorded.Steps[0].Targets) != 1 {
 		return false
 	}
-	return recorded.Steps[0].Targets[0] == declared.Steps[0].Targets[0]
+	return sameTarget(recorded.Steps[0].Targets[0], declared.Steps[0].Targets[0])
+}
+
+func sameTarget(recorded, declared operation.Target) bool {
+	return recorded.Ref == declared.Ref && recorded.DesiredState == declared.DesiredState &&
+		recorded.Probe == declared.Probe && recorded.EffectClass == declared.EffectClass &&
+		strings.Join(recorded.Command, " ") == strings.Join(declared.Command, " ") && recorded.Stdin == declared.Stdin
 }
 
 func (s *Service) deploy(ctx context.Context, locator Locator) (deployment, error) {
@@ -620,8 +641,9 @@ func (s *Service) deploy(ctx context.Context, locator Locator) (deployment, erro
 	if err != nil {
 		return deployment{}, unusable(err, ReasonAdapterUnusable, api.CodePreconditionFailed, identity)
 	}
+	role, _ := declaration.Role(locator.Role)
 
-	return deployment{locator: locator, declaration: declaration, selected: selected, host: host}, nil
+	return deployment{locator: locator, declaration: declaration, selected: selected, host: host, role: role}, nil
 }
 
 func (s *Service) host(ctx context.Context, cluster, hostID string) (inventory.Host, error) {

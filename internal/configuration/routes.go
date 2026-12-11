@@ -427,7 +427,7 @@ func Register(registry *api.Registry, service *Service) {
 		ID:         "distributeConfigurationChange",
 		Method:     http.MethodPost,
 		Path:       distributePath,
-		Summary:    "Distribute one recorded change through the manager account over the verified SSH route and record the file digests it placed, leaving the restart pending until it is observed",
+		Summary:    "Distribute one recorded change on the host by the Agent — staged under the role's staging path, installed to its declared literal destination and read back for its effective digest — and record the file digests it placed, leaving the restart pending until it is observed",
 		Tags:       []string{"configuration"},
 		Grant:      api.Grant{Verb: "write", Object: objectConfiguration},
 		ScopeParam: "cluster",
