@@ -8,8 +8,8 @@ engines: postgres, mysql
 what_it_proves: Two independent deployments with no shared Manager keep separate state: an action in one cluster succeeds only in its own deployment, a cross-scope read and a Manager-wide action in the other deployment are denied and audited in that deployment's chain, and each deployment lists only its own clusters, operations and audit entries.
 what_it_does_not_prove: Physical isolation or multi-tenant management: both deployments run on the same workstation and the same host, no network boundary, no separate customer organization, no promotion between deployment contexts and no isolation of the underlying storage.
 not_a_ledger_row: true
-recorded_at: 2026-12-03T23:49:46Z
-commit: ec9c1d343e5b4709e2945c46a1d71c0b25553890
+recorded_at: 2026-12-11T12:43:30Z
+commit: d57ed30e2de22163114e7030f69c98043aaf5eb9
 run: go test -count=1 -run TestT0SelfChecks/TWO-CL ./tests/t0
 
 ## Observed
