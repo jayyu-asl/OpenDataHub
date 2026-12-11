@@ -129,16 +129,8 @@ func runODH(t *testing.T, binary string, arguments []string) string {
 func separateConfig(t *testing.T, f *fixture) (string, net.Listener, net.Listener) {
 	t.Helper()
 
-	httpListener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen for the second manager: %v", err)
-	}
-	t.Cleanup(func() { _ = httpListener.Close() })
-	agentListener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen for the second manager's agent channel: %v", err)
-	}
-	t.Cleanup(func() { _ = agentListener.Close() })
+	httpListener := listen(t, "second manager")
+	agentListener := listen(t, "second manager's agent channel")
 	body := fmt.Sprintf(`listen: %q
 state_dir: %q
 database:

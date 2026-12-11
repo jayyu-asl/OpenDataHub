@@ -18,7 +18,7 @@ import (
 
 const engine = "docker"
 
-var run = sync.OnceValue(func() string {
+var runTag = sync.OnceValue(func() string {
 	suffix := make([]byte, 8)
 	if _, err := rand.Read(suffix); err != nil {
 		panic(err)
@@ -47,12 +47,8 @@ func (p Payload) Fetch(ctx context.Context, directory string) (string, error) {
 
 	path := filepath.Join(directory, p.Name)
 	if _, err := os.Stat(path); err == nil {
-		cached, err := digestOf(path)
-		if err != nil {
+		if err := p.verify(path); err != nil {
 			return "", err
-		}
-		if cached != p.Digest {
-			return "", fmt.Errorf("the cached %s has digest %s, want the pinned %s", path, cached, p.Digest)
 		}
 		return path, nil
 	}
@@ -74,13 +70,12 @@ func (p Payload) Fetch(ctx context.Context, directory string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.New()
-	_, err = io.Copy(io.MultiWriter(temporary, sum), response.Body)
+	_, err = io.Copy(temporary, response.Body)
 	if closeErr := temporary.Close(); err == nil {
 		err = closeErr
 	}
-	if err == nil && hex.EncodeToString(sum.Sum(nil)) != p.Digest {
-		err = fmt.Errorf("the payload source %s delivered digest %s, want the pinned %s", p.Source, hex.EncodeToString(sum.Sum(nil)), p.Digest)
+	if err == nil {
+		err = p.verify(temporary.Name())
 	}
 	if err != nil {
 		_ = os.Remove(temporary.Name())
@@ -91,6 +86,17 @@ func (p Payload) Fetch(ctx context.Context, directory string) (string, error) {
 		return "", err
 	}
 	return path, nil
+}
+
+func (p Payload) verify(path string) error {
+	found, err := digestOf(path)
+	if err != nil {
+		return err
+	}
+	if found != p.Digest {
+		return fmt.Errorf("the payload %s has digest %s, want the pinned %s", path, found, p.Digest)
+	}
+	return nil
 }
 
 func Build(t *testing.T, image string, dockerfile string, files map[string]string, payload ...Payload) string {
@@ -130,7 +136,7 @@ func Build(t *testing.T, image string, dockerfile string, files map[string]strin
 	}
 	defer release()
 
-	tag := image + ":" + run()
+	tag := image + ":" + runTag()
 	output, err := exec.Command(engine, "build", "--network", "host", "-t", tag, buildContext).CombinedOutput()
 	if err != nil {
 		t.Fatalf("the container gate could not build its image %s: %v\n%s", tag, err, output)

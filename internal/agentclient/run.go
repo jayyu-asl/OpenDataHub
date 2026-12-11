@@ -72,7 +72,7 @@ func Run(ctx context.Context, cfg agentconfig.Config, out io.Writer) error {
 	if err != nil {
 		return StartRefusal{Reason: "role_manifest: " + err.Error()}
 	}
-	executor := Executor{Admission: privilege.Admit(manifest), PatroniAddress: os.Getenv(PatroniAddressEnv)}
+	executor := Executor{Admission: privilege.Admit(manifest), PatroniAddress: os.Getenv(patroniAddressEnv)}
 
 	store, err := agentstore.Open(agentstore.Options{StateDir: cfg.StateDir, BufferEntries: cfg.BufferSize()})
 	if err != nil {

@@ -27,7 +27,7 @@ import (
 
 const (
 	patroniAddress    = "http://127.0.0.1:8008/patroni"
-	PatroniAddressEnv = "ODH_PATRONI_ADDRESS"
+	patroniAddressEnv = "ODH_PATRONI_ADDRESS"
 	commandTimeout    = 2 * time.Minute
 	patroniTimeout    = 10 * time.Second
 	observedLimit     = 200

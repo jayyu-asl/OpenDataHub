@@ -48,7 +48,7 @@ Single-context: one `GLOSSARY.md` at the repo root plus `docs/adr/`. See `docs/a
 
 ### Test environment
 
-Database-backed tests need `ODH_TEST_POSTGRES_DSN` and `ODH_TEST_MYSQL_DSN` pointing at PostgreSQL and MySQL instances you provide, plus `ODH_TEST_REQUIRE_DB=1` to turn skips into failures. Container-backed tests need a container engine on `PATH`; a gate that needs a container fails loudly when the container cannot be built or run and never skips.
+Database-backed tests need `ODH_TEST_POSTGRES_DSN` and `ODH_TEST_MYSQL_DSN` pointing at PostgreSQL and MySQL instances you provide, plus `ODH_TEST_REQUIRE_DB=1` to turn skips into failures. `scripts/with-test-db.sh` runs the gate against a throwaway PostgreSQL and MySQL pair that it removes when the run ends: it exports both DSNs and `ODH_TEST_REQUIRE_DB=1`, then runs `scripts/check.sh`, or the command you pass. Run the gate through it when you have no pair of your own. Container-backed tests need a container engine on `PATH`; a gate that needs a container fails loudly when the container cannot be built or run and never skips.
 
 A developer machine carries its own facts outside the repository: `docs/agents/test-environment.md` for database containers, ports, probe hazards and tool locations, `docs/agents/reference-clusters.md` for the read-only reference clusters and their CA. Read the one that exists before starting a container or calling a reference cluster; both are gitignored, so CI and a fresh clone have neither.
 

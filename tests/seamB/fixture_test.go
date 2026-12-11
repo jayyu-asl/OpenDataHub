@@ -99,16 +99,8 @@ func newFixture(t *testing.T, dsn string) *fixture {
 		t.Fatalf("write the trust anchor: %v", err)
 	}
 
-	httpListener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen for the manager: %v", err)
-	}
-	t.Cleanup(func() { _ = httpListener.Close() })
-	agentListener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen for the agent channel: %v", err)
-	}
-	t.Cleanup(func() { _ = agentListener.Close() })
+	httpListener := listen(t, "manager")
+	agentListener := listen(t, "agent channel")
 	httpAddress := httpListener.Addr().String()
 	agentAddress := agentListener.Addr().String()
 	_, agentPort, err := net.SplitHostPort(agentAddress)
@@ -270,6 +262,17 @@ heartbeat: 200ms
 		t.Fatalf("write the agent config: %v", err)
 	}
 	return path
+}
+
+func listen(t *testing.T, name string) net.Listener {
+	t.Helper()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen for the %s: %v", name, err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	return listener
 }
 
 type child struct {

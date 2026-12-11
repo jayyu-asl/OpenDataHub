@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
 	"github.com/jayyu-asl/OpenDataHub/internal/agentstore"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
@@ -60,7 +59,7 @@ func startPatroniStub(t *testing.T) *patroniStub {
 }
 
 func (s *patroniStub) environment() string {
-	return agentclient.PatroniAddressEnv + "=http://" + s.address + "/patroni"
+	return "ODH_PATRONI_ADDRESS=http://" + s.address + "/patroni"
 }
 
 func (s *patroniStub) count() int {
