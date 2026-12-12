@@ -17,6 +17,8 @@ import (
 const recoveryPassphrase = "a recovery passphrase only the operator holds"
 
 func TestARecoveredManagerTakesOneEpochAndTheEnrolledAgentReconnects(t *testing.T) {
+	t.Parallel()
+
 	controllerBinary := build(t, "controller")
 	agentBinary := build(t, "agent")
 	odhBinary := build(t, "odh")

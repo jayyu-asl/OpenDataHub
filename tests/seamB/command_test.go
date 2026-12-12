@@ -180,6 +180,8 @@ func deliverCommand(t *testing.T, f *fixture, db *store.DB, ready provisioned, e
 }
 
 func TestACommandTheManagerCannotDispatchIsRefusedBeforeAnythingIsRecorded(t *testing.T) {
+	t.Parallel()
+
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		_, ready, db := commandSeam(t, database)
 		service, err := agentcommand.New(agentcommand.Options{Operations: ready.operations, Attempts: ready.attempts})
@@ -205,6 +207,8 @@ func TestACommandTheManagerCannotDispatchIsRefusedBeforeAnythingIsRecorded(t *te
 }
 
 func TestTheManagerRunsTheAdmittedCommandThroughTheAgentAndRecordsItsOutput(t *testing.T) {
+	t.Parallel()
+
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f, ready, db := commandSeam(t, database)
 		host := &commandHost{
@@ -255,6 +259,8 @@ func TestTheManagerRunsTheAdmittedCommandThroughTheAgentAndRecordsItsOutput(t *t
 }
 
 func TestTheSameCommandUnderTheSameOperationIsOneRecordedCommand(t *testing.T) {
+	t.Parallel()
+
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f, ready, db := commandSeam(t, database)
 		host := &commandHost{answers: map[string]string{admittedLine: "stopped\n"}, failures: map[string]string{}, status: map[string]int32{}}
@@ -288,6 +294,8 @@ func TestTheSameCommandUnderTheSameOperationIsOneRecordedCommand(t *testing.T) {
 }
 
 func TestTheManagerReportsTheAgentsRefusalAndRunsNothingAgain(t *testing.T) {
+	t.Parallel()
+
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f, ready, db := commandSeam(t, database)
 		host := &commandHost{answers: map[string]string{}, failures: map[string]string{}, status: map[string]int32{}}
@@ -317,6 +325,8 @@ func TestTheManagerReportsTheAgentsRefusalAndRunsNothingAgain(t *testing.T) {
 }
 
 func TestAReadOnlyCommandRunsAsTheAgentsOwnAccountWithoutSudo(t *testing.T) {
+	t.Parallel()
+
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		f, ready, db := commandSeam(t, database)
 		host := &commandHost{answers: map[string]string{readOnlyCommand: "odh-agent\n"}, failures: map[string]string{}, status: map[string]int32{}}

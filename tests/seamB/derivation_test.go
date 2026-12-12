@@ -69,6 +69,8 @@ WHERE s.operation_id = ?`)
 }
 
 func TestAManagerDispatchedRoleEffectReachesTheAgentAsTheReviewedPrivilegeEntry(t *testing.T) {
+	t.Parallel()
+
 	controllerBinary := build(t, "controller")
 	agentBinary := build(t, "agent")
 
