@@ -112,6 +112,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, newID(t, "snp"), schemaCluster, legac
 }
 
 func TestALegacyDatabaseCarriesItsStateOntoTheHostIdentity(t *testing.T) {
+	t.Parallel()
+
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		db := database.Open(t)
 		ctx := context.Background()
