@@ -17,6 +17,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
+	"github.com/jayyu-asl/OpenDataHub/internal/coveragetest"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
@@ -56,7 +57,9 @@ func build(t *testing.T, name string) string {
 		packagePath = "./tests/seamB/testcontroller"
 	}
 	binary := filepath.Join(t.TempDir(), name)
-	command := exec.Command("go", "build", "-o", binary, packagePath)
+	arguments := append([]string{"build"}, coveragetest.BuildFlags()...)
+	arguments = append(arguments, "-o", binary, packagePath)
+	command := exec.Command("go", arguments...)
 	command.Dir = repositoryRoot(t)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("build %s: %v\n%s", name, err, output)
@@ -65,6 +68,8 @@ func build(t *testing.T, name string) string {
 }
 
 func TestAgentEnrollsAndReconnectsAcrossAManagerRestart(t *testing.T) {
+	t.Parallel()
+
 	controllerBinary := build(t, "controller")
 	agentBinary := build(t, "agent")
 
@@ -99,6 +104,7 @@ func TestAgentEnrollsAndReconnectsAcrossAManagerRestart(t *testing.T) {
 		agentConfig := f.agentConfig(t, hostName, publicKeyPath, agentDir)
 
 		enroll := exec.Command(agentBinary, "enroll", "--config", agentConfig, "--token", issued.Token)
+		enroll.Env = coveragetest.Environment(t, os.Environ())
 		if output, err := enroll.CombinedOutput(); err != nil {
 			t.Fatalf("agent enroll: %v\n%s", err, output)
 		}

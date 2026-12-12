@@ -95,7 +95,7 @@ func runPRIVA(t *testing.T) {
 	emitted, manifest, managersList, agentsList := t0Emitted(t)
 	accountA := manifest.Accounts[rolemanifest.Manager].Name
 	accountB := manifest.Accounts[rolemanifest.Agent].Name
-	image := containertest.Build(t, privaImage, t0SudoImage(accountA), nil)
+	image := containertest.Build(t, privaImage, t0SudoImage(containertest.Base(t), accountA), nil)
 
 	instance, declared := manifest.RoleInstance(privaRole, privaInstance)
 	if !declared {
@@ -116,12 +116,12 @@ func runPRIVA(t *testing.T) {
 		ctx := context.Background()
 		engine := string(db.Engine())
 		container := startT0Container(t, image, accountA)
-		container.installSudoers(managersList.Account, managersList.Sudoers)
-		container.installSudoers(agentsList.Account, agentsList.Sudoers)
-		if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {
+		installSudoers(t, container, managersList.Account, managersList.Sudoers)
+		installSudoers(t, container, agentsList.Account, agentsList.Sudoers)
+		if stdout, stderr, code := rootOf(t, container, "visudo", "-c"); code != 0 {
 			t.Fatalf("visudo refused the emitted lists: %d (%s%s)", code, stdout, stderr)
 		}
-		if installed := container.sudoersOf(accountB); installed != agentsList.Sudoers {
+		if installed := sudoersOf(t, container, accountB); installed != agentsList.Sudoers {
 			t.Fatalf("the installed list of %s is not the agent's list", accountB)
 		}
 
@@ -135,7 +135,7 @@ func runPRIVA(t *testing.T) {
 				Operations: parts.Operations,
 				Manifest:   manifest,
 				Emitted:    emitted,
-				Dial:       container.rolePreparationDialer(),
+				Dial:       container.dialer(),
 				SSHKeyPath: key,
 			})
 			if err != nil {
@@ -159,14 +159,14 @@ func runPRIVA(t *testing.T) {
 		}
 
 		home := manifest.Roots.Home + "/" + family.Account
-		if container.accountOf(family.Account) == "" {
+		if container.AccountOf(family.Account) == "" {
 			t.Fatalf("the admitted account %s was not created in the container", family.Account)
 		}
-		if state := container.state(home); state != privilege.DirectoryState(privilege.HomePlacement(family.Account, family.Group)) {
+		if state := stateOf(t, container, home); state != privilege.DirectoryState(privilege.HomePlacement(family.Account, family.Group)) {
 			t.Fatalf("the home %s is %q, want the declared owner, group and mode", home, state)
 		}
 		for _, directory := range instance.Directories {
-			if state := container.state(directory.Path); state != privilege.DirectoryState(privilege.DirectoryPlacementOf(directory.Kind, family.Account, family.Group)) {
+			if state := stateOf(t, container, directory.Path); state != privilege.DirectoryState(privilege.DirectoryPlacementOf(directory.Kind, family.Account, family.Group)) {
 				t.Fatalf("the declared directory %s is %q, want the declared owner, group and mode", directory.Path, state)
 			}
 		}
@@ -233,12 +233,12 @@ func runPRIVA(t *testing.T) {
 				t.Fatalf("%s ran as %s with exit %d (%s)", negative.name, accountA, result.ExitCode, result.Stderr)
 			}
 		}
-		if container.present("/etc/systemd/system/odh-unapproved.service") {
+		if present(t, container, "/etc/systemd/system/odh-unapproved.service") {
 			t.Fatal("a refused action wrote a unit file into the protected directory")
 		}
 
 		before := len(container.privileged())
-		container.installSudoers(managersList.Account, withoutLine(managersList.Sudoers, removed))
+		installSudoers(t, container, managersList.Account, withoutLine(managersList.Sudoers, removed))
 		refused := t0RunRolePreparation(t, f, token, host.HostID, t0SubmitRolePreparation(t, f, token, host.HostID, "priv-a-removed")[0])
 		if refused.Refused != roleprep.ReasonPrivilegesMissing || len(refused.Steps) != 1 {
 			t.Fatalf("the preparation with a removed entry = %+v", refused)
@@ -252,7 +252,7 @@ func runPRIVA(t *testing.T) {
 		if after := len(container.privileged()); after != before+1 {
 			t.Fatalf("the refused preparation ran %d privileged commands, want only the read of the effective privileges", after-before)
 		}
-		if container.sudoersOf(managersList.Account) != withoutLine(managersList.Sudoers, removed) {
+		if sudoersOf(t, container, managersList.Account) != withoutLine(managersList.Sudoers, removed) {
 			t.Fatal("the container's installed list changed while the preparation was refused")
 		}
 		if n := count(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", "intent_failed"); n != 1 {

@@ -27,6 +27,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
+	"github.com/jayyu-asl/OpenDataHub/internal/app/apptest"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/compat"
@@ -37,7 +38,6 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore/keystoretest"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
-	"github.com/jayyu-asl/OpenDataHub/internal/privilegepreflight"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
@@ -194,68 +194,31 @@ agent:
 	if err != nil {
 		t.Fatalf("build the epoch service: %v", err)
 	}
-	var preflight *privilegepreflight.Service
-	var recorder attempt.PrivilegeRecorder
-	var gate operation.PrivilegeGate
-	if settings.preflight {
-		manifest, err := rolemanifest.Load(roleManifestPath, roleSchemaPath)
-		if err != nil {
-			t.Fatalf("load the role manifest: %v", err)
-		}
-		preflight, err = privilegepreflight.New(privilegepreflight.Options{DB: db, Manifest: manifest, Epoch: authority})
-		if err != nil {
-			t.Fatalf("build the privilege preflight service: %v", err)
-		}
-		recorder = preflight
-		gate = preflight
-	}
-
-	derivation := declaredDerivation(t)
-	attempts, err := attempt.New(attempt.Options{DB: db, Epoch: authority, Lease: t0Lease, Derivation: derivation, Privileges: recorder})
+	manifest, err := rolemanifest.Load(roleManifestPath, roleSchemaPath)
 	if err != nil {
-		t.Fatalf("build the attempt manager: %v", err)
-	}
-	operations, err := operation.New(operation.Options{DB: db, Epoch: authority, Attempts: attempts, Derivation: derivation, Privileges: gate})
-	if err != nil {
-		t.Fatalf("build the operation service: %v", err)
-	}
-	inventoryService, err := inventory.New(inventory.Options{DB: db, Epoch: authority})
-	if err != nil {
-		t.Fatalf("build the inventory service: %v", err)
+		t.Fatalf("load the role manifest: %v", err)
 	}
 	control := newClock(now)
-	compatService, err := compat.New(compat.Options{DB: db, Epoch: authority, Attempts: attempts, Version: t0Version, Now: control.Now})
-	if err != nil {
-		t.Fatalf("build the compatibility service: %v", err)
-	}
-	accounts, err := auth.New(auth.Options{
-		DB:              db,
-		SessionIdle:     30 * time.Second,
-		SessionAbsolute: 2 * time.Minute,
-		BootstrapTTL:    time.Minute,
-		CookieSecure:    false,
-		Epoch:           authority,
-	})
-	if err != nil {
-		t.Fatalf("build the auth service: %v", err)
-	}
-
-	dependencies := app.Dependencies{
-		Store:     db,
-		Auth:      accounts,
+	manager := apptest.New(t, apptest.Parts{
+		DB:        db,
 		Epoch:     authority,
-		Inventory: inventoryService,
-		Operation: operations,
-		Preflight: preflight,
-		Compat:    compatService,
-	}
+		Manifest:  manifest,
+		Lease:     t0Lease,
+		Version:   t0Version,
+		Now:       control.Now,
+		Preflight: settings.preflight,
+	})
+
+	dependencies := manager.Dependencies()
+	dependencies.Store = db
+	dependencies.Epoch = authority
 	if settings.extend != nil {
 		extra, err := settings.extend(t, fixtureParts{
 			DB:         db,
 			Epoch:      authority,
-			Attempts:   attempts,
-			Operations: operations,
-			Inventory:  inventoryService,
+			Attempts:   manager.Attempts,
+			Operations: manager.Operations,
+			Inventory:  manager.Inventory,
 		})
 		if err != nil {
 			t.Fatalf("build the services of the fixture: %v", err)
@@ -269,7 +232,7 @@ agent:
 	}
 
 	registry := app.Registry(dependencies)
-	server := httptest.NewServer(registry.Handler(accounts))
+	server := httptest.NewServer(registry.Handler(manager.Accounts))
 	t.Cleanup(server.Close)
 
 	f := &fixture{
@@ -281,11 +244,11 @@ agent:
 		identity:     identity,
 		clock:        control,
 		epoch:        authority,
-		attempts:     attempts,
-		operations:   operations,
-		inventory:    inventoryService,
-		compat:       compatService,
-		accounts:     accounts,
+		attempts:     manager.Attempts,
+		operations:   manager.Operations,
+		inventory:    manager.Inventory,
+		compat:       manager.Compat,
+		accounts:     manager.Accounts,
 		httpServer:   server,
 		client:       newClient(t),
 		guest:        newClient(t),

@@ -71,9 +71,8 @@ const (
 	opsStopVerb      = "stop"
 )
 
-const opsDockerfile = `FROM rockylinux:9
-RUN dnf install -y -q sudo iproute java-17-openjdk-headless nmap-ncat tar gzip procps-ng \
- && dnf install -y -q rpm-build rpm-sign createrepo_c gnupg2 util-linux && dnf clean all
+func opsDockerfile(base string) string {
+	return "FROM " + base + `
 COPY apache-zookeeper-3.10.0-bin.tar.gz /tmp/zookeeper.tar.gz
 RUN mkdir -p /opt/odh/bundles \
  && tar -xzf /tmp/zookeeper.tar.gz -C /opt/odh/bundles \
@@ -99,6 +98,7 @@ COPY bundle-manifest.json NOTICE /opt/zookeeper/
 COPY standin-systemctl /usr/local/sbin/odh-standin-systemctl
 RUN install -m 0755 /usr/local/sbin/odh-standin-systemctl /usr/bin/systemctl
 `
+}
 
 const opsPackageSpec = `Name: hadoop
 Version: 3.5.0
@@ -250,10 +250,10 @@ func opsInstallPayload() map[string]string {
 	}
 }
 
-func opsPayload(t *testing.T, container *t0Container, root string) map[string]string {
+func opsPayload(t *testing.T, container host, root string) map[string]string {
 	t.Helper()
 
-	result, err := container.exec(context.Background(), "root", nil, []string{"tar", "-cf", "-", "-C", root, "."})
+	result, err := container.Exec(context.Background(), "root", nil, []string{"tar", "-cf", "-", "-C", root, "."})
 	if err != nil {
 		t.Fatalf("read the placed payload %s out of the container: %v", root, err)
 	}
@@ -379,7 +379,7 @@ type opsVoter struct {
 	instance  string
 	index     int
 	hostID    string
-	container *t0Container
+	container host
 }
 
 func opsVoters() []opsVoter {
@@ -417,7 +417,7 @@ func opsNetwork(t *testing.T) string {
 	t.Helper()
 
 	name := fmt.Sprintf("odh-t0-agentops-%d", time.Now().UnixNano())
-	output, err := exec.Command(containerEngine, "network", "create", "--internal", name).CombinedOutput()
+	output, err := exec.Command(containerEngine, "network", "create", "--internal", "--label", containertest.RunLabel(), name).CombinedOutput()
 	if err != nil {
 		t.Fatalf("create the container network of the self-check: %v\n%s", err, output)
 	}
@@ -425,21 +425,21 @@ func opsNetwork(t *testing.T) string {
 	return name
 }
 
-func opsPlacePayload(t *testing.T, container *t0Container, payloadRoot string) {
+func opsPlacePayload(t *testing.T, container host, payloadRoot string) {
 	t.Helper()
 
-	if _, stderr, code := container.root("install", "-d", "-m", "0755", payloadRoot); code != 0 {
+	if _, stderr, code := rootOf(t, container, "install", "-d", "-m", "0755", payloadRoot); code != 0 {
 		t.Fatalf("place the payload root %s: %d (%s)", payloadRoot, code, stderr)
 	}
-	if _, stderr, code := container.root("cp", "-a", opsStagedPayload+"/.", payloadRoot+"/"); code != 0 {
+	if _, stderr, code := rootOf(t, container, "cp", "-a", opsStagedPayload+"/.", payloadRoot+"/"); code != 0 {
 		t.Fatalf("place the payload at %s: %d (%s)", payloadRoot, code, stderr)
 	}
-	if _, stderr, code := container.root("install", "-d", "-m", "0750", "-o", opsRoleAccount, "-g", opsRoleAccount, payloadRoot+"/logs"); code != 0 {
+	if _, stderr, code := rootOf(t, container, "install", "-d", "-m", "0750", "-o", opsRoleAccount, "-g", opsRoleAccount, payloadRoot+"/logs"); code != 0 {
 		t.Fatalf("hand the payload's log directory to %s: %d (%s)", opsRoleAccount, code, stderr)
 	}
 }
 
-func opsInstallLists(t *testing.T, container *t0Container, emitted privilege.Emitted) {
+func opsInstallLists(t *testing.T, container host, emitted privilege.Emitted) {
 	t.Helper()
 
 	for _, key := range []string{rolemanifest.Manager, rolemanifest.Agent} {
@@ -447,9 +447,9 @@ func opsInstallLists(t *testing.T, container *t0Container, emitted privilege.Emi
 		if !declared {
 			t.Fatalf("the emitted lists carry no %s's list", key)
 		}
-		container.installSudoers(list.Account, list.Sudoers)
+		installSudoers(t, container, list.Account, list.Sudoers)
 	}
-	if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {
+	if stdout, stderr, code := rootOf(t, container, "visudo", "-c"); code != 0 {
 		t.Fatalf("visudo refused the emitted lists: %d (%s%s)", code, stdout, stderr)
 	}
 }
@@ -643,7 +643,7 @@ func opsInstances(t *testing.T, states map[string]any) map[string]map[string]any
 	return instances
 }
 
-func opsRan(t *testing.T, container *t0Container, command string) bool {
+func opsRan(t *testing.T, container host, command string) bool {
 	t.Helper()
 
 	for _, ran := range container.commands() {
@@ -654,16 +654,16 @@ func opsRan(t *testing.T, container *t0Container, command string) bool {
 	return false
 }
 
-func opsRanAccount(t *testing.T, container *t0Container, account, command string) bool {
+func opsRanAccount(t *testing.T, container host, account, command string) bool {
 	t.Helper()
 
 	return opsRan(t, container, "/usr/bin/sudo -n -u "+account+" "+command)
 }
 
-func opsUnitStopped(t *testing.T, container *t0Container, unit, account string) bool {
+func opsUnitStopped(t *testing.T, container host, unit, account string) bool {
 	t.Helper()
 
-	stdout, stderr, code := container.root("cat", opsStandInState+"/executed.log")
+	stdout, stderr, code := rootOf(t, container, "cat", opsStandInState+"/executed.log")
 	if code != 0 {
 		t.Fatalf("read the stand-in systemd's log: %d (%s)", code, stderr)
 	}
@@ -679,10 +679,10 @@ func opsUnitStopped(t *testing.T, container *t0Container, unit, account string) 
 	return false
 }
 
-func opsUnitRan(t *testing.T, container *t0Container, unit, account string) bool {
+func opsUnitRan(t *testing.T, container host, unit, account string) bool {
 	t.Helper()
 
-	stdout, stderr, code := container.root("cat", opsStandInState+"/executed.log")
+	stdout, stderr, code := rootOf(t, container, "cat", opsStandInState+"/executed.log")
 	if code != 0 {
 		t.Fatalf("read the stand-in systemd's log: %d (%s)", code, stderr)
 	}
@@ -698,30 +698,30 @@ func opsUnitRan(t *testing.T, container *t0Container, unit, account string) bool
 	return false
 }
 
-func opsRead(t *testing.T, container *t0Container, path string) string {
+func opsRead(t *testing.T, container host, path string) string {
 	t.Helper()
 
-	stdout, stderr, code := container.root("cat", path)
+	stdout, stderr, code := rootOf(t, container, "cat", path)
 	if code != 0 {
 		t.Fatalf("read %s out of the container: %d (%s)", path, code, stderr)
 	}
 	return stdout
 }
 
-func opsServing(t *testing.T, container *t0Container, address string) bool {
+func opsServing(t *testing.T, container host, address string) bool {
 	t.Helper()
 
-	result, err := container.exec(context.Background(), "root", []byte("srvr"), []string{"nc", "-w", "3", address, "2181"})
+	result, err := container.Exec(context.Background(), "root", []byte("srvr"), []string{"nc", "-w", "3", address, "2181"})
 	if err != nil {
 		t.Fatalf("probe %s for srvr: %v", address, err)
 	}
 	return result.ExitCode == 0 && strings.Contains(result.Stdout, "Mode:")
 }
 
-func opsMode(t *testing.T, container *t0Container, address string) string {
+func opsMode(t *testing.T, container host, address string) string {
 	t.Helper()
 
-	result, err := container.exec(context.Background(), "root", []byte("srvr"), []string{"nc", "-w", "3", address, "2181"})
+	result, err := container.Exec(context.Background(), "root", []byte("srvr"), []string{"nc", "-w", "3", address, "2181"})
 	if err != nil || result.ExitCode != 0 {
 		return ""
 	}
@@ -733,7 +733,7 @@ func opsMode(t *testing.T, container *t0Container, address string) string {
 	return ""
 }
 
-func opsWaitForQuorum(t *testing.T, container *t0Container) {
+func opsWaitForQuorum(t *testing.T, container host) {
 	t.Helper()
 
 	deadline := time.Now().Add(opsBudget)
@@ -765,11 +765,11 @@ func opsStartEnsemble(t *testing.T, voters []opsVoter) {
 
 	for index := range voters {
 		voter := &voters[index]
-		voter.container.installFile("zoo-"+voter.instance+".cfg", opsConfigPath, []byte(opsVoterConfig(voter.instance, voter.index)), "0644")
+		voter.container.InstallFile("zoo-"+voter.instance+".cfg", opsConfigPath, []byte(opsVoterConfig(voter.instance, voter.index)), "0644")
 	}
 	for index := range voters {
 		voter := &voters[index]
-		if _, stderr, code := voter.container.root("systemctl", "restart", opsVoterUnit(voter.instance)); code != 0 {
+		if _, stderr, code := rootOf(t, voter.container, "systemctl", "restart", opsVoterUnit(voter.instance)); code != 0 {
 			t.Fatalf("restart %s on the ensemble's own configuration: %d (%s)", opsVoterUnit(voter.instance), code, stderr)
 		}
 	}
@@ -779,13 +779,13 @@ func opsStartEnsemble(t *testing.T, voters []opsVoter) {
 type opsAgent struct {
 	attempts  *attempt.Manager
 	admission privilege.Admission
-	container *t0Container
+	container host
 
 	mutex    sync.Mutex
 	failures []string
 }
 
-func opsServe(t *testing.T, f *fixture, admission privilege.Admission, host string, container *t0Container) {
+func opsServe(t *testing.T, f *fixture, admission privilege.Admission, host string, container host) {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -932,7 +932,7 @@ func opsRecordedAnswer(t *testing.T, db *store.DB, operationID string) (int, str
 func runAGENTOPS(t *testing.T) {
 	clearRecord(t, t0CaseAGENTO)
 
-	image := containertest.Build(t, opsImage, opsDockerfile, opsFiles(), containertest.ZooKeeper())
+	image := containertest.Build(t, opsImage, opsDockerfile(containertest.Base(t)), opsFiles(), containertest.ZooKeeper())
 
 	source, err := os.ReadFile(roleManifestPath)
 	if err != nil {
@@ -947,9 +947,9 @@ func runAGENTOPS(t *testing.T) {
 		t.Fatalf("load the role manifest: %v", err)
 	}
 	agentAccount := manifest.Accounts[rolemanifest.Agent].Name
-	reader := startT0Container(t, image, agentAccount)
-	payload := opsPayload(t, reader, opsStagedPayload)
-	_ = exec.Command(containerEngine, "rm", "-f", reader.name).Run()
+	readerContainer := startContainer(t, image, agentAccount, verifyNetwork)
+	payload := opsPayload(t, record(t, agentAccount, readerContainer), opsStagedPayload)
+	_ = exec.Command(containerEngine, "rm", "-f", readerContainer.name).Run()
 
 	observed := make([]string, 0, 12)
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
@@ -1102,34 +1102,34 @@ func runAGENTOPS(t *testing.T) {
 			voter.container = startT0ContainerOn(t, image, agentAccount, network, "--network-alias", voter.name)
 			opsInstallLists(t, voter.container, emitted)
 			opsPlacePayload(t, voter.container, reference.PayloadRoot)
-			if _, stderr, code := voter.container.root("install", "-d", "-m", "0755", "-o", declared.roleAccount, "-g", declared.roleAccount, opsVoterData(voter.instance)); code != 0 {
+			if _, stderr, code := rootOf(t, voter.container, "install", "-d", "-m", "0755", "-o", declared.roleAccount, "-g", declared.roleAccount, opsVoterData(voter.instance)); code != 0 {
 				t.Fatalf("create the %s data directory: %d (%s)", voter.instance, code, stderr)
 			}
-			voter.container.installFile("myid-"+voter.instance, opsVoterData(voter.instance)+"/myid", []byte(fmt.Sprint(voter.index)+"\n"), "0644")
-			if _, stderr, code := voter.container.root("chown", "-R", declared.roleAccount+":"+declared.roleAccount, opsVoterData(voter.instance)); code != 0 {
+			voter.container.InstallFile("myid-"+voter.instance, opsVoterData(voter.instance)+"/myid", []byte(fmt.Sprint(voter.index)+"\n"), "0644")
+			if _, stderr, code := rootOf(t, voter.container, "chown", "-R", declared.roleAccount+":"+declared.roleAccount, opsVoterData(voter.instance)); code != 0 {
 				t.Fatalf("hand the %s data directory to its account: %d (%s)", voter.instance, code, stderr)
 			}
-			voter.container.installFile("voter-"+voter.instance+".service", "/etc/systemd/system/"+opsVoterUnit(voter.instance),
+			voter.container.InstallFile("voter-"+voter.instance+".service", "/etc/systemd/system/"+opsVoterUnit(voter.instance),
 				[]byte(declared.voters[opsVoterUnit(voter.instance)]), "0644")
 			opsServe(t, f, admission, voter.name, voter.container)
 		}
 		container := voters[0].container
 		hostID := voters[0].hostID
-		container.installFile("actuator.service", "/etc/systemd/system/"+actuatorUnit, []byte(declared.actuatorContent), "0644")
+		container.InstallFile("actuator.service", "/etc/systemd/system/"+actuatorUnit, []byte(declared.actuatorContent), "0644")
 
 		installHostID := opsPlaceHost(t, f, token, opsInstallHost, opsInstallRole, opsInstallInst)
 		installContainer := startT0ContainerOn(t, image, agentAccount, network, "--network-alias", opsInstallHost)
 		opsInstallLists(t, installContainer, emitted)
-		installContainer.installFile("role-manifest.json", "/etc/odh-agent/conf/role-manifest.json", source, "0644")
-		installContainer.installFile("role-manifest.schema.json", "/etc/odh-agent/conf/role-manifest.schema.json", schemaSource, "0644")
-		if _, stderr, code := installContainer.root("install", "-d", "-m", "0755", installReference.PayloadRoot); code != 0 {
+		installContainer.InstallFile("role-manifest.json", "/etc/odh-agent/conf/role-manifest.json", source, "0644")
+		installContainer.InstallFile("role-manifest.schema.json", "/etc/odh-agent/conf/role-manifest.schema.json", schemaSource, "0644")
+		if _, stderr, code := rootOf(t, installContainer, "install", "-d", "-m", "0755", installReference.PayloadRoot); code != 0 {
 			t.Fatalf("place the payload root %s: %d (%s)", installReference.PayloadRoot, code, stderr)
 		}
 		for name, content := range opsInstallPayload() {
-			installContainer.installFile("bundle-"+name, installReference.PayloadRoot+"/"+name, []byte(content), "0644")
+			installContainer.InstallFile("bundle-"+name, installReference.PayloadRoot+"/"+name, []byte(content), "0644")
 		}
 		for name, content := range opsInstallPayload() {
-			installContainer.installFile("bundle-"+name, installReference.PayloadRoot+"/"+name, []byte(content), "0644")
+			installContainer.InstallFile("bundle-"+name, installReference.PayloadRoot+"/"+name, []byte(content), "0644")
 		}
 		opsServe(t, f, admission, opsInstallHost, installContainer)
 
@@ -1142,7 +1142,7 @@ func runAGENTOPS(t *testing.T) {
 				installed.Steps[0].ObservedState != effect.StateInstalled || !installed.Steps[0].Satisfies {
 				t.Fatalf("the component install of %s = %+v (%v)", voter.instance, installed, opsRecord(t, f, token, voter.hostID, voter.instance, installedID))
 			}
-			if observed, _, code := voter.container.root("stat", "-c", "%U:%G:%a", opsConfigDir); code != 0 || strings.TrimSpace(observed) != "root:root:755" {
+			if observed, _, code := rootOf(t, voter.container, "stat", "-c", "%U:%G:%a", opsConfigDir); code != 0 || strings.TrimSpace(observed) != "root:root:755" {
 				t.Fatalf("the component install left %s as %q on %s (%d)", opsConfigDir, observed, voter.name, code)
 			}
 		}
@@ -1156,7 +1156,7 @@ func runAGENTOPS(t *testing.T) {
 				t.Fatalf("the offline install step %s = %+v", step.Step, step)
 			}
 		}
-		if _, stderr, code := installContainer.root("rpm", "--query", opsPackage); code != 0 {
+		if _, stderr, code := rootOf(t, installContainer, "rpm", "--query", opsPackage); code != 0 {
 			t.Fatalf("the signed offline closure installed no %s package: %s", opsPackage, stderr)
 		}
 
@@ -1354,12 +1354,12 @@ func runAGENTOPS(t *testing.T) {
 		started:            time.Now().UTC(),
 		Case:               t0CaseAGENTO,
 		Tier:               "T0",
-		Substrate:          "four rockylinux:9 containers joined by an internal container network, three of them carrying Apache ZooKeeper 3.10.0 at the payload root the distribution pins with a stand-in /usr/bin/systemctl that runs the unit files as the account they declare, one carrying a signed stand-in offline repository, driven by the Manager's in-process T0 fixture over its authenticated API on one management database process per engine, with a real claim, acknowledge and result loop running the real agentclient executor and the derived admission against each container standing in for a host; container behaviour is not the admitted operating system's behaviour",
+		Substrate:          "four containers joined by an internal container network, three of them carrying Apache ZooKeeper 3.10.0 at the payload root the distribution pins with a stand-in /usr/bin/systemctl that runs the unit files as the account they declare, one carrying a signed stand-in offline repository, driven by the Manager's in-process T0 fixture over its authenticated API on one management database process per engine, with a real claim, acknowledge and result loop running the real agentclient executor and the derived admission against each container standing in for a host; container behaviour is not the admitted operating system's behaviour",
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
 		AgentCredentials:   opsAgentCredentials(t, manifest),
 		WhatItProves:       "Through the authenticated Manager API on both management engines, with an Agent standing in for each host and no role operation dialling the Manager's SSH route, the component install created the placed role's directories on the host, the offline install verified the placed role manifest and its schema, installed the declared package from the signed stand-in offline repository and read every file of the placed payload against the pinned content digest, the configuration change was staged under the Agent account's own staging path, installed to the declared literal destination, read back by the Agent and its unit restarted on every placed voter, leaving the desired, distributed, effective and settled states agreeing on one digest, the zookeeper-setquota native action started the declared actuator unit through the list's unit control, ran its literal ExecStart as the role account and recorded the ensemble's own listquota answer with its exit status and standard output as the observation, the readback ran as the role account through the entry's run-as, and the drain observed the quorum, stopped the voter through the Agent's own unit control of the declared unit, recorded that control's exit status and the state maintenance, every one of these as one intent, one attempt, one observation and one completion.",
-		WhatItDoesNotProve: "The admitted operating system's behaviour, so this run is not an acceptance row (ADR-0016): a container is not the admitted substrate, and what only a T1 guest can show remains for #166: systemd starting the actuator unit and reporting its state, the operating system enforcing both emitted lists, the real sudo -n refusal path for a command no entry admits, and the drain ordering on the admitted substrate. The container holds no systemd, so a stand-in /usr/bin/systemctl ran the unit files the fixture placed from the definition and the manifest rather than the units a release installs; the ensemble's own zoo.cfg, the three instance identifiers and the service data directory are prepared by the fixture, because the definition's rendered surface carries the client port and the data directory but no ensemble membership; the three voters are three containers on one internal network rather than three admitted hosts; the signed media are a self-check fixture, and the bundle the offline install serves is a stand-in while the placed payload is the published ZooKeeper directory. No verified SSH route, EL8 substrate, migration replay or evidence-ledger row is exercised, and no accepted-estate result follows from this run.",
+		WhatItDoesNotProve: "The admitted operating system's behaviour, so this run is not an acceptance row (ADR-0016): a container is not the admitted substrate, and what only a T1 guest can show remains for #166: systemd starting the actuator unit and reporting its state, the operating system enforcing both emitted lists, the real sudo -n refusal path for a command no entry admits, and the drain ordering on the admitted substrate. The container holds no systemd, so a stand-in /usr/bin/systemctl ran the unit files the fixture placed from the definition and the manifest rather than the units a release installs; the ensemble's own zoo.cfg, the three instance identifiers and the service data directory are prepared by the fixture, because the definition's rendered surface carries the client port and the data directory but no ensemble membership; the three voters are three containers on one internal network rather than three admitted hosts; the signed media are a self-check fixture, and the bundle the offline install serves is a stand-in while the placed payload is the published ZooKeeper directory. No verified SSH route, migration replay or evidence-ledger row is exercised, and no accepted-estate result follows from this run.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),
 		Run:                "go test -count=1 -run TestT0SelfChecks/AGENT-OPS ./tests/t0",

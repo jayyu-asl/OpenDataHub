@@ -1,15 +1,15 @@
-# T0 implementation self-check — ACCT
+# T0 implementation self-check — ACCT on the EL9 floor
 
 case: ACCT
 tier: T0
-substrate: containers on a developer workstation or CI, one management database process per engine and one container with real sudo, a bind-mounted data directory and CAP_SYS_ADMIN so that a mount can be dropped; container sudo behaviour is not the admitted operating system's behaviour and the container's mount table is not an admitted host's
+substrate: the EL9 floor (rockylinux:9), containers on a developer workstation or CI, one management database process per engine and one container with real sudo, a bind-mounted data directory and CAP_SYS_ADMIN so that a mount can be dropped; container sudo behaviour is not the admitted operating system's behaviour and the container's mount table is not an admitted host's
 fault_class: none
 engines: postgres, mysql
 what_it_proves: Executed as the manager account in a container with real sudo, an account, its home and the declared role paths are created only when absent and with their declared owner, group and mode, an existing account is reused untouched, a previously owned path, a missing required home, a UID conflict and a GID conflict are reported and never repaired, the independent role instance on the same host still completes, and a confirmed role data path is verified against the mounts the host actually has, refusing only the dependent role when the mount is dropped or the path is absent.
-what_it_does_not_prove: The admitted operating system's account, mount or sudo behaviour, or any accepted-estate result: the container's users, mount table and sudo build are not those of an admitted EL8 or EL9 host, no EL8 substrate is exercised here, the route that carries the Manager's commands is a stand-in for the verified SSH route, and the container's overlay root filesystem is not a customer's data disk.
+what_it_does_not_prove: The admitted operating system's account, mount or sudo behaviour, or any accepted-estate result: the container's users, mount table and sudo build are not those of the admitted host its floor names, the route that carries the Manager's commands is a stand-in for the verified SSH route, and the container's overlay root filesystem is not a customer's data disk.
 not_a_ledger_row: true
-recorded_at: 2026-12-11T13:13:16Z
-commit: 9dd92f39098eb29d4df016838493b43bddf01799
+recorded_at: 2026-12-12T09:14:58Z
+commit: 8dbea7a4d9ef9292e65927ec63abf1019d1083bf
 run: go test -count=1 -run TestT0SelfChecks/ACCT ./tests/t0
 
 ## Observed

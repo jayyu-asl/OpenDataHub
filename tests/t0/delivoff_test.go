@@ -53,8 +53,8 @@ const (
 	delivAgentID     = "agent-t0-deliv"
 )
 
-const delivDockerfile = `FROM ` + preflightBase + `
-RUN dnf install -y -q sudo rpm-build rpm-sign createrepo_c gnupg2 util-linux && dnf clean all
+func delivDockerfile(base string) string {
+	return "FROM " + base + `
 COPY dep.spec main.spec os.spec repository.repo customer.repo /src/
 RUN mkdir -p /tmp/build \
  && for spec in /src/*.spec; do rpmbuild -bb --define "_topdir /tmp/build" "$spec" >/dev/null; done \
@@ -72,6 +72,7 @@ RUN mkdir -p /tmp/build \
  && useradd --system --shell /sbin/nologin odh-agent \
  && rm -rf /tmp/build /src
 `
+}
 
 const delivDepSpec = `Name: odh-offline-dep
 Version: 1.0.0
@@ -270,7 +271,7 @@ type delivAgent struct {
 	failed error
 }
 
-func serveT0DeliveryAgent(t *testing.T, f *fixture, admission privilege.Admission, container *t0Container) *delivAgent {
+func serveT0DeliveryAgent(t *testing.T, f *fixture, admission privilege.Admission, container host) *delivAgent {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -366,7 +367,7 @@ func runDELIVOFF(t *testing.T) {
 
 	_, manifest, _, _ := t0Emitted(t)
 	accountB := manifest.Accounts[rolemanifest.Agent].Name
-	image := containertest.Build(t, delivImage, delivDockerfile, delivFiles())
+	image := containertest.Build(t, delivImage, delivDockerfile(containertest.Base(t)), delivFiles())
 
 	roleSource, err := os.ReadFile(roleManifestPath)
 	if err != nil {
@@ -410,20 +411,20 @@ func runDELIVOFF(t *testing.T) {
 		}
 
 		container := startT0Container(t, image, accountB)
-		container.installSudoers(managersList.Account, managersList.Sudoers)
-		container.installSudoers(agentsList.Account, agentsList.Sudoers)
-		if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {
+		installSudoers(t, container, managersList.Account, managersList.Sudoers)
+		installSudoers(t, container, agentsList.Account, agentsList.Sudoers)
+		if stdout, stderr, code := rootOf(t, container, "visudo", "-c"); code != 0 {
 			t.Fatalf("visudo refused the emitted lists: %d (%s%s)", code, stdout, stderr)
 		}
-		container.installFile("role-manifest.json", "/etc/odh-agent/conf/role-manifest.json", roleSource, "0644")
-		container.installFile("role-manifest.schema.json", "/etc/odh-agent/conf/role-manifest.schema.json", schemaSource, "0644")
-		if _, stderr, code := container.root("install", "-d", "-m", "0755", reference.PayloadRoot); code != 0 {
+		container.InstallFile("role-manifest.json", "/etc/odh-agent/conf/role-manifest.json", roleSource, "0644")
+		container.InstallFile("role-manifest.schema.json", "/etc/odh-agent/conf/role-manifest.schema.json", schemaSource, "0644")
+		if _, stderr, code := rootOf(t, container, "install", "-d", "-m", "0755", reference.PayloadRoot); code != 0 {
 			t.Fatalf("stage the payload root %s: %d (%s)", reference.PayloadRoot, code, stderr)
 		}
 		for name, content := range bundles[delivBundle] {
-			container.installFile("payload-"+strings.ReplaceAll(name, "/", "_"), reference.PayloadRoot+"/"+name, []byte(content), "0644")
+			container.InstallFile("payload-"+strings.ReplaceAll(name, "/", "_"), reference.PayloadRoot+"/"+name, []byte(content), "0644")
 		}
-		before, _, code := container.root("sha256sum", "/etc/yum.repos.d/repository.repo", "/etc/yum.repos.d/customer.repo")
+		before, _, code := rootOf(t, container, "sha256sum", "/etc/yum.repos.d/repository.repo", "/etc/yum.repos.d/customer.repo")
 		if code != 0 {
 			t.Fatalf("read the repository files: %d", code)
 		}
@@ -438,7 +439,7 @@ func runDELIVOFF(t *testing.T) {
 				Operations: parts.Operations,
 				Manifest:   manifest,
 				Emitted:    emitted,
-				Dial:       container.rolePreparationDialer(),
+				Dial:       container.dialer(),
 				SSHKeyPath: key,
 			})
 			if err != nil {
@@ -519,18 +520,18 @@ func runDELIVOFF(t *testing.T) {
 		}
 
 		for _, name := range []string{delivBundle, delivDependency} {
-			if _, _, code := container.root("rpm", "--query", name); code != 0 {
+			if _, _, code := rootOf(t, container, "rpm", "--query", name); code != 0 {
 				t.Fatalf("the signed closure did not install %s", name)
 			}
 		}
-		if _, _, code := container.root("rpm", "--query", delivOSPackage); code == 0 {
+		if _, _, code := rootOf(t, container, "rpm", "--query", delivOSPackage); code == 0 {
 			t.Fatalf("an operating-system package entered the product closure")
 		}
-		after, _, code := container.root("sha256sum", "/etc/yum.repos.d/repository.repo", "/etc/yum.repos.d/customer.repo")
+		after, _, code := rootOf(t, container, "sha256sum", "/etc/yum.repos.d/repository.repo", "/etc/yum.repos.d/customer.repo")
 		if code != 0 || after != before {
 			t.Fatalf("the repository files changed during the install: %q then %q", before, after)
 		}
-		if _, _, code := container.root("getent", "hosts", "registry.example.test"); code == 0 {
+		if _, _, code := rootOf(t, container, "getent", "hosts", "registry.example.test"); code == 0 {
 			t.Fatal("the container resolved a name although outbound connectivity is denied")
 		}
 
@@ -626,7 +627,7 @@ func runDELIVOFF(t *testing.T) {
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
 		WhatItProves:       "With outbound connectivity denied, the emitted offline-repository entry installs the signed ODH closure and its dependency as the manager account while the customer operating-system package stays out of the closure and every repository file stays byte-identical, the placed role manifest and its schema are verified against the pinned digests before any package entry runs, the placed payload is verified against the pinned content digest before any entry runs and the emitted W2 entries then install the role configuration and the unit files after a role preparation created the destination, the activation states are recorded separately, and damaged media, a subset claiming the full distribution, a mismatched media revision, unpinned material and planted material are each refused and recorded.",
-		WhatItDoesNotProve: "The admitted operating system's package manager, repository or sudo behaviour, or any accepted-estate result: the closure, the repositories and the package names are stand-ins built inside the container image, the actual runtime identity of a running unit is not proved because the container carries no systemd as init, the signed distribution is a self-check fixture rather than a release, and no EL8 substrate is exercised here.",
+		WhatItDoesNotProve: "The admitted operating system's package manager, repository or sudo behaviour, or any accepted-estate result: the closure, the repositories and the package names are stand-ins built inside the container image, the actual runtime identity of a running unit is not proved because the container carries no systemd as init, and the signed distribution is a self-check fixture rather than a release.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),
 		Run:                "go test -count=1 -run TestT0SelfChecks/DELIV-OFF ./tests/t0",

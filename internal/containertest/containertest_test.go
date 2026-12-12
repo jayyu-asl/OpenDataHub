@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -102,5 +104,120 @@ func TestAPayloadTheSourceDoesNotDeliverAsPinnedIsRefusedAndNotStored(t *testing
 	}
 	if _, err := os.Stat(filepath.Join(directory, payload.Name)); !os.IsNotExist(err) {
 		t.Fatalf("the refused payload is in the cache: %v", err)
+	}
+}
+
+func TestTheFloorDefaultsToEL9(t *testing.T) {
+	t.Setenv(containertest.FloorEnv, "")
+
+	floor, err := containertest.FloorFromEnv()
+	if err != nil {
+		t.Fatalf("read the floor the run proves: %v", err)
+	}
+	if floor != containertest.FloorEL9 {
+		t.Fatalf("floor = %q, want the default %q", floor, containertest.FloorEL9)
+	}
+}
+
+func TestTheFloorComesFromTheEnvironment(t *testing.T) {
+	t.Setenv(containertest.FloorEnv, "el8")
+
+	floor, err := containertest.FloorFromEnv()
+	if err != nil {
+		t.Fatalf("read the floor the run proves: %v", err)
+	}
+	if floor != containertest.FloorEL8 {
+		t.Fatalf("floor = %q, want the floor the environment names %q", floor, containertest.FloorEL8)
+	}
+}
+
+func TestAFloorTheProductDoesNotAdmitIsRefused(t *testing.T) {
+	t.Setenv(containertest.FloorEnv, "el7")
+
+	if floor, err := containertest.FloorFromEnv(); err == nil {
+		t.Fatalf("floor = %q was accepted, want only the floors the product admits", floor)
+	}
+}
+
+func TestEachFloorNamesTheOperatingSystemItProves(t *testing.T) {
+	for floor, image := range map[containertest.Floor]string{
+		containertest.FloorEL8: "rockylinux:8",
+		containertest.FloorEL9: "rockylinux:9",
+	} {
+		if got := containertest.FloorImage(floor); got != image {
+			t.Fatalf("floor %q names the image %q, want %q", floor, got, image)
+		}
+	}
+}
+
+func engine(t *testing.T, arguments ...string) string {
+	t.Helper()
+
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Fatalf("the container test helper needs docker on this machine: %v", err)
+	}
+	output, err := exec.Command("docker", arguments...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("docker %v: %v\n%s", arguments, err, output)
+	}
+	return string(output)
+}
+
+func labelArguments(t *testing.T) []string {
+	t.Helper()
+
+	label := containertest.RunLabel()
+	tag, prefixed := strings.CutPrefix(label, containertest.RunLabelName+"=")
+	if !prefixed || tag == "" {
+		t.Fatalf("the run label = %q, want %s=<run>", label, containertest.RunLabelName)
+	}
+	if again := containertest.RunLabel(); again != label {
+		t.Fatalf("the run label = %q and %q, want one label for the run", label, again)
+	}
+	return []string{"--label", label}
+}
+
+func TestTheBaseLayerIsOneImagePerFloorCarryingEveryPackageTheGatesInstall(t *testing.T) {
+	image := containertest.Base(t)
+	if again := containertest.Base(t); again != image {
+		t.Fatalf("the base layer = %q and %q, want one image per floor per run", image, again)
+	}
+
+	floor, err := containertest.FloorFromEnv()
+	if err != nil {
+		t.Fatalf("read the floor the run proves: %v", err)
+	}
+	release := engine(t, append(append([]string{"run", "--rm", "--network", "none"}, labelArguments(t)...), image, "sh", "-c", "cat /etc/rocky-release")...)
+	if want := "release " + strings.TrimPrefix(string(floor), "el") + "."; !strings.Contains(release, want) {
+		t.Fatalf("the base layer of the %s floor reports %q, want the release %q", floor, release, want)
+	}
+
+	packages := []string{
+		"sudo", "iproute", "java-17-openjdk-headless", "nmap-ncat", "tar", "gzip", "procps-ng",
+		"rpm-build", "rpm-sign", "createrepo_c", "gnupg2", "util-linux", "systemd",
+	}
+	installed := engine(t, append(append([]string{"run", "--rm", "--network", "none"}, labelArguments(t)...), append([]string{image, "rpm", "-q"}, packages...)...)...)
+	for _, name := range packages {
+		if !strings.Contains(installed, name+"-") {
+			t.Fatalf("the base layer carries no %s:\n%s", name, installed)
+		}
+	}
+
+	labels := engine(t, "image", "inspect", "--format", `{{index .Config.Labels "`+containertest.RunLabelName+`"}}`, image)
+	if got, want := strings.TrimSpace(labels), strings.TrimPrefix(containertest.RunLabel(), containertest.RunLabelName+"="); got != want {
+		t.Fatalf("the base layer carries the label %s=%q, want %q", containertest.RunLabelName, got, want)
+	}
+}
+
+func TestTheZooKeeperImageIsOneDefinitionForItsThreeClaims(t *testing.T) {
+	image := containertest.ZooKeeperImage(t)
+	if again := containertest.ZooKeeperImage(t); again != image {
+		t.Fatalf("the ZooKeeper image = %q and %q, want one definition per run", image, again)
+	}
+
+	account := engine(t, append(append([]string{"run", "--rm", "--network", "none"}, labelArguments(t)...), image,
+		"sh", "-c", "test -x /opt/zookeeper/bin/zkServer.sh && getent passwd odh-zookeeper")...)
+	if !strings.Contains(account, "odh-zookeeper:") {
+		t.Fatalf("the ZooKeeper image carries no odh-zookeeper account on its payload root:\n%s", account)
 	}
 }

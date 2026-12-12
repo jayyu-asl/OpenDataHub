@@ -29,7 +29,6 @@ import (
 
 const (
 	preflightImage    = "odh-privilege-preflight"
-	preflightBase     = "rockylinux:9"
 	containerEngine   = "docker"
 	verifyNetwork     = "none"
 	distributionPath  = "../../contracts/distribution/distribution-manifest.json"
@@ -59,6 +58,7 @@ func (c *sudoContainer) run(ctx context.Context, _ []byte, path string, argument
 	script := "install -m 0440 -o root -g root /artifacts/" + c.account + " /etc/sudoers.d/" + c.account +
 		" && exec su -s /bin/sh " + c.account + " -c \"" + entry.SudoPath + " " + entry.NonInteractive + " -l\""
 	command := exec.CommandContext(ctx, containerEngine, "run", "--rm", "--network", verifyNetwork,
+		"--label", containertest.RunLabel(),
 		"-v", c.staging+":/artifacts:ro", c.image, "sh", "-c", script)
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout
@@ -74,7 +74,7 @@ func buildSudoContainer(t *testing.T, account string) *sudoContainer {
 		t.Fatalf("the principal account %q is not a literal token", account)
 	}
 
-	dockerfile := "FROM " + preflightBase + "\nRUN dnf install -y -q sudo && dnf clean all && useradd --system --shell /sbin/nologin " + account + "\n"
+	dockerfile := "FROM " + containertest.Base(t) + "\nRUN useradd --system --shell /sbin/nologin " + account + "\n"
 	image := containertest.Build(t, preflightImage, dockerfile, nil)
 
 	artifacts := filepath.Join(t.TempDir(), "artifacts")

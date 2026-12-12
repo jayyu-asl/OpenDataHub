@@ -1,15 +1,15 @@
-# T0 implementation self-check — PRIV-P
+# T0 implementation self-check — PRIV-P on the EL9 floor
 
 case: PRIV-P
 tier: T0
-substrate: containers on a developer workstation or CI, one management database process per engine and one container with real sudo for the privilege read; container sudo behaviour is not the admitted operating system's behaviour
+substrate: the EL9 floor (rockylinux:9), containers on a developer workstation or CI, one management database process per engine and one container with real sudo for the privilege read; container sudo behaviour is not the admitted operating system's behaviour
 fault_class: none
 engines: postgres, mysql
 what_it_proves: Reading effective privileges runs sudo -n -l and nothing else, the report names every missing line with the exact entry to add and the list it belongs to, and a missing entry refuses only the affected role while the other role instance on the same host is claimed and completed.
 what_it_does_not_prove: The admitted operating system's sudo policy: the container's sudo build, its defaults and its listpw behaviour are not those of an admitted EL8 or EL9 host, and no accepted-estate privilege case is claimed here.
 not_a_ledger_row: true
-recorded_at: 2026-12-11T13:12:45Z
-commit: 9dd92f39098eb29d4df016838493b43bddf01799
+recorded_at: 2026-12-12T09:14:35Z
+commit: 8dbea7a4d9ef9292e65927ec63abf1019d1083bf
 run: go test -count=1 -run TestT0SelfChecks/PRIV-P ./tests/t0
 
 ## Observed

@@ -19,9 +19,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/agenttarget"
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
-	"github.com/jayyu-asl/OpenDataHub/internal/auth"
 	"github.com/jayyu-asl/OpenDataHub/internal/bootstrap"
-	"github.com/jayyu-asl/OpenDataHub/internal/compat"
 	"github.com/jayyu-asl/OpenDataHub/internal/component"
 	"github.com/jayyu-asl/OpenDataHub/internal/config"
 	"github.com/jayyu-asl/OpenDataHub/internal/configuration"
@@ -107,8 +105,6 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return Refusal{Reason: err.Error()}
 	}
-	derivation := privilege.NewDerivation(manifest)
-
 	identity, err := loadIdentity(ctx, cfg)
 	if err != nil {
 		return Refusal{Reason: err.Error()}
@@ -149,37 +145,6 @@ func Run(ctx context.Context, opts Options) error {
 		slog.Info("controller epoch", "role", status.Role, "epoch", status.Epoch, "holder", status.Holder)
 	}
 
-	policy := cfg.Auth.Policy()
-	service, err := auth.New(auth.Options{
-		DB:              database,
-		SessionIdle:     policy.SessionIdle,
-		SessionAbsolute: policy.SessionAbsolute,
-		BootstrapTTL:    policy.BootstrapTTL,
-		CookieSecure:    policy.CookieSecure,
-		Epoch:           authority,
-	})
-	if err != nil {
-		return Refusal{Reason: "auth: " + err.Error()}
-	}
-
-	var privilegePreflight *privilegepreflight.Service
-	var recorder attempt.PrivilegeRecorder
-	var privilegeGate operation.PrivilegeGate
-	if declared {
-		privilegePreflight, err = privilegepreflight.New(privilegepreflight.Options{DB: database, Manifest: manifest, Epoch: authority})
-		if err != nil {
-			return Refusal{Reason: "privilegepreflight: " + err.Error()}
-		}
-		recorder = privilegePreflight
-		privilegeGate = privilegePreflight
-	}
-
-	retry := cfg.Retry.Policy()
-	attempts, err := attempt.New(attempt.Options{DB: database, Epoch: authority, RetryMax: retry.MaxAutomatic, Derivation: derivation, Privileges: recorder})
-	if err != nil {
-		return Refusal{Reason: "attempt: " + err.Error()}
-	}
-
 	privilegeSource, err := loadPrivilegeSource(cfg, manifest, declared, trust, signed, distributed)
 	if err != nil {
 		return Refusal{Reason: err.Error()}
@@ -199,14 +164,29 @@ func Run(ctx context.Context, opts Options) error {
 		gate = privilegeCoverage
 	}
 
-	operations, err := operation.New(operation.Options{DB: database, Epoch: authority, Attempts: attempts, Coverage: gate, Derivation: derivation, Privileges: privilegeGate})
+	policy := cfg.Auth.Policy()
+	services, err := NewServices(ServiceOptions{
+		DB:        database,
+		Epoch:     authority,
+		Manifest:  manifest,
+		Preflight: declared,
+		RetryMax:  cfg.Retry.Policy().MaxAutomatic,
+		Coverage:  gate,
+		Version:   version.Current().Version,
+		Session: SessionPolicy{
+			Idle:      policy.SessionIdle,
+			Absolute:  policy.SessionAbsolute,
+			Bootstrap: policy.BootstrapTTL,
+			Secure:    policy.CookieSecure,
+		},
+	})
 	if err != nil {
-		return Refusal{Reason: "operation: " + err.Error()}
+		return err
 	}
-	compatibility, err := compat.New(compat.Options{DB: database, Epoch: authority, Attempts: attempts, Version: version.Current().Version})
-	if err != nil {
-		return Refusal{Reason: "compat: " + err.Error()}
-	}
+
+	attempts, operations, compatibility := services.Attempts, services.Operations, services.Compat
+	privilegePreflight, service, inventoryService := services.Preflight, services.Accounts, services.Inventory
+
 	go attempts.RunSweeper(ctx, 0)
 
 	go authority.Heartbeat(ctx)
@@ -215,11 +195,6 @@ func Run(ctx context.Context, opts Options) error {
 	shell, err := ui.New(cfg.BasePath)
 	if err != nil {
 		return Refusal{Reason: "ui: " + err.Error()}
-	}
-
-	inventoryService, err := inventory.New(inventory.Options{DB: database, Epoch: authority})
-	if err != nil {
-		return Refusal{Reason: "inventory: " + err.Error()}
 	}
 
 	bootstrapService, err := bootstrapSource(database, authority, cfg, identity, privilegeSource, inventoryService, attempts, operations)

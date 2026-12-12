@@ -94,7 +94,7 @@ func runACCT(t *testing.T) {
 
 	emitted, manifest, managersList, agentsList := t0Emitted(t)
 	accountA := manifest.Accounts[rolemanifest.Manager].Name
-	image := containertest.Build(t, acctImage, t0SudoImage(accountA), nil)
+	image := containertest.Build(t, acctImage, t0SudoImage(containertest.Base(t), accountA), nil)
 
 	primary, declared := manifest.RoleInstance(acctRole, acctInstance)
 	if !declared {
@@ -119,12 +119,12 @@ func runACCT(t *testing.T) {
 		engine := string(db.Engine())
 		media := t0MediaDirectory(t, image)
 		container := startT0Container(t, image, accountA, "--cap-add", "SYS_ADMIN", "-v", media+":"+acctMount)
-		container.installSudoers(managersList.Account, managersList.Sudoers)
-		container.installSudoers(agentsList.Account, agentsList.Sudoers)
-		if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {
+		installSudoers(t, container, managersList.Account, managersList.Sudoers)
+		installSudoers(t, container, agentsList.Account, agentsList.Sudoers)
+		if stdout, stderr, code := rootOf(t, container, "visudo", "-c"); code != 0 {
 			t.Fatalf("visudo refused the emitted lists: %d (%s%s)", code, stdout, stderr)
 		}
-		if _, _, code := container.root("install", "-d", "-m", "0755", dataPath); code != 0 {
+		if _, _, code := rootOf(t, container, "install", "-d", "-m", "0755", dataPath); code != 0 {
 			t.Fatalf("prepare the role data path %s: %d", dataPath, code)
 		}
 
@@ -138,7 +138,7 @@ func runACCT(t *testing.T) {
 				Operations: parts.Operations,
 				Manifest:   manifest,
 				Emitted:    emitted,
-				Dial:       container.rolePreparationDialer(),
+				Dial:       container.dialer(),
 				SSHKeyPath: key,
 			})
 			if err != nil {
@@ -162,16 +162,16 @@ func runACCT(t *testing.T) {
 		if report.State != operation.StateCompleted || report.Refused != "" {
 			t.Fatalf("the first preparation of %s = %+v", primaryRef, report)
 		}
-		if container.accountOf(primaryFamily.Account) == "" {
+		if container.AccountOf(primaryFamily.Account) == "" {
 			t.Fatalf("the account %s was not created", primaryFamily.Account)
 		}
-		if state := container.state(primaryHome); state != privilege.DirectoryState(privilege.HomePlacement(primaryFamily.Account, primaryFamily.Group)) {
+		if state := stateOf(t, container, primaryHome); state != privilege.DirectoryState(privilege.HomePlacement(primaryFamily.Account, primaryFamily.Group)) {
 			t.Fatalf("the home %s is %q, want the declared owner, group and mode", primaryHome, state)
 		}
 		if report := t0RunRolePreparation(t, f, token, host.HostID, operations[otherRef]); report.State != operation.StateCompleted {
 			t.Fatalf("the first preparation of %s = %+v", otherRef, report)
 		}
-		if container.present(otherHome) {
+		if present(t, container, otherHome) {
 			t.Fatalf("a home was created for %s, whose family declares none", otherFamily.Account)
 		}
 
@@ -188,41 +188,41 @@ func runACCT(t *testing.T) {
 		}
 
 		owned := manifest.ConfigurationPath(primaryFamily.Artifact, primary.Role)
-		if _, _, code := container.root("chmod", "0700", owned); code != 0 {
+		if _, _, code := rootOf(t, container, "chmod", "0700", owned); code != 0 {
 			t.Fatalf("prepare the previously owned configuration directory %s: %d", owned, code)
 		}
 		before = len(container.privileged())
 		operations = t0RolePreparationOperations(t, f, token, host.HostID, "acct-path")
 		t0Refused(t, t0RunRolePreparation(t, f, token, host.HostID, operations[primaryRef]), roleprep.ReasonPathConflict)
 		t0OnlyListingReads(t, container.privileged()[before:])
-		if container.state(owned) != "root:root:700" {
-			t.Fatalf("the previously owned configuration directory %s is %q, want it left untouched", owned, container.state(owned))
+		if stateOf(t, container, owned) != "root:root:700" {
+			t.Fatalf("the previously owned configuration directory %s is %q, want it left untouched", owned, stateOf(t, container, owned))
 		}
 
-		if _, _, code := container.root("rm", "-rf", primaryHome); code != 0 {
+		if _, _, code := rootOf(t, container, "rm", "-rf", primaryHome); code != 0 {
 			t.Fatalf("remove the home %s: %d", primaryHome, code)
 		}
 		before = len(container.privileged())
 		operations = t0RolePreparationOperations(t, f, token, host.HostID, "acct-home")
 		t0Refused(t, t0RunRolePreparation(t, f, token, host.HostID, operations[primaryRef]), roleprep.ReasonHomeAbsent)
 		t0OnlyListingReads(t, container.privileged()[before:])
-		if container.present(primaryHome) {
+		if present(t, container, primaryHome) {
 			t.Fatalf("the missing home %s was repaired", primaryHome)
 		}
 
-		identifier := strings.Split(container.accountOf(primaryFamily.Account), ":")[2]
-		if _, _, code := container.root("useradd", "--system", "--non-unique", "--uid", identifier, "--shell", "/sbin/nologin", "odh-foreign"); code != 0 {
+		identifier := strings.Split(container.AccountOf(primaryFamily.Account), ":")[2]
+		if _, _, code := rootOf(t, container, "useradd", "--system", "--non-unique", "--uid", identifier, "--shell", "/sbin/nologin", "odh-foreign"); code != 0 {
 			t.Fatalf("prepare the UID conflict: %d", code)
 		}
 		operations = t0RolePreparationOperations(t, f, token, host.HostID, "acct-uid")
 		t0Refused(t, t0RunRolePreparation(t, f, token, host.HostID, operations[primaryRef]), roleprep.ReasonUIDConflict)
-		if _, _, code := container.root("userdel", "odh-foreign"); code != 0 {
+		if _, _, code := rootOf(t, container, "userdel", "odh-foreign"); code != 0 {
 			t.Fatalf("withdraw the UID conflict: %d", code)
 		}
 
-		groupRecord, _, _ := container.root("getent", "group", primaryFamily.Group)
+		groupRecord, _, _ := rootOf(t, container, "getent", "group", primaryFamily.Group)
 		group := strings.Split(strings.TrimSpace(groupRecord), ":")[2]
-		if _, _, code := container.root("groupadd", "--system", "--non-unique", "--gid", group, "odh-yarn"); code != 0 {
+		if _, _, code := rootOf(t, container, "groupadd", "--system", "--non-unique", "--gid", group, "odh-yarn"); code != 0 {
 			t.Fatalf("prepare the GID conflict: %d", code)
 		}
 		operations = t0RolePreparationOperations(t, f, token, host.HostID, "acct-gid")
@@ -260,21 +260,21 @@ func runACCT(t *testing.T) {
 			t.Fatalf("the preparation with a confirmed data path = %+v", report)
 		}
 
-		if _, _, code := container.root("rm", "-rf", dataPath); code != 0 {
+		if _, _, code := rootOf(t, container, "rm", "-rf", dataPath); code != 0 {
 			t.Fatalf("remove the data path %s: %d", dataPath, code)
 		}
 		before = len(container.privileged())
 		operations = t0RolePreparationOperations(t, f, token, host.HostID, "acct-data-path")
 		t0Refused(t, t0RunRolePreparation(t, f, token, host.HostID, operations[otherRef]), roleprep.ReasonDataPathAbsent)
 		t0OnlyListingReads(t, container.privileged()[before:])
-		if container.present(dataPath) {
+		if present(t, container, dataPath) {
 			t.Fatalf("the platform created the data path %s it does not own", dataPath)
 		}
 
-		if _, _, code := container.root("umount", acctMount); code != 0 {
+		if _, _, code := rootOf(t, container, "umount", acctMount); code != 0 {
 			t.Fatalf("drop the mount %s: %d", acctMount, code)
 		}
-		if _, _, code := container.root("install", "-d", "-m", "0755", dataPath); code != 0 {
+		if _, _, code := rootOf(t, container, "install", "-d", "-m", "0755", dataPath); code != 0 {
 			t.Fatalf("keep the pathname %s present: %d", dataPath, code)
 		}
 		before = len(container.privileged())
@@ -284,7 +284,7 @@ func runACCT(t *testing.T) {
 			t.Fatalf("the dropped mount = %+v, want a wrong target state", step)
 		}
 		t0OnlyListingReads(t, container.privileged()[before:])
-		if !container.present(dataPath) {
+		if !present(t, container, dataPath) {
 			t.Fatalf("the pathname %s was removed by a refused preparation", dataPath)
 		}
 		container.assertCarried(t)
@@ -305,7 +305,7 @@ func runACCT(t *testing.T) {
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
 		WhatItProves:       "Executed as the manager account in a container with real sudo, an account, its home and the declared role paths are created only when absent and with their declared owner, group and mode, an existing account is reused untouched, a previously owned path, a missing required home, a UID conflict and a GID conflict are reported and never repaired, the independent role instance on the same host still completes, and a confirmed role data path is verified against the mounts the host actually has, refusing only the dependent role when the mount is dropped or the path is absent.",
-		WhatItDoesNotProve: "The admitted operating system's account, mount or sudo behaviour, or any accepted-estate result: the container's users, mount table and sudo build are not those of an admitted EL8 or EL9 host, no EL8 substrate is exercised here, the route that carries the Manager's commands is a stand-in for the verified SSH route, and the container's overlay root filesystem is not a customer's data disk.",
+		WhatItDoesNotProve: "The admitted operating system's account, mount or sudo behaviour, or any accepted-estate result: the container's users, mount table and sudo build are not those of the admitted host its floor names, the route that carries the Manager's commands is a stand-in for the verified SSH route, and the container's overlay root filesystem is not a customer's data disk.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),
 		Run:                "go test -count=1 -run TestT0SelfChecks/ACCT ./tests/t0",

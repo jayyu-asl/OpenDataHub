@@ -17,12 +17,11 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
+	"github.com/jayyu-asl/OpenDataHub/internal/containertest"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
-	"github.com/jayyu-asl/OpenDataHub/internal/roleprep"
 	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
 )
 
@@ -33,24 +32,27 @@ const (
 )
 
 type t0Container struct {
-	t       *testing.T
 	name    string
 	account string
 	staging string
 
-	mu       sync.Mutex
-	executed []string
-	targets  []sshroute.Target
-	failures []string
+	mu      sync.Mutex
+	observe func(command string, err error)
 }
 
-func startT0Container(t *testing.T, image string, account string, arguments ...string) *t0Container {
+func startT0Container(t *testing.T, image string, account string, arguments ...string) host {
 	t.Helper()
 
-	return startT0ContainerOn(t, image, account, verifyNetwork, arguments...)
+	return record(t, account, startContainer(t, image, account, verifyNetwork, arguments...))
 }
 
-func startT0ContainerOn(t *testing.T, image string, account, network string, arguments ...string) *t0Container {
+func startT0ContainerOn(t *testing.T, image string, account, network string, arguments ...string) host {
+	t.Helper()
+
+	return record(t, account, startContainer(t, image, account, network, arguments...))
+}
+
+func startContainer(t *testing.T, image string, account, network string, arguments ...string) *t0Container {
 	t.Helper()
 
 	if !effect.Literal(account) {
@@ -65,6 +67,7 @@ func startT0ContainerOn(t *testing.T, image string, account, network string, arg
 
 	run := append([]string{
 		"run", "-d", "--name", name, "--network", network,
+		"--label", containertest.RunLabel(),
 		"-v", staging + ":" + t0Artifacts,
 	}, arguments...)
 	run = append(run, image, "sleep", "infinity")
@@ -74,10 +77,13 @@ func startT0ContainerOn(t *testing.T, image string, account, network string, arg
 	}
 	t.Cleanup(func() { _ = exec.Command(containerEngine, "rm", "-f", name).Run() })
 
-	return &t0Container{t: t, name: name, account: account, staging: staging}
+	return &t0Container{name: name, account: account, staging: staging}
 }
 
-func (c *t0Container) exec(ctx context.Context, user string, stdin []byte, argv []string) (sshroute.Result, error) {
+func (c *t0Container) Exec(ctx context.Context, user string, stdin []byte, argv []string) (sshroute.Result, error) {
+	if user == "" {
+		user = c.account
+	}
 	arguments := []string{"exec"}
 	if stdin != nil {
 		arguments = append(arguments, "-i")
@@ -98,181 +104,66 @@ func (c *t0Container) exec(ctx context.Context, user string, stdin []byte, argv 
 	if err != nil {
 		exit := &exec.ExitError{}
 		if !errors.As(err, &exit) {
-			c.failure(strings.Join(argv, " "))
+			c.report(strings.Join(argv, " "), err)
 			return sshroute.Result{}, err
 		}
 		code = exit.ExitCode()
 	}
-	c.record(strings.Join(argv, " "))
+	c.report(strings.Join(argv, " "), nil)
 	return sshroute.Result{Stdout: stdout.String(), Stderr: stderr.String(), ExitCode: code}, nil
 }
 
-func (c *t0Container) record(command string) {
+func (c *t0Container) report(command string, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.executed = append(c.executed, command)
+	if c.observe != nil {
+		c.observe(command, err)
+	}
 }
 
-func (c *t0Container) failure(command string) {
+func (c *t0Container) ReportTo(hook func(command string, err error)) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.failures = append(c.failures, command)
+	c.observe = hook
 }
 
-func (c *t0Container) addressed(target sshroute.Target) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.targets = append(c.targets, target)
+func (c *t0Container) Stage(name string, content []byte) {
+	if err := os.WriteFile(filepath.Join(c.staging, name), content, 0o644); err != nil {
+		panic("t0: cannot stage " + name + ": " + err.Error())
+	}
+}
+
+func (c *t0Container) InstallFile(name string, destination string, content []byte, mode string) {
+	c.Stage(name, content)
+	directory := destination[:strings.LastIndex(destination, "/")]
+	if result, err := c.Exec(context.Background(), "root", nil, []string{"install", "-d", "-m", "0755", directory}); err != nil || result.ExitCode != 0 {
+		panic("t0: cannot create " + directory + ": " + result.Stderr + errText(err))
+	}
+	if result, err := c.Exec(context.Background(), "root", nil, []string{"install", "-m", mode, t0Artifacts + "/" + name, destination}); err != nil || result.ExitCode != 0 {
+		panic("t0: cannot place " + destination + ": " + result.Stderr + errText(err))
+	}
+}
+
+func (c *t0Container) AccountOf(name string) string {
+	result, err := c.Exec(context.Background(), "root", nil, []string{"getent", "passwd", name})
+	if err != nil || result.ExitCode != 0 {
+		return ""
+	}
+	return strings.TrimSpace(result.Stdout)
+}
+
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 func (c *t0Container) Run(ctx context.Context, argv []string, stdin []byte) (sshroute.Result, error) {
-	return c.exec(ctx, c.account, stdin, argv)
-}
-
-func (c *t0Container) run(ctx context.Context, stdin []byte, path string, arguments ...string) (string, string, error) {
-	result, err := c.exec(ctx, c.account, stdin, append([]string{path}, arguments...))
-	if err != nil {
-		return "", "", err
-	}
-	if result.ExitCode != 0 {
-		return result.Stdout, result.Stderr, agentclient.Exit{Status: int32(result.ExitCode)}
-	}
-	return result.Stdout, result.Stderr, nil
+	return c.Exec(ctx, c.account, stdin, argv)
 }
 
 func (c *t0Container) Close() error { return nil }
-
-func (c *t0Container) rolePreparationDialer() roleprep.Dialer {
-	return func(_ context.Context, target sshroute.Target) (roleprep.Route, error) {
-		c.addressed(target)
-		return c, nil
-	}
-}
-
-func (c *t0Container) root(argv ...string) (string, string, int) {
-	c.t.Helper()
-
-	result, err := c.exec(context.Background(), "root", nil, argv)
-	if err != nil {
-		c.t.Fatalf("run %v as root in the container: %v", argv, err)
-	}
-	return result.Stdout, result.Stderr, result.ExitCode
-}
-
-func (c *t0Container) stage(name string, content []byte) {
-	c.t.Helper()
-
-	if err := os.WriteFile(filepath.Join(c.staging, name), content, 0o644); err != nil {
-		c.t.Fatalf("stage %s for the container: %v", name, err)
-	}
-}
-
-func (c *t0Container) installSudoers(account string, content string) {
-	c.t.Helper()
-
-	c.stage(account, []byte(content))
-	stdout, stderr, code := c.root("install", "-m", "0440", "-o", "root", "-g", "root",
-		t0Artifacts+"/"+account, t0SudoersDirectory+"/"+account)
-	if code != 0 {
-		c.t.Fatalf("install the list of %s into the container: %d (%s%s)", account, code, stdout, stderr)
-	}
-}
-
-func (c *t0Container) installFile(name string, destination string, content []byte, mode string) {
-	c.t.Helper()
-
-	c.stage(name, content)
-	directory := destination[:strings.LastIndex(destination, "/")]
-	if _, stderr, code := c.root("install", "-d", "-m", "0755", directory); code != 0 {
-		c.t.Fatalf("create %s in the container: %d (%s)", directory, code, stderr)
-	}
-	stdout, stderr, code := c.root("install", "-m", mode, t0Artifacts+"/"+name, destination)
-	if code != 0 {
-		c.t.Fatalf("place %s in the container: %d (%s%s)", destination, code, stdout, stderr)
-	}
-}
-
-func (c *t0Container) sudoersOf(account string) string {
-	c.t.Helper()
-
-	stdout, stderr, code := c.root("cat", t0SudoersDirectory+"/"+account)
-	if code != 0 {
-		c.t.Fatalf("read the installed list of %s: %d (%s)", account, code, stderr)
-	}
-	return stdout
-}
-
-func (c *t0Container) present(path string) bool {
-	c.t.Helper()
-
-	_, _, code := c.root("stat", "-c", "%U:%G:%a", path)
-	return code == 0
-}
-
-func (c *t0Container) state(path string) string {
-	c.t.Helper()
-
-	stdout, _, code := c.root("stat", "-c", "%U:%G:%a", path)
-	if code != 0 {
-		return ""
-	}
-	return strings.TrimSpace(stdout)
-}
-
-func (c *t0Container) accountOf(name string) string {
-	c.t.Helper()
-
-	stdout, _, code := c.root("getent", "passwd", name)
-	if code != 0 {
-		return ""
-	}
-	return strings.TrimSpace(stdout)
-}
-
-func (c *t0Container) commands() []string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return append([]string{}, c.executed...)
-}
-
-func (c *t0Container) privileged() []string {
-	found := make([]string, 0, 16)
-	for _, command := range c.commands() {
-		if strings.HasPrefix(command, t0PrivilegedPrefix) {
-			found = append(found, command)
-		}
-	}
-	return found
-}
-
-func t0OnlyListingReads(t *testing.T, commands []string) {
-	t.Helper()
-
-	if len(commands) == 0 {
-		t.Fatal("the run never read the effective privileges")
-	}
-	for _, command := range commands {
-		if command != t0PrivilegedPrefix+"--list" {
-			t.Fatalf("the run executed %q, want only reads of the effective privileges", command)
-		}
-	}
-}
-
-func (c *t0Container) addressedTargets() []sshroute.Target {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return append([]sshroute.Target{}, c.targets...)
-}
-
-func (c *t0Container) assertCarried(t *testing.T) {
-	t.Helper()
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if len(c.failures) != 0 {
-		t.Fatalf("the container route could not carry %v", c.failures)
-	}
-}
 
 func t0MediaDirectory(t *testing.T, image string) string {
 	t.Helper()
@@ -285,7 +176,7 @@ func t0MediaDirectory(t *testing.T, image string) string {
 		t.Fatalf("make the media directory traversable for the container accounts: %v", err)
 	}
 	t.Cleanup(func() {
-		_ = exec.Command(containerEngine, "run", "--rm", "-v", media+":/cleanup", image, "sh", "-c", "rm -rf /cleanup/*").Run()
+		_ = exec.Command(containerEngine, "run", "--rm", "--label", containertest.RunLabel(), "-v", media+":/cleanup", image, "sh", "-c", "rm -rf /cleanup/*").Run()
 		_ = os.RemoveAll(media)
 	})
 	return media
@@ -356,12 +247,12 @@ func t0PayloadPath(t *testing.T, artifact string) string {
 	return reference.PayloadRoot
 }
 
-func t0SudoImage(accounts ...string) string {
-	image := "FROM " + preflightBase + "\nRUN dnf install -y -q sudo && dnf clean all"
-	for _, account := range accounts {
-		image += " && useradd --system --shell /sbin/nologin " + account
+func t0SudoImage(base string, accounts ...string) string {
+	image := "FROM " + base + "\n"
+	if len(accounts) == 0 {
+		return image
 	}
-	return image + "\n"
+	return image + "RUN useradd --system --shell /sbin/nologin " + strings.Join(accounts, " && useradd --system --shell /sbin/nologin ") + "\n"
 }
 
 func t0PrivilegedCommand(argv []string) string {

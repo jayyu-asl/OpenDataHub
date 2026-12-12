@@ -11,12 +11,44 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/acceptance"
 )
 
 const engine = "docker"
+
+const (
+	FloorEnv = "ODH_TEST_FLOOR"
+
+	RunLabelName = "odh-test"
+)
+
+type Floor = acceptance.Floor
+
+const (
+	FloorEL8 = acceptance.FloorEL8
+	FloorEL9 = acceptance.FloorEL9
+)
+
+func FloorFromEnv() (Floor, error) {
+	named := os.Getenv(FloorEnv)
+	if named == "" {
+		return FloorEL9, nil
+	}
+	floor := Floor(named)
+	if floor != FloorEL8 && floor != FloorEL9 {
+		return "", fmt.Errorf("%s = %q, want %q or %q", FloorEnv, named, FloorEL8, FloorEL9)
+	}
+	return floor, nil
+}
+
+func FloorImage(floor Floor) string {
+	return "rockylinux:" + strings.TrimPrefix(string(floor), "el")
+}
 
 var runTag = sync.OnceValue(func() string {
 	suffix := make([]byte, 8)
@@ -30,6 +62,10 @@ type Payload struct {
 	Name   string
 	Source string
 	Digest string
+}
+
+func RunLabel() string {
+	return RunLabelName + "=" + runTag()
 }
 
 func ZooKeeper() Payload {
@@ -88,6 +124,60 @@ func (p Payload) Fetch(ctx context.Context, directory string) (string, error) {
 	return path, nil
 }
 
+var basePackages = []string{
+	"sudo", "iproute", "java-17-openjdk-headless", "nmap-ncat", "tar", "gzip", "procps-ng",
+	"rpm-build", "rpm-sign", "createrepo_c", "gnupg2", "util-linux", "systemd",
+}
+
+var builtImages = struct {
+	sync.Mutex
+	tags map[string]string
+}{tags: map[string]string{}}
+
+func baseDockerfile(floor Floor) string {
+	return "FROM " + FloorImage(floor) + "\nRUN dnf install -y -q --setopt=retries=3 --setopt=timeout=60 " + strings.Join(basePackages, " ") + " && dnf clean all\n"
+}
+
+func Base(t *testing.T) string {
+	t.Helper()
+
+	floor, err := FloorFromEnv()
+	if err != nil {
+		t.Fatalf("the container gate cannot say which floor it proves: %v", err)
+	}
+	return buildOnce(t, "base/"+string(floor), "odh-base-"+string(floor), baseDockerfile(floor), nil)
+}
+
+func ZooKeeperImage(t *testing.T) string {
+	t.Helper()
+
+	return buildOnce(t, "zookeeper", "odh-zookeeper", zooKeeperDockerfile(Base(t)), nil, ZooKeeper())
+}
+
+func zooKeeperDockerfile(base string) string {
+	return "FROM " + base + `
+COPY apache-zookeeper-3.10.0-bin.tar.gz /tmp/zookeeper.tar.gz
+RUN tar -xzf /tmp/zookeeper.tar.gz -C /opt \
+ && mv /opt/apache-zookeeper-3.10.0-bin /opt/zookeeper \
+ && rm -f /tmp/zookeeper.tar.gz
+RUN groupadd -r odh-zookeeper && useradd -r -g odh-zookeeper -M -s /sbin/nologin odh-zookeeper
+`
+}
+
+func buildOnce(t *testing.T, key string, image string, dockerfile string, files map[string]string, payload ...Payload) string {
+	t.Helper()
+
+	builtImages.Lock()
+	defer builtImages.Unlock()
+
+	if tag, built := builtImages.tags[key]; built {
+		return tag
+	}
+	tag := Build(t, image, dockerfile, files, payload...)
+	builtImages.tags[key] = tag
+	return tag
+}
+
 func (p Payload) verify(path string) error {
 	found, err := digestOf(path)
 	if err != nil {
@@ -137,7 +227,7 @@ func Build(t *testing.T, image string, dockerfile string, files map[string]strin
 	defer release()
 
 	tag := image + ":" + runTag()
-	output, err := exec.Command(engine, "build", "--network", "host", "-t", tag, buildContext).CombinedOutput()
+	output, err := exec.Command(engine, "build", "--network", "host", "--label", RunLabel(), "-t", tag, buildContext).CombinedOutput()
 	if err != nil {
 		t.Fatalf("the container gate could not build its image %s: %v\n%s", tag, err, output)
 	}

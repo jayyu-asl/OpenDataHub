@@ -88,6 +88,8 @@ func singleAttemptState(t *testing.T, db *store.DB, operationID string) string {
 }
 
 func TestAKilledAgentRedeliversItsResultWithoutASecondExecution(t *testing.T) {
+	t.Parallel()
+
 	controllerBinary := build(t, "controller")
 	agentBinary := build(t, "agent")
 

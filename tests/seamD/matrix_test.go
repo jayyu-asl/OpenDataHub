@@ -615,6 +615,8 @@ var matrixCases = []seamCase{
 }
 
 func TestNegativeMatrix(t *testing.T) {
+	t.Parallel()
+
 	runSemanticTable(t, matrixCases)
 }
 
