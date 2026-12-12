@@ -56,7 +56,14 @@ export ODH_TEST_MYSQL_DSN="root:${password}@tcp(127.0.0.1:${mysql_port})/odh?par
 export ODH_TEST_REQUIRE_DB=1
 
 count_lanes() {
-	printf '%s' "$(( $("$engine" network ls --filter name=odh-testdb- --format '{{.Name}}' | wc -l) ))"
+	local network lanes=0
+	while IFS= read -r network; do
+		[ -n "$network" ] || continue
+		if [ -n "$("$engine" ps --filter "network=$network" --filter status=running --format '{{.ID}}' | head -n 1)" ]; then
+			lanes=$((lanes + 1))
+		fi
+	done < <("$engine" network ls --filter name=odh-testdb- --format '{{.Name}}')
+	printf '%s' "$lanes"
 }
 
 cores="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || printf '1')"
