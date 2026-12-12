@@ -68,6 +68,8 @@ func build(t *testing.T, name string) string {
 }
 
 func TestAgentEnrollsAndReconnectsAcrossAManagerRestart(t *testing.T) {
+	t.Parallel()
+
 	controllerBinary := build(t, "controller")
 	agentBinary := build(t, "agent")
 

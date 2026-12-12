@@ -107,12 +107,13 @@ jobs:
       ODH_TEST_POSTGRES_DSN: postgres://odh:odh@127.0.0.1:5432/odh?sslmode=disable
       ODH_TEST_MYSQL_DSN: root:root@tcp(127.0.0.1:3306)/odh?parseTime=true&loc=UTC&multiStatements=true
       ODH_TEST_REQUIRE_DB: "1"
-      ODH_RACE_PACKAGES: ./tests/seamA ./tests/t0
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
-      - name: The parallel packages under the race detector
-        run: go test -race -count=1 -timeout 30m $ODH_RACE_PACKAGES
+      - name: Parallel packages under the race detector
+        run: go test -race -count=1 -timeout 30m ./tests/seamA ./tests/t0 ./tests/seamB
