@@ -18,9 +18,9 @@ func TestOneRunHoldsTheLeaseOfAGuestAtATime(t *testing.T) {
 
 	waiting := make(chan error, 1)
 	go func() {
-		held, err := lease.Acquire(context.Background())
+		release, err := lease.Acquire(context.Background())
 		if err == nil {
-			held()
+			release()
 		}
 		waiting <- err
 	}()
@@ -62,8 +62,8 @@ func TestALeaseWaitsOnlyAsLongAsItsContext(t *testing.T) {
 
 func TestALeaseIsNamedAfterItsGuest(t *testing.T) {
 	lease := NewLease(t.TempDir(), "Guest-A.example.test")
-	if held := filepath.Base(lease.Path()); held != "lease-guest-a.example.test" {
-		t.Fatalf("the lease of the guest = %q, want it named after the guest", held)
+	if name := filepath.Base(lease.Path()); name != "lease-guest-a.example.test" {
+		t.Fatalf("the lease of the guest = %q, want it named after the guest", name)
 	}
 }
 

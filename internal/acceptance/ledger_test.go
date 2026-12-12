@@ -22,8 +22,14 @@ const ledgerSeedCase = `# Ledger seed
 func ledgerAt(t *testing.T, rows []Row, attestations ...Attestation) *Ledger {
 	t.Helper()
 
+	return ledgerAtWithSeed(t, ledgerSeedCase, rows, attestations...)
+}
+
+func ledgerAtWithSeed(t *testing.T, seed string, rows []Row, attestations ...Attestation) *Ledger {
+	t.Helper()
+
 	directory := t.TempDir()
-	if err := os.WriteFile(filepath.Join(directory, "ledger-seed.md"), []byte(ledgerSeedCase), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(directory, "ledger-seed.md"), []byte(seed), 0o644); err != nil {
 		t.Fatalf("write the ledger seed: %v", err)
 	}
 	body := "# Evidence ledger\n\n" + Render(rows) + "\n"
@@ -206,6 +212,31 @@ func TestARowWhoseCaseIsNotSeededIsRefused(t *testing.T) {
 	err := ledger.Validate()
 	if err == nil || !strings.Contains(err.Error(), "which the ledger seed does not carry") {
 		t.Fatalf("the row of an unseeded case = %v, want a refusal", err)
+	}
+}
+
+func TestTheSeedTellsOneFloorFromAnother(t *testing.T) {
+	const seed = `# Ledger seed
+
+| Seed id | Case | Requirements | Scope | First gate | Blocker |
+| --- | --- | --- | --- | --- | --- |
+| SEED-01 | DELIV-OFF (EL9) | ODH-DIST-001 | mandatory | R1 | estate |
+`
+	gap := "estate: the acceptance environment provider has not released a T1 guest"
+	onNine := rowFor(t, RowStatePendingOwner, "not-run", "T1", gap)
+	onNine.Case = "DELIV-OFF"
+	onNine.Requirement = "ODH-DIST-001"
+	onNine.Floor = FloorEL9
+	onNine.LedgerID = "r1-DELIV-OFF-ODH-DIST-001-el9-2026-01-02-0001-operator"
+	if err := ledgerAtWithSeed(t, seed, []Row{onNine}).Validate(); err != nil {
+		t.Fatalf("the seeded row on its own floor = %v, want valid evidence", err)
+	}
+
+	onEight := onNine
+	onEight.Floor = FloorEL8
+	onEight.LedgerID = "r1-DELIV-OFF-ODH-DIST-001-el8-2026-01-02-0001-operator"
+	if err := ledgerAtWithSeed(t, seed, []Row{onEight}).Validate(); err == nil || !strings.Contains(err.Error(), "which the ledger seed does not carry") {
+		t.Fatalf("the row on the floor the seed does not carry = %v, want a refusal", err)
 	}
 }
 

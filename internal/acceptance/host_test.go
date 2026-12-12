@@ -3,7 +3,7 @@ package acceptance
 import "testing"
 
 func TestAFloorIsReadFromTheHostsOwnRelease(t *testing.T) {
-	for _, held := range []struct {
+	for _, item := range []struct {
 		release string
 		floor   Floor
 	}{
@@ -11,12 +11,12 @@ func TestAFloorIsReadFromTheHostsOwnRelease(t *testing.T) {
 		{release: "NAME=\"Rocky Linux\"\nVERSION_ID=\"8.10\"\nPLATFORM_ID=\"platform:el8\"\n", floor: FloorEL8},
 		{release: "NAME=\"Rocky Linux\"\nVERSION_ID=\"8.10\"\n", floor: FloorEL8},
 	} {
-		floor, err := ParseFloor(held.release)
+		floor, err := ParseFloor(item.release)
 		if err != nil {
-			t.Fatalf("the release %q = %v", held.release, err)
+			t.Fatalf("the release %q = %v", item.release, err)
 		}
-		if floor != held.floor {
-			t.Fatalf("the release %q named the %s floor, want %s", held.release, floor, held.floor)
+		if floor != item.floor {
+			t.Fatalf("the release %q named the %s floor, want %s", item.release, floor, item.floor)
 		}
 	}
 }

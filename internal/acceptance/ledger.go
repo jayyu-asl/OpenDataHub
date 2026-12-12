@@ -177,10 +177,22 @@ func digestOf(path string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+type seedSet struct {
+	anyFloor map[string]bool
+	floors   map[string]map[Floor]bool
+}
+
+func (s seedSet) carries(caseID string, floor Floor) bool {
+	if s.anyFloor[caseID] {
+		return true
+	}
+	return s.floors[caseID][floor]
+}
+
 type Ledger struct {
 	directory   string
 	rows        []Row
-	seed        map[string]bool
+	seed        seedSet
 	attestation map[string]Attestation
 	violations  []string
 }
@@ -214,12 +226,12 @@ func LoadLedger(directory string) (*Ledger, error) {
 	return ledger, nil
 }
 
-func loadSeed(path string) (map[string]bool, error) {
+func loadSeed(path string) (seedSet, error) {
 	body, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("acceptance: the ledger cannot be validated without its seed: %w", err)
+		return seedSet{}, fmt.Errorf("acceptance: the ledger cannot be validated without its seed: %w", err)
 	}
-	seeded := map[string]bool{}
+	seeded := seedSet{anyFloor: map[string]bool{}, floors: map[string]map[Floor]bool{}}
 	header := false
 	for _, line := range strings.Split(string(body), "\n") {
 		trimmed := strings.TrimSpace(line)
@@ -240,22 +252,42 @@ func loadSeed(path string) (map[string]bool, error) {
 		if isSeparator(cells) || len(cells) < 2 {
 			continue
 		}
-		if caseID := seededCaseOf(cells[1]); caseID != "" {
-			seeded[caseID] = true
+		if caseID, floor, floored := seededCaseOf(cells[1]); caseID != "" {
+			if !floored {
+				seeded.anyFloor[caseID] = true
+				continue
+			}
+			if seeded.floors[caseID] == nil {
+				seeded.floors[caseID] = map[Floor]bool{}
+			}
+			seeded.floors[caseID][floor] = true
 		}
 	}
 	if !header {
-		return nil, fmt.Errorf("acceptance: the ledger seed %s carries no seed table", path)
+		return seedSet{}, fmt.Errorf("acceptance: the ledger seed %s carries no seed table", path)
 	}
 	return seeded, nil
 }
 
-func seededCaseOf(cell string) string {
-	fields := strings.Fields(cell)
-	if len(fields) == 0 {
-		return ""
+func seededCaseOf(cell string) (string, Floor, bool) {
+	trimmed := strings.TrimSpace(cell)
+	name := trimmed
+	floor := Floor("")
+	floored := false
+	if open := strings.Index(trimmed, "("); open >= 0 {
+		if close := strings.Index(trimmed[open:], ")"); close > 0 {
+			name = strings.TrimSpace(trimmed[:open])
+			named := strings.ToLower(strings.TrimSpace(trimmed[open+1 : open+close]))
+			if named == string(FloorEL8) || named == string(FloorEL9) {
+				floor = Floor(named)
+				floored = true
+			}
+		}
 	}
-	return fields[0]
+	if name == "" {
+		return "", Floor(""), false
+	}
+	return name, floor, floored
 }
 
 func parseRows(body string) ([]Row, error) {
@@ -392,8 +424,8 @@ func (l *Ledger) violationOf(row Row, seen map[string]bool) []string {
 		reported = append(reported, fmt.Sprintf("the ledger id %q is reused", row.LedgerID))
 	}
 	seen[row.LedgerID] = true
-	if !l.seed[row.Case] {
-		reported = append(reported, fmt.Sprintf("the row %q names the case %s, which the ledger seed does not carry", row.LedgerID, row.Case))
+	if !l.seed.carries(row.Case, row.Floor) {
+		reported = append(reported, fmt.Sprintf("the row %q names the case %s on the %s floor, which the ledger seed does not carry", row.LedgerID, row.Case, row.Floor))
 	}
 	if row.SubstrateTier == TierT0 {
 		reported = append(reported, fmt.Sprintf("the row %q is a T0 record: a self-check is never a ledger row", row.LedgerID))

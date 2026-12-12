@@ -33,6 +33,7 @@ The floor is an explicit parameter with the two admitted values, `el8` and `el9`
 - Every floor-sensitive container gate runs both floors in every run, a pull request included: the product is released on EL8 and EL9, so a floor-only break caught after merge is a release risk, and the earlier cost-weighted schedule — `el9` in a pull request and `el8` on `main` — is superseded by that. A break on the second floor is found before merge or not at all.
 - The ZooKeeper gates (the component and conformance gates, and CORE-9P in the host-side tier) follow the floor parameter like every other container gate. The component contract they claim does not move with the floor, so the second floor proves the same contract on that floor's base; CORE-9P carries a record on both floors.
 - A T0 record describes one run on one floor. Neither floor's result stands for the other, and no record names two floors for one run.
+- The `-race` job and `scripts/coverage.sh` stay on the default floor on purpose: they measure Go-level properties — data races and statement coverage — that the floor does not change, so a second floor would buy a second measurement of the same property at the price of a second suite.
 
 ## The database substrate behind the engine axis
 

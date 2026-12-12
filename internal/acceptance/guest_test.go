@@ -38,11 +38,11 @@ func (f *fakeRoute) Close() error { return nil }
 func (f *fakeRoute) ran() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	held := make([]string, 0, len(f.calls))
+	got := make([]string, 0, len(f.calls))
 	for _, call := range f.calls {
-		held = append(held, strings.Join(call, " "))
+		got = append(got, strings.Join(call, " "))
 	}
-	return held
+	return got
 }
 
 func guestOf(route Route) *Guest {
@@ -66,8 +66,8 @@ func TestTheGuestTargetRunsTheCommandOfTheLoginAccountWithoutSwitchingUser(t *te
 	}
 
 	want := []string{"id -un", "id -un"}
-	if held := route.ran(); strings.Join(held, "|") != strings.Join(want, "|") {
-		t.Fatalf("the guest ran %v, want %v", held, want)
+	if got := route.ran(); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("the guest ran %v, want %v", got, want)
 	}
 }
 
@@ -80,8 +80,8 @@ func TestTheGuestTargetBecomesAnotherUserOverSudo(t *testing.T) {
 	}
 
 	want := "sudo -n -u root -- install -m 0440 /staged /etc/sudoers.d/odh-manager"
-	if held := route.ran(); len(held) != 1 || held[0] != want {
-		t.Fatalf("the guest ran %v, want %q", held, want)
+	if got := route.ran(); len(got) != 1 || got[0] != want {
+		t.Fatalf("the guest ran %v, want %q", got, want)
 	}
 }
 
@@ -100,8 +100,8 @@ func TestTheGuestTargetInstallsAFileThroughTheVerifiedRoute(t *testing.T) {
 		"sudo -n -u root -- tee " + GuestStaging + "/odh-manager",
 		"sudo -n -u root -- install -m 0440 " + GuestStaging + "/odh-manager /etc/sudoers.d/odh-manager",
 	}
-	if held := route.ran(); strings.Join(held, "|") != strings.Join(want, "|") {
-		t.Fatalf("the guest ran %v, want %v", held, want)
+	if got := route.ran(); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("the guest ran %v, want %v", got, want)
 	}
 	if route.stdin[2] != "a list\n" {
 		t.Fatalf("the staged content travelled as %q, want the installed file's body", route.stdin[2])
@@ -113,11 +113,11 @@ func TestTheGuestTargetAccountsForAUserOnlyWhenTheHostCarriesIt(t *testing.T) {
 	route.answers["getent passwd odh-manager"] = sshroute.Result{Stdout: "odh-manager:x:990:985:ODH Manager:/var/lib/odh-manager:/sbin/nologin\n"}
 	guest := guestOf(route)
 
-	if held := guest.AccountOf("odh-manager"); !strings.HasPrefix(held, "odh-manager:x:990:") {
-		t.Fatalf("the account of odh-manager = %q", held)
+	if got := guest.AccountOf("odh-manager"); !strings.HasPrefix(got, "odh-manager:x:990:") {
+		t.Fatalf("the account of odh-manager = %q", got)
 	}
-	if held := guest.AccountOf("odh-absent"); held != "" {
-		t.Fatalf("the account of odh-absent = %q, want it absent", held)
+	if got := guest.AccountOf("odh-absent"); got != "" {
+		t.Fatalf("the account of odh-absent = %q, want it absent", got)
 	}
 }
 

@@ -101,7 +101,7 @@ func run(args []string) int {
 		Identity:  acceptance.Identity{Date: time.Now().UTC(), Sequence: sequence, Driver: *driver},
 		Substrate: "the acceptance guest " + *hostName + " over the verified SSH route",
 		Artifact:  version.Line("odh"),
-		NotProven: "nothing beyond the plan's declared end state: the plan proves the host contract's install, observe and recover steps on the guest it addressed, and every acceptance case it does not execute stays an unexecuted row with its gap",
+		NotProven: "nothing beyond the plan's declared end state: the plan proves the host contract's install, observe and recover steps on the guest it addressed, and it executes no acceptance case of docs/r1/acceptance/cases.md, so it derives no ledger row and every one of those cases stays an unexecuted gap",
 		Directory: *attestations,
 		Lease:     acceptance.NewLease(*leases, *hostName),
 	}
