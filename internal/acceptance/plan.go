@@ -29,14 +29,22 @@ func (p Phase) known() bool {
 }
 
 type Case struct {
-	ID           string
-	Phase        Phase
-	Requirements []string
-	Scope        string
-	FaultClass   string
-	Creates      []string
-	GapNote      string
-	Run          func(ctx context.Context, host HostTarget) error
+	ID                   string
+	Phase                Phase
+	Requirements         []string
+	SourceDecision       string
+	Scope                string
+	PathAndConfiguration string
+	Topology             string
+	FaultClass           string
+	Fixture              string
+	ExpectedResult       string
+	NumericGate          string
+	OwnerRole            string
+	TechnicalApproval    string
+	Creates              []string
+	GapNote              string
+	Run                  func(ctx context.Context, host HostTarget) error
 }
 
 type PathState struct {
@@ -54,11 +62,11 @@ type EndState struct {
 }
 
 type Plan struct {
-	ID       string
-	Floor    Floor
-	Tier     string
-	Cases    []Case
-	EndState EndState
+	ID         string
+	Floor      Floor
+	Acceptance bool
+	Cases      []Case
+	EndState   EndState
 }
 
 func (p Plan) Reclaimable() []string {
@@ -115,9 +123,9 @@ func AssertEndState(ctx context.Context, host HostTarget, state State, declared 
 			return fmt.Errorf("acceptance: the declared account %s is absent", account)
 		}
 	}
-	held := unitNames(state)
+	named := unitNames(state)
 	for _, unit := range declared.Units {
-		if !held[unit] {
+		if !named[unit] {
 			return fmt.Errorf("acceptance: the declared unit %s is absent", unit)
 		}
 	}

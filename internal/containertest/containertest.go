@@ -15,6 +15,8 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+
+	"github.com/jayyu-asl/OpenDataHub/internal/acceptance"
 )
 
 const engine = "docker"
@@ -25,11 +27,11 @@ const (
 	RunLabelName = "odh-test"
 )
 
-type Floor string
+type Floor = acceptance.Floor
 
 const (
-	FloorEL8 Floor = "el8"
-	FloorEL9 Floor = "el9"
+	FloorEL8 = acceptance.FloorEL8
+	FloorEL9 = acceptance.FloorEL9
 )
 
 func FloorFromEnv() (Floor, error) {
@@ -44,8 +46,8 @@ func FloorFromEnv() (Floor, error) {
 	return floor, nil
 }
 
-func (f Floor) Image() string {
-	return "rockylinux:" + strings.TrimPrefix(string(f), "el")
+func FloorImage(floor Floor) string {
+	return "rockylinux:" + strings.TrimPrefix(string(floor), "el")
 }
 
 var runTag = sync.OnceValue(func() string {
@@ -133,7 +135,7 @@ var builtImages = struct {
 }{tags: map[string]string{}}
 
 func baseDockerfile(floor Floor) string {
-	return "FROM " + floor.Image() + "\nRUN dnf install -y -q " + strings.Join(basePackages, " ") + " && dnf clean all\n"
+	return "FROM " + FloorImage(floor) + "\nRUN dnf install -y -q " + strings.Join(basePackages, " ") + " && dnf clean all\n"
 }
 
 func Base(t *testing.T) string {

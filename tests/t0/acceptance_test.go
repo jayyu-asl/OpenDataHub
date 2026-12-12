@@ -30,7 +30,7 @@ func acceptanceFloor(t *testing.T) acceptance.Floor {
 	if err != nil {
 		t.Fatalf("the acceptance plan cannot say which floor it proves: %v", err)
 	}
-	return acceptance.Floor(floor)
+	return floor
 }
 
 func otherAcceptanceFloor(floor acceptance.Floor) acceptance.Floor {
@@ -55,70 +55,75 @@ func createTheAccount(ctx context.Context, target acceptance.HostTarget) error {
 }
 
 func hostPlan(floor acceptance.Floor) acceptance.Plan {
+	declared := func(id string, phase acceptance.Phase, requirements ...string) acceptance.Case {
+		return acceptance.Case{
+			ID:                   id,
+			Phase:                phase,
+			Requirements:         requirements,
+			SourceDecision:       "Spec #176",
+			Scope:                "mandatory",
+			PathAndConfiguration: "the container target behind the same host interface a guest answers",
+			Topology:             "one container on the floor the run names",
+			FaultClass:           "none",
+			Fixture:              "the plan's own account and file",
+			ExpectedResult:       "the case reaches its declared end state on the target it addressed",
+			NumericGate:          "none",
+			OwnerRole:            "the implementation owner",
+			TechnicalApproval:    "the implementation owner",
+		}
+	}
+
+	install := declared("T0-INSTALL", acceptance.PhaseInstall, "ODH-OPS-006")
+	install.Creates = []string{acceptancePlanRoot}
+	install.Run = func(ctx context.Context, target acceptance.HostTarget) error {
+		if err := createTheAccount(ctx, target); err != nil {
+			return err
+		}
+		target.InstallFile("plan-file", acceptancePlanFile, []byte("installed\n"), "0644")
+		return nil
+	}
+
+	observe := declared("T0-OBSERVE", acceptance.PhaseObserve, "ODH-OPS-007")
+	observe.Run = func(ctx context.Context, target acceptance.HostTarget) error {
+		if target.AccountOf(acceptancePlanAccount) == "" {
+			return fmt.Errorf("the account %s is absent", acceptancePlanAccount)
+		}
+		result, err := target.Exec(ctx, "root", nil, []string{"cat", acceptancePlanFile})
+		if err != nil {
+			return err
+		}
+		if result.ExitCode != 0 || result.Stdout != "installed\n" {
+			return fmt.Errorf("the installed file reads %q at exit %d", result.Stdout, result.ExitCode)
+		}
+		return nil
+	}
+
+	upgrade := declared("T0-UPGRADE", acceptance.PhaseUpgrade, "ODH-OPS-007")
+	upgrade.Run = func(ctx context.Context, target acceptance.HostTarget) error {
+		target.InstallFile("plan-file", acceptancePlanFile, []byte("installed\n"), "0644")
+		return nil
+	}
+
+	recover := declared("T0-RECOVER", acceptance.PhaseRecover, "ODH-OPS-007")
+	recover.Run = func(ctx context.Context, target acceptance.HostTarget) error {
+		result, err := target.Exec(ctx, "root", nil, []string{"stat", "-c", "%n", acceptancePlanResidue})
+		if err != nil {
+			return err
+		}
+		if result.ExitCode == 0 {
+			return fmt.Errorf("the artifact of the killed run %s is still present", acceptancePlanResidue)
+		}
+		return nil
+	}
+
+	estate := declared("T0-ESTATE", acceptance.PhaseObserve, "ODH-ACC-001")
+	estate.GapNote = "estate: the acceptance environment provider has not released a T1 guest, so no guest run has executed"
+
 	return acceptance.Plan{
-		ID:    acceptancePlanID,
-		Floor: floor,
-		Tier:  "T0",
-		Cases: []acceptance.Case{
-			{
-				ID:           "T0-INSTALL",
-				Phase:        acceptance.PhaseInstall,
-				Requirements: []string{"ODH-OPS-006"},
-				Creates:      []string{acceptancePlanRoot},
-				Run: func(ctx context.Context, target acceptance.HostTarget) error {
-					if err := createTheAccount(ctx, target); err != nil {
-						return err
-					}
-					target.InstallFile("plan-file", acceptancePlanFile, []byte("installed\n"), "0644")
-					return nil
-				},
-			},
-			{
-				ID:           "T0-OBSERVE",
-				Phase:        acceptance.PhaseObserve,
-				Requirements: []string{"ODH-OPS-007"},
-				Run: func(ctx context.Context, target acceptance.HostTarget) error {
-					if target.AccountOf(acceptancePlanAccount) == "" {
-						return fmt.Errorf("the account %s is absent", acceptancePlanAccount)
-					}
-					result, err := target.Exec(ctx, "root", nil, []string{"cat", acceptancePlanFile})
-					if err != nil {
-						return err
-					}
-					if result.ExitCode != 0 || result.Stdout != "installed\n" {
-						return fmt.Errorf("the installed file reads %q at exit %d", result.Stdout, result.ExitCode)
-					}
-					return nil
-				},
-			},
-			{
-				ID:    "T0-UPGRADE",
-				Phase: acceptance.PhaseUpgrade,
-				Run: func(ctx context.Context, target acceptance.HostTarget) error {
-					target.InstallFile("plan-file", acceptancePlanFile, []byte("installed\n"), "0644")
-					return nil
-				},
-			},
-			{
-				ID:    "T0-RECOVER",
-				Phase: acceptance.PhaseRecover,
-				Run: func(ctx context.Context, target acceptance.HostTarget) error {
-					result, err := target.Exec(ctx, "root", nil, []string{"stat", "-c", "%n", acceptancePlanResidue})
-					if err != nil {
-						return err
-					}
-					if result.ExitCode == 0 {
-						return fmt.Errorf("the artifact of the killed run %s is still present", acceptancePlanResidue)
-					}
-					return nil
-				},
-			},
-			{
-				ID:      "T0-ESTATE",
-				Phase:   acceptance.PhaseObserve,
-				GapNote: "estate: the acceptance environment provider has not released a T1 guest, so no guest run has executed",
-			},
-		},
+		ID:         acceptancePlanID,
+		Floor:      floor,
+		Acceptance: true,
+		Cases:      []acceptance.Case{install, observe, upgrade, recover, estate},
 		EndState: acceptance.EndState{
 			Accounts: []string{acceptancePlanAccount},
 			Paths: []acceptance.PathState{
@@ -136,7 +141,7 @@ func acceptanceRunner(t *testing.T, floor acceptance.Floor, observed *recordedHo
 		Host:      observed,
 		Identity:  acceptance.Identity{Date: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC), Sequence: sequence, Driver: "self-check"},
 		Substrate: "a container on a development machine or CI, behind the same host target as a guest",
-		Tier:      "T0",
+		Artifact:  "the odh build of this worktree",
 		NotProven: "no admitted operating system: the container's users, units and sudo build are not an admitted EL8 or EL9 host's, and no guest run has executed",
 		Directory: t.TempDir(),
 	}
@@ -220,6 +225,9 @@ func TestTheAttestationOfARunCarriesTheHostStateItRanOn(t *testing.T) {
 	if attestation.Tier != "T0" || !strings.Contains(attestation.Substrate, "container") {
 		t.Fatalf("the attestation names the substrate %q at the %s tier, want the container named and T0", attestation.Substrate, attestation.Tier)
 	}
+	if !strings.Contains(attestation.ArtifactAndRuntime, "the odh build of this worktree") || !strings.Contains(attestation.ArtifactAndRuntime, "the "+string(acceptanceFloor(t))+" floor") {
+		t.Fatalf("the attestation names the artifact and runtime %q, want the declared build and the floor the run observed", attestation.ArtifactAndRuntime)
+	}
 	if !strings.Contains(attestation.NotProven, "no guest run has executed") {
 		t.Fatalf("the attestation does not say what it does not prove: %q", attestation.NotProven)
 	}
@@ -238,9 +246,12 @@ func TestTheContainerRunsDerivedRowsAreNeverLedgerRows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the acceptance plan = %v", err)
 	}
-	rows := acceptance.Derive(runner.Plan, outcome)
+	rows, err := acceptance.Derive(runner.Plan, outcome)
+	if err != nil {
+		t.Fatalf("derive the rows of the run: %v", err)
+	}
 	if len(rows) != 5 {
-		t.Fatalf("the run derived %d rows, want one per case", len(rows))
+		t.Fatalf("the run derived %d rows, want one per requirement of each case it ran", len(rows))
 	}
 	for _, row := range rows {
 		if row.SubstrateTier != "T0" {
@@ -259,6 +270,10 @@ func TestTheContainerRunsDerivedRowsAreNeverLedgerRows(t *testing.T) {
 	}
 	if err := os.WriteFile(filepath.Join(attestations, filepath.Base(outcome.Location)), body, 0o644); err != nil {
 		t.Fatalf("place the attestation: %v", err)
+	}
+	seed := "# Ledger seed\n\n| Seed id | Case | Requirements | Scope | First gate | Blocker |\n| --- | --- | --- | --- | --- | --- |\n| SEED-01 | T0-INSTALL | ODH-OPS-006 | mandatory | R1 | estate |\n| SEED-02 | T0-OBSERVE | ODH-OPS-007 | mandatory | R1 | estate |\n"
+	if err := os.WriteFile(filepath.Join(directory, "ledger-seed.md"), []byte(seed), 0o644); err != nil {
+		t.Fatalf("write the ledger seed: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(directory, "evidence-ledger.md"), []byte("# Evidence ledger\n\n"+acceptance.Render(rows)+"\n"), 0o644); err != nil {
 		t.Fatalf("write the ledger: %v", err)

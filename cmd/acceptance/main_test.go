@@ -22,8 +22,11 @@ func TestTheHostContractPlanRunsItsInstallObserveAndRecover(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the host contract plan = %v", err)
 	}
-	if plan.ID != "host-contract" || plan.Floor != acceptance.FloorEL9 || plan.Tier != "T1" {
-		t.Fatalf("the plan = %+v, want the host contract on the declared floor at the T1 tier", plan)
+	if plan.ID != "host-contract" || plan.Floor != acceptance.FloorEL9 {
+		t.Fatalf("the plan = %+v, want the host contract on the declared floor", plan)
+	}
+	if plan.Acceptance {
+		t.Fatalf("the host contract plan declares itself an acceptance plan, so its run would derive a ledger row: %v", plan.Cases)
 	}
 
 	phases := map[acceptance.Phase][]string{}

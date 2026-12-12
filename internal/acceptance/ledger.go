@@ -19,21 +19,72 @@ const (
 )
 
 type Row struct {
-	LedgerID         string
-	Case             string
-	Requirements     []string
-	Scope            string
-	Floor            Floor
-	SubstrateTier    string
-	FaultClass       string
-	RunIdentity      string
-	ActualResult     string
-	State            string
-	EvidenceLocation string
-	GapNote          string
+	LedgerID             string
+	Requirement          string
+	SourceDecision       string
+	Case                 string
+	Scope                string
+	Floor                Floor
+	PathAndConfiguration string
+	ArtifactAndRuntime   string
+	Topology             string
+	SubstrateTier        string
+	FaultClass           string
+	Fixture              string
+	ExpectedResult       string
+	NumericGate          string
+	ActualResult         string
+	RunIdentity          string
+	EvidenceLocation     string
+	OwnerRole            string
+	TechnicalApproval    string
+	State                string
+	GapNote              string
 }
 
-func Derive(plan Plan, outcome Outcome) []Row {
+type rowColumn struct {
+	name     string
+	read     func(Row) string
+	write    func(*Row, string)
+	declared func(Case) string
+}
+
+var rowTable = []rowColumn{
+	{name: "ledger_id", read: func(r Row) string { return r.LedgerID }, write: func(r *Row, value string) { r.LedgerID = value }},
+	{name: "prd_requirements", read: func(r Row) string { return r.Requirement }, write: func(r *Row, value string) { r.Requirement = value }},
+	{name: "source_decision", read: func(r Row) string { return r.SourceDecision }, write: func(r *Row, value string) { r.SourceDecision = value }, declared: func(c Case) string { return c.SourceDecision }},
+	{name: "case", read: func(r Row) string { return r.Case }, write: func(r *Row, value string) { r.Case = value }},
+	{name: "scope", read: func(r Row) string { return r.Scope }, write: func(r *Row, value string) { r.Scope = value }, declared: func(c Case) string { return c.Scope }},
+	{name: "floor", read: func(r Row) string { return string(r.Floor) }, write: func(r *Row, value string) { r.Floor = Floor(value) }},
+	{name: "path_and_configuration", read: func(r Row) string { return r.PathAndConfiguration }, write: func(r *Row, value string) { r.PathAndConfiguration = value }, declared: func(c Case) string { return c.PathAndConfiguration }},
+	{name: "artifact_and_runtime", read: func(r Row) string { return r.ArtifactAndRuntime }, write: func(r *Row, value string) { r.ArtifactAndRuntime = value }},
+	{name: "topology", read: func(r Row) string { return r.Topology }, write: func(r *Row, value string) { r.Topology = value }, declared: func(c Case) string { return c.Topology }},
+	{name: "substrate_tier", read: func(r Row) string { return r.SubstrateTier }, write: func(r *Row, value string) { r.SubstrateTier = value }},
+	{name: "fault_class", read: func(r Row) string { return r.FaultClass }, write: func(r *Row, value string) { r.FaultClass = value }, declared: func(c Case) string { return c.FaultClass }},
+	{name: "fixture", read: func(r Row) string { return r.Fixture }, write: func(r *Row, value string) { r.Fixture = value }, declared: func(c Case) string { return c.Fixture }},
+	{name: "expected_result", read: func(r Row) string { return r.ExpectedResult }, write: func(r *Row, value string) { r.ExpectedResult = value }, declared: func(c Case) string { return c.ExpectedResult }},
+	{name: "numeric_gate", read: func(r Row) string { return r.NumericGate }, write: func(r *Row, value string) { r.NumericGate = value }, declared: func(c Case) string { return c.NumericGate }},
+	{name: "actual_result", read: func(r Row) string { return r.ActualResult }, write: func(r *Row, value string) { r.ActualResult = value }},
+	{name: "run_identity", read: func(r Row) string { return r.RunIdentity }, write: func(r *Row, value string) { r.RunIdentity = value }},
+	{name: "evidence_location", read: func(r Row) string { return r.EvidenceLocation }, write: func(r *Row, value string) { r.EvidenceLocation = value }},
+	{name: "owner_role", read: func(r Row) string { return r.OwnerRole }, write: func(r *Row, value string) { r.OwnerRole = value }, declared: func(c Case) string { return c.OwnerRole }},
+	{name: "technical_approval", read: func(r Row) string { return r.TechnicalApproval }, write: func(r *Row, value string) { r.TechnicalApproval = value }, declared: func(c Case) string { return c.TechnicalApproval }},
+	{name: "state", read: func(r Row) string { return r.State }, write: func(r *Row, value string) { r.State = value }},
+	{name: "gap_note", read: func(r Row) string { return r.GapNote }, write: func(r *Row, value string) { r.GapNote = value }},
+}
+
+func rowColumns() []string {
+	names := make([]string, 0, len(rowTable))
+	for _, column := range rowTable {
+		names = append(names, column.name)
+	}
+	return names
+}
+
+func Derive(plan Plan, outcome Outcome) ([]Row, error) {
+	if !plan.Acceptance {
+		return nil, fmt.Errorf("acceptance: the plan %s is the substrate's own contract, so its run derives no ledger row", plan.ID)
+	}
 	cases := map[string]Case{}
 	for _, declared := range plan.Cases {
 		cases[declared.ID] = declared
@@ -42,22 +93,25 @@ func Derive(plan Plan, outcome Outcome) []Row {
 	if outcome.Location != "" {
 		digest = digestOf(outcome.Location)
 	}
-	rows := make([]Row, 0, len(outcome.Record.Cases))
-	for _, held := range outcome.Record.Cases {
-		declared, known := cases[held.Case]
+	rows := []Row{}
+	for _, recorded := range outcome.Record.Cases {
+		declared, known := cases[recorded.Case]
 		if !known {
 			continue
 		}
+		if err := declaredFieldsOf(plan, declared); err != nil {
+			return nil, err
+		}
 		state := RowStateExecuted
 		gap := None
-		if held.ActualResult == "not-run" {
+		if recorded.ActualResult == "not-run" {
 			state = RowStatePendingOwner
 			gap = declared.GapNote
 			if gap == "" {
-				gap = None
+				return nil, fmt.Errorf("acceptance: the plan %s declares the case %s as not run without its gap_note", plan.ID, declared.ID)
 			}
-		} else if held.ActualResult != "pass" {
-			gap = held.Note
+		} else if recorded.ActualResult != "pass" {
+			gap = recorded.Note
 		}
 		evidence := None
 		if state == RowStateExecuted {
@@ -66,40 +120,52 @@ func Derive(plan Plan, outcome Outcome) []Row {
 				evidence += "#sha256:" + digest
 			}
 		}
-		rows = append(rows, Row{
-			LedgerID:         ledgerID(plan, held.Case, outcome),
-			Case:             held.Case,
-			Requirements:     declared.Requirements,
-			Scope:            scopeOf(declared),
-			Floor:            outcome.Record.Floor,
-			SubstrateTier:    outcome.Attestation.Tier,
-			FaultClass:       faultOf(declared),
-			RunIdentity:      outcome.Record.RunIdentity,
-			ActualResult:     held.ActualResult,
-			State:            state,
-			EvidenceLocation: evidence,
-			GapNote:          gap,
-		})
+		for _, requirement := range declared.Requirements {
+			rows = append(rows, Row{
+				LedgerID:             ledgerID(plan, declared.ID, requirement, outcome),
+				Requirement:          requirement,
+				SourceDecision:       declared.SourceDecision,
+				Case:                 declared.ID,
+				Scope:                declared.Scope,
+				Floor:                outcome.Record.Floor,
+				PathAndConfiguration: declared.PathAndConfiguration,
+				ArtifactAndRuntime:   outcome.Attestation.ArtifactAndRuntime,
+				Topology:             declared.Topology,
+				SubstrateTier:        outcome.Attestation.Tier,
+				FaultClass:           declared.FaultClass,
+				Fixture:              declared.Fixture,
+				ExpectedResult:       declared.ExpectedResult,
+				NumericGate:          declared.NumericGate,
+				ActualResult:         recorded.ActualResult,
+				RunIdentity:          outcome.Record.RunIdentity,
+				EvidenceLocation:     evidence,
+				OwnerRole:            declared.OwnerRole,
+				TechnicalApproval:    declared.TechnicalApproval,
+				State:                state,
+				GapNote:              gap,
+			})
+		}
 	}
-	return rows
+	return rows, nil
 }
 
-func ledgerID(plan Plan, caseID string, outcome Outcome) string {
-	return strings.Join([]string{plan.ID, caseID, string(outcome.Record.Floor), strings.ReplaceAll(outcome.Record.RunIdentity, "/", "-")}, "-")
+func declaredFieldsOf(plan Plan, declared Case) error {
+	if len(declared.Requirements) == 0 {
+		return fmt.Errorf("acceptance: the plan %s declares the case %s without a requirement", plan.ID, declared.ID)
+	}
+	for _, column := range rowTable {
+		if column.declared == nil {
+			continue
+		}
+		if strings.TrimSpace(column.declared(declared)) == "" {
+			return fmt.Errorf("acceptance: the plan %s declares the case %s without its %s", plan.ID, declared.ID, column.name)
+		}
+	}
+	return nil
 }
 
-func scopeOf(declared Case) string {
-	if declared.Scope == "" {
-		return "mandatory"
-	}
-	return declared.Scope
-}
-
-func faultOf(declared Case) string {
-	if declared.FaultClass == "" {
-		return "none"
-	}
-	return declared.FaultClass
+func ledgerID(plan Plan, caseID string, requirement string, outcome Outcome) string {
+	return strings.Join([]string{plan.ID, caseID, requirement, string(outcome.Record.Floor), strings.ReplaceAll(outcome.Record.RunIdentity, "/", "-")}, "-")
 }
 
 func digestOf(path string) string {
@@ -111,20 +177,16 @@ func digestOf(path string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func rowColumns() []string {
-	return []string{"ledger_id", "case", "prd_requirements", "scope", "floor", "substrate_tier", "fault_class", "run_identity", "actual_result", "state", "evidence_location", "gap_note"}
-}
-
 type Ledger struct {
 	directory   string
 	rows        []Row
-	tier        map[string]string
+	seed        map[string]bool
 	attestation map[string]Attestation
 	violations  []string
 }
 
 func LoadLedger(directory string) (*Ledger, error) {
-	ledger := &Ledger{directory: directory, tier: map[string]string{}, attestation: map[string]Attestation{}}
+	ledger := &Ledger{directory: directory, attestation: map[string]Attestation{}}
 	body, err := os.ReadFile(filepath.Join(directory, "evidence-ledger.md"))
 	if err != nil {
 		return nil, fmt.Errorf("acceptance: cannot read the evidence ledger: %w", err)
@@ -137,6 +199,11 @@ func LoadLedger(directory string) (*Ledger, error) {
 		return nil, err
 	}
 	ledger.rows = rows
+	seed, err := loadSeed(filepath.Join(directory, "ledger-seed.md"))
+	if err != nil {
+		return nil, err
+	}
+	ledger.seed = seed
 	attestations, err := loadAttestations(filepath.Join(directory, "attestations"))
 	if err != nil {
 		return nil, err
@@ -147,10 +214,54 @@ func LoadLedger(directory string) (*Ledger, error) {
 	return ledger, nil
 }
 
+func loadSeed(path string) (map[string]bool, error) {
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("acceptance: the ledger cannot be validated without its seed: %w", err)
+	}
+	seeded := map[string]bool{}
+	header := false
+	for _, line := range strings.Split(string(body), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, "|") {
+			if header {
+				break
+			}
+			continue
+		}
+		cells := cellsOf(trimmed)
+		if !header {
+			if cells[0] != "Seed id" {
+				continue
+			}
+			header = true
+			continue
+		}
+		if isSeparator(cells) || len(cells) < 2 {
+			continue
+		}
+		if caseID := seededCaseOf(cells[1]); caseID != "" {
+			seeded[caseID] = true
+		}
+	}
+	if !header {
+		return nil, fmt.Errorf("acceptance: the ledger seed %s carries no seed table", path)
+	}
+	return seeded, nil
+}
+
+func seededCaseOf(cell string) string {
+	fields := strings.Fields(cell)
+	if len(fields) == 0 {
+		return ""
+	}
+	return fields[0]
+}
+
 func parseRows(body string) ([]Row, error) {
-	lines := strings.Split(body, "\n")
+	document := strings.Split(body, "\n")
 	start := -1
-	for index, line := range lines {
+	for index, line := range document {
 		if strings.TrimSpace(line) == "## Rows" {
 			start = index + 1
 			break
@@ -159,34 +270,34 @@ func parseRows(body string) ([]Row, error) {
 	if start < 0 {
 		return nil, nil
 	}
-	var header []string
+	header := false
 	rows := []Row{}
-	for _, line := range lines[start:] {
+	for _, line := range document[start:] {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" {
-			if header != nil {
+			if header {
 				break
 			}
 			continue
 		}
 		if !strings.HasPrefix(trimmed, "|") {
-			if header != nil {
+			if header {
 				break
 			}
 			continue
 		}
 		cells := cellsOf(trimmed)
-		if header == nil {
-			header = cells
-			if strings.Join(header, ",") != strings.Join(rowColumns(), ",") {
-				return nil, fmt.Errorf("acceptance: the ledger rows carry the columns %v, want %v", header, rowColumns())
+		if !header {
+			if strings.Join(cells, ",") != strings.Join(rowColumns(), ",") {
+				return nil, fmt.Errorf("acceptance: the ledger rows carry the columns %v, want %v", cells, rowColumns())
 			}
+			header = true
 			continue
 		}
 		if isSeparator(cells) {
 			continue
 		}
-		row, err := rowOf(header, cells)
+		row, err := rowOf(cells)
 		if err != nil {
 			return nil, err
 		}
@@ -213,28 +324,15 @@ func isSeparator(cells []string) bool {
 	return true
 }
 
-func rowOf(header []string, cells []string) (Row, error) {
-	if len(cells) != len(header) {
-		return Row{}, fmt.Errorf("acceptance: the ledger row %v carries %d cells, want %d", cells, len(cells), len(header))
+func rowOf(cells []string) (Row, error) {
+	if len(cells) != len(rowTable) {
+		return Row{}, fmt.Errorf("acceptance: the ledger row %v carries %d cells, want %d", cells, len(cells), len(rowTable))
 	}
-	field := map[string]string{}
-	for index, name := range header {
-		field[name] = cells[index]
+	row := Row{}
+	for index, cell := range cells {
+		rowTable[index].write(&row, cell)
 	}
-	return Row{
-		LedgerID:         field["ledger_id"],
-		Case:             field["case"],
-		Requirements:     strings.Fields(strings.ReplaceAll(field["prd_requirements"], ",", " ")),
-		Scope:            field["scope"],
-		Floor:            Floor(field["floor"]),
-		SubstrateTier:    field["substrate_tier"],
-		FaultClass:       field["fault_class"],
-		RunIdentity:      field["run_identity"],
-		ActualResult:     field["actual_result"],
-		State:            field["state"],
-		EvidenceLocation: field["evidence_location"],
-		GapNote:          field["gap_note"],
-	}, nil
+	return row, nil
 }
 
 func loadAttestations(directory string) ([]Attestation, error) {
@@ -245,7 +343,7 @@ func loadAttestations(directory string) ([]Attestation, error) {
 	if err != nil {
 		return nil, err
 	}
-	held := []Attestation{}
+	carried := []Attestation{}
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".attestation.json") {
 			continue
@@ -258,9 +356,9 @@ func loadAttestations(directory string) ([]Attestation, error) {
 		if err := json.Unmarshal(body, &attestation); err != nil {
 			return nil, fmt.Errorf("acceptance: the attestation %s does not decode: %w", entry.Name(), err)
 		}
-		held = append(held, attestation)
+		carried = append(carried, attestation)
 	}
-	return held, nil
+	return carried, nil
 }
 
 func (l *Ledger) Rows() []Row {
@@ -285,17 +383,22 @@ func (l *Ledger) Validate() error {
 
 func (l *Ledger) violationOf(row Row, seen map[string]bool) []string {
 	reported := []string{}
-	if row.LedgerID == "" || row.Case == "" || row.RunIdentity == "" || row.EvidenceLocation == "" || row.GapNote == "" {
-		reported = append(reported, fmt.Sprintf("the row %q leaves a cell empty", row.LedgerID))
+	for _, column := range rowTable {
+		if strings.TrimSpace(column.read(row)) == "" {
+			reported = append(reported, fmt.Sprintf("the row %q leaves the cell %s empty", row.LedgerID, column.name))
+		}
 	}
 	if seen[row.LedgerID] {
 		reported = append(reported, fmt.Sprintf("the ledger id %q is reused", row.LedgerID))
 	}
 	seen[row.LedgerID] = true
-	if row.SubstrateTier == "T0" {
+	if !l.seed[row.Case] {
+		reported = append(reported, fmt.Sprintf("the row %q names the case %s, which the ledger seed does not carry", row.LedgerID, row.Case))
+	}
+	if row.SubstrateTier == TierT0 {
 		reported = append(reported, fmt.Sprintf("the row %q is a T0 record: a self-check is never a ledger row", row.LedgerID))
 	}
-	if row.SubstrateTier != "T1" && row.SubstrateTier != "T0" {
+	if row.SubstrateTier != TierT1 && row.SubstrateTier != TierT0 {
 		reported = append(reported, fmt.Sprintf("the row %q names the substrate tier %q", row.LedgerID, row.SubstrateTier))
 	}
 	if row.Floor != FloorEL8 && row.Floor != FloorEL9 {
@@ -325,6 +428,7 @@ func (l *Ledger) violationOf(row Row, seen map[string]bool) []string {
 		if row.ActualResult == "not-run" {
 			reported = append(reported, fmt.Sprintf("the row %q is executed and not run", row.LedgerID))
 		}
+		reported = append(reported, l.evidenceViolationOf(row)...)
 		reported = append(reported, l.attestationViolationOf(row)...)
 	} else if row.GapNote == None {
 		reported = append(reported, fmt.Sprintf("the row %q is %s and names no gap", row.LedgerID, row.State))
@@ -335,15 +439,36 @@ func (l *Ledger) violationOf(row Row, seen map[string]bool) []string {
 	return reported
 }
 
+func (l *Ledger) evidenceViolationOf(row Row) []string {
+	location, digest, carried := strings.Cut(row.EvidenceLocation, "#sha256:")
+	if !carried {
+		return []string{fmt.Sprintf("the row %q names the evidence %q without its digest", row.LedgerID, row.EvidenceLocation)}
+	}
+	if _, err := hex.DecodeString(digest); err != nil || len(digest) != 64 {
+		return []string{fmt.Sprintf("the row %q names the digest %q, which is no sha256 digest", row.LedgerID, digest)}
+	}
+	resolved := location
+	if !filepath.IsAbs(resolved) {
+		resolved = filepath.Join(l.directory, resolved)
+	}
+	if _, err := os.ReadFile(resolved); err != nil {
+		return nil
+	}
+	if found := digestOf(resolved); found != digest {
+		return []string{fmt.Sprintf("the evidence of the row %q is %s, not the %s its digest names", row.LedgerID, found, digest)}
+	}
+	return nil
+}
+
 func (l *Ledger) attestationViolationOf(row Row) []string {
-	attestation, held := l.attestation[row.RunIdentity]
-	if !held {
+	attestation, carried := l.attestation[row.RunIdentity]
+	if !carried {
 		return []string{fmt.Sprintf("the executed row %q carries no attestation for the run %s", row.LedgerID, row.RunIdentity)}
 	}
 	if attestation.Floor != row.Floor {
 		return []string{fmt.Sprintf("the row %q is a %s result backed by an attestation of the %s floor", row.LedgerID, row.Floor, attestation.Floor)}
 	}
-	if attestation.Tier != "T1" {
+	if attestation.Tier != TierT1 {
 		return []string{fmt.Sprintf("the row %q is backed by an attestation of the %s tier", row.LedgerID, attestation.Tier)}
 	}
 	for _, ran := range attestation.Cases {
@@ -355,20 +480,11 @@ func (l *Ledger) attestationViolationOf(row Row) []string {
 }
 
 func rowRecord(row Row) []string {
-	return []string{
-		row.LedgerID,
-		row.Case,
-		strings.Join(row.Requirements, ", "),
-		row.Scope,
-		string(row.Floor),
-		row.SubstrateTier,
-		row.FaultClass,
-		row.RunIdentity,
-		row.ActualResult,
-		row.State,
-		row.EvidenceLocation,
-		row.GapNote,
+	cells := make([]string, 0, len(rowTable))
+	for _, column := range rowTable {
+		cells = append(cells, column.read(row))
 	}
+	return cells
 }
 
 func Render(rows []Row) string {

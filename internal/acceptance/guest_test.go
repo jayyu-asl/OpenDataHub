@@ -121,6 +121,20 @@ func TestTheGuestTargetAccountsForAUserOnlyWhenTheHostCarriesIt(t *testing.T) {
 	}
 }
 
+func TestTheGuestTargetRefusesADestinationWithNoDirectory(t *testing.T) {
+	route := newFakeRoute()
+	guest := guestOf(route)
+
+	guest.InstallFile("odh-manager", "odh-manager", []byte("a list\n"), "0440")
+
+	if err := guest.Err(); err == nil || !strings.Contains(err.Error(), "names no directory") {
+		t.Fatalf("the destination with no directory = %v, want a refusal", err)
+	}
+	if carried := route.ran(); len(carried) != 0 {
+		t.Fatalf("the refused install ran %v, want nothing", carried)
+	}
+}
+
 func TestTheGuestTargetKeepsAFailedInstallAsItsFailure(t *testing.T) {
 	route := newFakeRoute()
 	route.answers["sudo -n -u root -- install -d -m 0755 "+GuestStaging] = sshroute.Result{ExitCode: 1, Stderr: "read-only file system"}

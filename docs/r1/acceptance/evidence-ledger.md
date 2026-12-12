@@ -6,26 +6,29 @@ The release evidence record required by `ODH-ACC-004`. One row is **one requirem
 
 | Field | Content |
 | --- | --- |
-| `ledger_id` | Stable identifier, never reused |
-| `prd_requirements` | One or more identifiers from `PRD.md`, never a family range alone |
+| `ledger_id` | Stable identifier, never reused; it names the plan, the case, the requirement, the floor and the run |
+| `prd_requirements` | Exactly one identifier from `PRD.md` per row, never a family range alone; a case with several requirements contributes a row for each |
 | `source_decision` | The decision ticket that fixes the detail, with its comment link |
 | `case` | Case id from [cases.md](cases.md) |
 | `scope` | `mandatory`, `optional`, `deferred` or `excluded`, per `ODH-ACC-004` |
+| `floor` | The admitted operating-system major the row proved: `el8` or `el9`. It is read from the run's attestation, and a row for an EL8 path never carries an EL9 result under it |
 | `path_and_configuration` | Component path, configuration and the selected controls |
-| `artifact_and_runtime` | Immutable artifact identity, OS, runtime and image reference |
+| `artifact_and_runtime` | The build the run exercised together with the floor and kernel it ran on, written once into the attestation and copied from it; the ledger never infers it from another cell |
 | `topology` | Declared shape: guest count, role placement, addresses as roles not hosts |
-| `substrate_tier` | `T0` or `T1`; `T0` rows are self-checks and are never acceptance |
+| `substrate_tier` | `T0` or `T1`, derived from the host target the run addressed rather than declared by the caller; `T0` rows are self-checks and are never acceptance |
 | `fault_class` | `none`, `in-guest`, `hypervisor` or `guest-loss`; a physical class is outside this acceptance |
 | `fixture` | Fixture id plus the parameter set actually used |
 | `expected_result` | The pass condition copied from the case, made concrete for this run |
 | `numeric_gate` | `F-xx` or `P-xx` reference from [numeric-envelopes.md](numeric-envelopes.md), or `none` |
 | `actual_result` | `pass`, `fail` or `not-run`, with the measured value where a gate applies |
 | `run_identity` | Date, sequence number and driver identity; three trials are three rows |
-| `evidence_location` | Artifact-store path plus digest; never a mutable URL |
+| `evidence_location` | Artifact-store path plus `#sha256:` digest; never a mutable URL |
 | `owner_role` | The accountable role from [README.md](README.md) |
 | `technical_approval` | The role that approved the result as evidence |
 | `state` | `executed`, `pending-owner` or `no-carrier` |
 | `gap_note` | Required whenever `state` is not `executed` or `actual_result` is not `pass`: the reason, the blocking owner and the gate it holds |
+
+This table is the frozen shape. The `## Rows` table below carries the same fields in the same order, and `internal/acceptance` refuses a machine table that names a different set, so the description and the schema cannot drift apart.
 
 ## Rules
 
@@ -33,7 +36,7 @@ The release evidence record required by `ODH-ACC-004`. One row is **one requirem
 - A `pending-owner` row names the external owner and the action it waits for; an unexecuted hypervisor fault is `pending-owner`, never `pass`.
 - A `no-carrier` row names why the admitted substrate cannot produce the evidence. It is closed only by an amendment, never by time.
 - A row for an EL8 path never borrows an EL9 result, and no row infers a cell from another cell.
-- Evidence lives outside the repository. The ledger stores its digest and identity, so a rewritten artifact cannot inherit an old result.
+- Evidence lives outside the repository. The ledger stores its digest and identity, so a rewritten artifact cannot inherit an old result; the gate recomputes the digest whenever the artifact is a readable local file and refuses a mismatch, and outside the checkout it can only carry the digest it was given, which is why the artifact store is the place the digest is taken from.
 - Public synthetic fixtures, manifests and case definitions are safe to publish. Customer identities, entitlement and legal evidence never enter this ledger; the licensing gate keeps its own protected record.
 
 ## Pre-execution seed
@@ -53,18 +56,9 @@ A gate is not passed by elapsed time, by a green health endpoint, or by an appro
 
 ## Rows
 
-The rows a run derives, in one machine-readable table. `cmd/acceptance` writes one
-row per case × run from the run's attestation and record; `internal/acceptance`
-reads this table and the attestations under `attestations/` and refuses an
-executed row that has no matching attestation for the same floor and run identity.
-A `substrate_tier` of `T0` is refused here, so a self-check still cannot become a
-ledger row.
+One row is one requirement × one case × one run, so a case with several requirements contributes a row for each and a repeated run adds a row rather than overwriting one. `cmd/acceptance` derives the rows from a run's attestation and record; `internal/acceptance` reads this table, the [seed](ledger-seed.md) and the attestations under `attestations/`, and refuses a row whose case the seed does not carry, an executed row that has no matching attestation for the same floor and run identity, and an evidence digest that does not match a readable artifact. A `substrate_tier` of `T0` is refused here, so a self-check still cannot become a ledger row, and the plan that carries the host contract is the substrate's own contract, so its run writes an attestation and a record and derives no row at all.
 
-| ledger_id | case | prd_requirements | scope | floor | substrate_tier | fault_class | run_identity | actual_result | state | evidence_location | gap_note |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| plan-HOST-LISTS-el8-pending | HOST-LISTS | ODH-OPS-004, ODH-OPS-006 | mandatory | el8 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL8 guest, so the host-contract plan has not run |
-| plan-HOST-LISTS-el9-pending | HOST-LISTS | ODH-OPS-004, ODH-OPS-006 | mandatory | el9 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL9 guest, so the host-contract plan has not run |
-| plan-HOST-FACTS-el8-pending | HOST-FACTS | ODH-OPS-004 | mandatory | el8 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL8 guest, so the host-contract plan has not run |
-| plan-HOST-FACTS-el9-pending | HOST-FACTS | ODH-OPS-004 | mandatory | el9 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL9 guest, so the host-contract plan has not run |
-| plan-HOST-RECLAIM-el8-pending | HOST-RECLAIM | ODH-OPS-004 | mandatory | el8 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL8 guest, so the host-contract plan has not run |
-| plan-HOST-RECLAIM-el9-pending | HOST-RECLAIM | ODH-OPS-004 | mandatory | el9 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL9 guest, so the host-contract plan has not run |
+No run has executed, so this table has no row: the planning half of the handoff is [ledger-seed.md](ledger-seed.md).
+
+| ledger_id | prd_requirements | source_decision | case | scope | floor | path_and_configuration | artifact_and_runtime | topology | substrate_tier | fault_class | fixture | expected_result | numeric_gate | actual_result | run_identity | evidence_location | owner_role | technical_approval | state | gap_note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

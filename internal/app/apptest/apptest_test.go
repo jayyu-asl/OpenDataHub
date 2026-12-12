@@ -28,32 +28,36 @@ func TestTheManagerAssemblyBuildsEveryServiceTheTiersShare(t *testing.T) {
 
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		manager := New(t, Parts{
-			DB:       db,
-			Epoch:    holdingEpoch{},
-			Manifest: manifest,
-			Lease:    time.Minute,
-			Version:  "2.0.0",
+			DB:        db,
+			Epoch:     holdingEpoch{},
+			Manifest:  manifest,
+			Lease:     time.Minute,
+			Version:   "2.0.0",
+			Preflight: true,
 		})
 
-		if manager.Accounts == nil || manager.Inventory == nil || manager.Attempts == nil || manager.Operations == nil || manager.Compat == nil {
+		if manager.Accounts == nil || manager.Inventory == nil || manager.Attempts == nil || manager.Operations == nil || manager.Compat == nil || manager.Preflight == nil {
 			t.Fatalf("the assembly built %+v, want every service the tiers share", manager)
 		}
 		dependencies := manager.Dependencies()
-		if dependencies.Auth != manager.Accounts || dependencies.Inventory != manager.Inventory || dependencies.Operation != manager.Operations || dependencies.Compat != manager.Compat {
+		if dependencies.Auth != manager.Accounts || dependencies.Inventory != manager.Inventory || dependencies.Operation != manager.Operations || dependencies.Compat != manager.Compat || dependencies.Preflight != manager.Preflight {
 			t.Fatalf("the dependencies = %+v, want the assembled services", dependencies)
 		}
 	})
 }
 
-func TestTheManagerAssemblyBuildsOnlyWhatAPartlessTierAsksFor(t *testing.T) {
+func TestTheAssemblyBuildsTheSameServicesTheManagerServes(t *testing.T) {
 	storetest.Both(t, func(t *testing.T, db *store.DB) {
 		manager := New(t, Parts{DB: db, Epoch: holdingEpoch{}})
 
 		if manager.Accounts == nil || manager.Inventory == nil {
 			t.Fatalf("the assembly built %+v, want the account and inventory services", manager)
 		}
-		if manager.Attempts != nil || manager.Operations != nil || manager.Compat != nil {
-			t.Fatalf("the assembly built %+v for a tier that declares no role manifest", manager)
+		if manager.Attempts == nil || manager.Operations == nil || manager.Compat == nil {
+			t.Fatalf("the assembly built %+v, want the services the manager serves even when the tier declares no role manifest", manager)
+		}
+		if manager.Preflight != nil {
+			t.Fatalf("the assembly built the privilege preflight %+v for a tier that did not ask for it", manager.Preflight)
 		}
 	})
 }

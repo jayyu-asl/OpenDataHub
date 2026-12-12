@@ -100,7 +100,7 @@ func run(args []string) int {
 		Host:      target,
 		Identity:  acceptance.Identity{Date: time.Now().UTC(), Sequence: sequence, Driver: *driver},
 		Substrate: "the acceptance guest " + *hostName + " over the verified SSH route",
-		Tier:      "T1",
+		Artifact:  version.Line("odh"),
 		NotProven: "nothing beyond the plan's declared end state: the plan proves the host contract's install, observe and recover steps on the guest it addressed, and every acceptance case it does not execute stays an unexecuted row with its gap",
 		Directory: *attestations,
 		Lease:     acceptance.NewLease(*leases, *hostName),
@@ -116,7 +116,10 @@ func run(args []string) int {
 	if outcome.Location != "" {
 		fmt.Fprintf(os.Stdout, "attestation %s\n", outcome.Location)
 		fmt.Fprintf(os.Stdout, "run %s on the %s floor at the %s tier\n", outcome.Record.RunIdentity, outcome.Attestation.Floor, outcome.Attestation.Tier)
-		fmt.Fprint(os.Stdout, acceptance.Render(acceptance.Derive(host, outcome)))
+		fmt.Fprintf(os.Stdout, "artifact and runtime: %s\n", outcome.Attestation.ArtifactAndRuntime)
+		for _, held := range outcome.Record.Cases {
+			fmt.Fprintf(os.Stdout, "case %s: %s\n", held.Case, held.ActualResult)
+		}
 	}
 	if err != nil {
 		return 1
@@ -232,7 +235,6 @@ func hostContractPlan(manifestPath string, schemaPath string, distributionPath s
 	return acceptance.Plan{
 		ID:    "host-contract",
 		Floor: floor,
-		Tier:  "T1",
 		Cases: []acceptance.Case{
 			{ID: "HOST-LISTS", Phase: acceptance.PhaseInstall, Requirements: []string{"ODH-OPS-004", "ODH-OPS-006"}, Creates: []string{stage}, Run: install},
 			{ID: "HOST-FACTS", Phase: acceptance.PhaseObserve, Requirements: []string{"ODH-OPS-004"}, Run: observe},

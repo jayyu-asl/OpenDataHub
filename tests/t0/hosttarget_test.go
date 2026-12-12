@@ -15,24 +15,44 @@ type stubRoute struct {
 	carried acceptance.HostTarget
 }
 
-func (r stubRoute) Run(ctx context.Context, argv []string, stdin []byte) (sshroute.Result, error) {
-	user := ""
+func unshaped(argv []string) (string, []string) {
 	if len(argv) > 4 && argv[0] == "sudo" && argv[1] == "-n" && argv[2] == "-u" && argv[4] == "--" {
-		user = argv[3]
-		argv = argv[5:]
+		return argv[3], argv[5:]
 	}
-	return r.carried.Exec(ctx, user, stdin, argv)
+	return "", argv
+}
+
+func (r stubRoute) Run(ctx context.Context, argv []string, stdin []byte) (sshroute.Result, error) {
+	user, asked := unshaped(argv)
+	return r.carried.Exec(ctx, user, stdin, asked)
 }
 
 func (r stubRoute) Close() error { return nil }
 
-func guestOver(target *t0Container, login string) *acceptance.Guest {
-	return &acceptance.Guest{
+type recordingRoute struct {
+	carried stubRoute
+	held    *recordedHost
+}
+
+func (r recordingRoute) Run(ctx context.Context, argv []string, stdin []byte) (sshroute.Result, error) {
+	_, asked := unshaped(argv)
+	result, err := r.carried.Run(ctx, argv, stdin)
+	r.held.observe(strings.Join(asked, " "), err)
+	return result, err
+}
+
+func (r recordingRoute) Close() error { return r.carried.Close() }
+
+func guestOver(account string, target *t0Container, login string) (*recordedHost, *acceptance.Guest) {
+	held := recordedOver(account, nil)
+	guest := &acceptance.Guest{
 		Target: sshroute.Target{DNSName: t0HostName, User: login, Fingerprint: t0Fingerprint},
 		Dial: func(context.Context, sshroute.Target) (acceptance.Route, error) {
-			return stubRoute{carried: target}, nil
+			return recordingRoute{carried: stubRoute{carried: target}, held: held}, nil
 		},
 	}
+	held.HostTarget = guest
+	return held, guest
 }
 
 func hostTargetContainer(t *testing.T) (*t0Container, string) {
@@ -88,8 +108,8 @@ func TestTheScenarioBodyRunsOnTheContainerTarget(t *testing.T) {
 
 func TestTheSameScenarioBodyRunsOnTheGuestTargetOverAnInjectedRoute(t *testing.T) {
 	container, account := hostTargetContainer(t)
-	guest := guestOver(container, account)
+	held, guest := guestOver(account, container, account)
 	t.Cleanup(func() { _ = guest.Close() })
 
-	runHostTargetBody(t, record(t, account, guest), account)
+	runHostTargetBody(t, held, account)
 }

@@ -30,9 +30,8 @@ A case may therefore drop to one engine for a stated reason — the case is abou
 
 The floor is an explicit parameter with the two admitted values, `el8` and `el9`, and it is carried into every gate that can vary with it. A gate that ignores the parameter is a gate that silently runs one floor and reports as if it had run both. The matrix follows from what each floor can change:
 
-- The small floor-sensitive gates (the privilege and delivery container gates) run both floors in a pull request, so a floor-only break is caught before merge.
-- The expensive host-side gates run `el9` in a pull request and `el8` on `main`.
-- The ZooKeeper gates stay on `el9`, because the component contract they claim does not move with the floor.
+- Every floor-sensitive container gate runs both floors in every run, a pull request included: the product is released on EL8 and EL9, so a floor-only break caught after merge is a release risk, and the earlier cost-weighted schedule — `el9` in a pull request and `el8` on `main` — is superseded by that. A break on the second floor is found before merge or not at all.
+- The ZooKeeper gates (the component and conformance gates, and CORE-9P in the host-side tier) follow the floor parameter like every other container gate. The component contract they claim does not move with the floor, so the second floor proves the same contract on that floor's base; CORE-9P carries a record on both floors.
 - A T0 record describes one run on one floor. Neither floor's result stands for the other, and no record names two floors for one run.
 
 ## The database substrate behind the engine axis
@@ -55,7 +54,7 @@ Decided on [Spec #176 — Test architecture: explicit substrate axes, a measured
 2. **Leave the tier implicit in package layout and write down only the engine policy.** Rejected: the layout already answers where a case lives but not what it may claim, and the claim is what a reader needs when deciding whether a passing case means anything about a host.
 3. **Default every case to one engine and run both only in the schema matrix.** Rejected: it would quietly weaken the SQL binding across the suite to buy time, and no assertion may be weakened by a substrate change.
 4. **Let a case choose one engine whenever the second is inconvenient.** Rejected: a case-by-case choice makes an omission indistinguishable from a decision, which is the accident this record is meant to end.
-5. **Run every floor-sensitive gate on both floors in every pull request.** Rejected: the expensive gates would dominate pull-request latency for a floor the change usually does not touch, so the pull request runs both floors where the gates are small and `main` carries the second floor where they are not.
+5. **Run every floor-sensitive gate on both floors in every run, a pull request included.** Chosen: the product is released on both floors, so a break on the second floor found after merge is a release risk; the price is one cached base layer per floor and a second run of the host-side suite. This supersedes an earlier cost-weighted schedule that ran the expensive gates on `el9` in a pull request and `el8` on `main` only, which left the second floor unproven until after merge.
 6. **Build a MySQL template from a second server.** Rejected: the vendor documents no clone mechanism short of starting a second `mysqld`, which costs more than the migration it replaces, and the accepted cost is recorded above instead.
 7. **Clone the PostgreSQL template with a schema-only dump and restore.** Rejected: a restore rebuilds the catalog rather than copying the database, so it can lose sequence state and database-level facts quietly, which is the failure the fidelity test exists to catch.
 
@@ -64,6 +63,6 @@ Decided on [Spec #176 — Test architecture: explicit substrate axes, a measured
 - **A case's substrate is readable where the case is.** The tier, the engine policy and the floor are named at the declaration, so a case that runs on one engine or one floor says why by naming it, and a reviewer can tell a decision from an omission.
 - **The database-backed tier becomes cheap without asserting less.** A PostgreSQL case pays the clone rather than the chain, the chain runs once per test process, and the two new tests hold the clone to what the chain produces, including the facts `CREATE DATABASE` does not copy.
 - **MySQL's cost is a decision.** About 660 ms per case stays, and the only way it moves is a mechanism the vendor documents — a change that needs this record amended rather than a case that quietly stops running on MySQL.
-- **The floor cannot be assumed.** A gate that wants to claim a floor must carry the floor parameter; a result on `el9` never stands for `el8`, and a T0 record names one floor for one run.
+- **The floor cannot be assumed.** A gate that wants to claim a floor must carry the floor parameter; a result on `el9` never stands for `el8`, and a T0 record names one floor for one run. Every floor-sensitive container gate is run on both floors in every run, so a pull request proves what the release depends on, at the cost of one base layer per floor and a second host-side suite run.
 - **One database per test process is left behind on a long-lived server.** The template is not dropped at process exit because the test helper does not own the process; with the throwaway pair the container takes it, and elsewhere it is one named database per run rather than one per case.
 - **A killed lane stops throttling the next one.** Lane counting follows running containers, so a stale network no longer halves the parallelism of every run after it.

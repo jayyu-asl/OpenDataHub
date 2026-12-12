@@ -70,10 +70,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: The floor-sensitive gates on EL8
-        run: ODH_TEST_FLOOR=el8 go test -count=1 -timeout 30m ./internal/privilege ./internal/delivery
+      - name: The floor-sensitive container gates on EL8
+        run: ODH_TEST_FLOOR=el8 go test -count=1 -timeout 30m ./internal/privilege ./internal/delivery ./internal/adapter/zookeeper ./internal/adapter/conformance
       - name: The host-side self-checks on EL8
-        if: github.event_name == 'push'
         run: ODH_TEST_FLOOR=el8 go test -count=1 -timeout 30m ./tests/t0
       - name: Gates and Go tests
         run: bash scripts/check.sh

@@ -41,13 +41,17 @@ type reporting interface {
 func record(t *testing.T, account string, target acceptance.HostTarget) *recordedHost {
 	t.Helper()
 
-	held := &recordedHost{HostTarget: target, account: account}
+	held := recordedOver(account, target)
 	if reported, carries := target.(reporting); carries {
 		reported.ReportTo(held.observe)
 	} else {
 		t.Fatalf("%T cannot report the commands it executes", target)
 	}
 	return held
+}
+
+func recordedOver(account string, target acceptance.HostTarget) *recordedHost {
+	return &recordedHost{HostTarget: target, account: account}
 }
 
 func (h *recordedHost) observe(command string, err error) {

@@ -46,6 +46,9 @@ func CaptureState(ctx context.Context, host HostTarget) (State, error) {
 	state.Accounts = lines(optional(ctx, host, "getent", "passwd"))
 	state.Units = lines(optional(ctx, host, "systemctl", "list-unit-files", "--type=service", "--no-legend"))
 	state.Packages = lines(optional(ctx, host, "rpm", "-qa", "--qf", "%{NAME}\n"))
+	if state.Accounts == nil {
+		state.Missing = append(state.Missing, "accounts")
+	}
 	if state.Units == nil {
 		state.Missing = append(state.Missing, "units")
 	}
@@ -75,16 +78,16 @@ func optional(ctx context.Context, host HostTarget, argv ...string) string {
 }
 
 func lines(text string) []string {
-	held := []string{}
+	named := []string{}
 	for _, line := range strings.Split(text, "\n") {
 		if trimmed := strings.TrimSpace(line); trimmed != "" {
-			held = append(held, trimmed)
+			named = append(named, trimmed)
 		}
 	}
-	if len(held) == 0 {
+	if len(named) == 0 {
 		return nil
 	}
-	return held
+	return named
 }
 
 func accountNames(state State) map[string]bool {

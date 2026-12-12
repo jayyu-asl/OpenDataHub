@@ -17,7 +17,6 @@ type Guest struct {
 	Target  sshroute.Target
 	Dial    Dialer
 	Staging string
-	Observe func(command string, err error)
 
 	mu    sync.Mutex
 	route Route
@@ -33,17 +32,10 @@ func (g *Guest) Exec(ctx context.Context, user string, stdin []byte, argv []stri
 		return sshroute.Result{}, err
 	}
 	result, err := route.Run(ctx, g.shaped(user, argv), stdin)
-	if g.Observe != nil {
-		g.Observe(strings.Join(argv, " "), err)
-	}
 	if err != nil {
 		return sshroute.Result{}, err
 	}
 	return result, nil
-}
-
-func (g *Guest) ReportTo(hook func(command string, err error)) {
-	g.Observe = hook
 }
 
 func (g *Guest) Stage(name string, content []byte) {
@@ -136,12 +128,16 @@ func (g *Guest) stage(name string, content []byte) error {
 }
 
 func (g *Guest) installFile(name string, destination string, content []byte, mode string) error {
+	slash := strings.LastIndex(destination, "/")
+	if slash <= 0 {
+		return fmt.Errorf("acceptance: the destination %q names no directory to install into", destination)
+	}
 	if err := g.stage(name, content); err != nil {
 		return err
 	}
 	staged := GuestStaging + "/" + name
 	for _, argv := range [][]string{
-		{"install", "-d", "-m", "0755", destination[:strings.LastIndex(destination, "/")]},
+		{"install", "-d", "-m", "0755", destination[:slash]},
 		{"install", "-d", "-m", "0755", GuestStaging},
 		{"tee", staged},
 		{"install", "-m", mode, staged, destination},

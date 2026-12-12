@@ -158,7 +158,7 @@ func writeRecord(t *testing.T, record t0Record) {
 	for _, field := range [][2]string{
 		{"case", record.Case},
 		{"tier", record.Tier},
-		{"substrate", "the " + strings.ToUpper(string(floor)) + " floor (" + floor.Image() + "), " + record.Substrate},
+		{"substrate", "the " + strings.ToUpper(string(floor)) + " floor (" + containertest.FloorImage(floor) + "), " + record.Substrate},
 		{"fault_class", record.FaultClass},
 		{"engines", record.Engines},
 		{"what_it_proves", record.WhatItProves},
@@ -266,7 +266,7 @@ func validateRecord(t *testing.T, record t0Record, caseID string, floor containe
 	if record.Tier != "T0" {
 		t.Fatalf("%s tier = %q, want T0", caseID, record.Tier)
 	}
-	if named := "the " + strings.ToUpper(string(floor)) + " floor (" + floor.Image() + ")"; !strings.Contains(record.Substrate, named) {
+	if named := "the " + strings.ToUpper(string(floor)) + " floor (" + containertest.FloorImage(floor) + ")"; !strings.Contains(record.Substrate, named) {
 		t.Fatalf("%s substrate = %q, want it to name %s", caseID, record.Substrate, named)
 	}
 	if !knownFaultClass(record.FaultClass) {

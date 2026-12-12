@@ -50,15 +50,17 @@ docker builder prune -f --filter until=24h
 
 ## Floor matrix
 
-The matrix is cost-weighted: the small floor-sensitive gates run both floors on every pull request, the expensive ones run `el8` on `main` only, and the ZooKeeper gates stay on `el9` because the component contract does not move with the floor.
+Every floor-sensitive container gate runs both floors in every run, a pull request included: the product is released on EL8 and EL9, so a floor-only break caught after merge is a release risk rather than a cheaper pipeline. The ZooKeeper gates follow the floor parameter like every other container gate — the component contract does not move with the floor, so the second floor proves the same contract on that floor's base — and `tests/t0` therefore records CORE-9P on both floors, each record naming the floor it ran on.
+
+The cost is stated rather than hidden: one base layer per floor, cached by the daemon and by the Docker layer cache, and the `tests/t0` suite run twice, once per floor. The race job and `scripts/coverage.sh` stay on the default floor on purpose: they measure Go-level properties — data races and statement coverage — that the floor does not change, and running them twice would buy a second measurement of the same property at the price of a second suite.
 
 | Gate | Pull request | `main` |
 | --- | --- | --- |
 | `internal/privilege`, `internal/delivery` | `el9` and `el8` | `el9` and `el8` |
-| `tests/t0` | `el9` | `el9` and `el8` |
-| `internal/adapter/zookeeper`, `internal/adapter/conformance` | `el9` | `el9` |
+| `tests/t0` | `el9` and `el8` | `el9` and `el8` |
+| `internal/adapter/zookeeper`, `internal/adapter/conformance` | `el9` and `el8` | `el9` and `el8` |
 
-`scripts/check.sh` runs the suite once, on the default floor; `.github/workflows/check.yml` adds the floor-specific steps. A full local gate therefore proves one floor, and a gate that is being changed on the other floor is run with `ODH_TEST_FLOOR=el8`.
+`scripts/check.sh` runs the suite once, on the default floor; `.github/workflows/check.yml` adds the `el8` steps, and its matrix has one row per gate with both floors in every column. A full local gate therefore proves one floor, and a gate that is being changed on the other floor is run with `ODH_TEST_FLOOR=el8`.
 
 ## What a container still does not prove
 

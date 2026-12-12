@@ -144,7 +144,7 @@ func TestEachFloorNamesTheOperatingSystemItProves(t *testing.T) {
 		containertest.FloorEL8: "rockylinux:8",
 		containertest.FloorEL9: "rockylinux:9",
 	} {
-		if got := floor.Image(); got != image {
+		if got := containertest.FloorImage(floor); got != image {
 			t.Fatalf("floor %q names the image %q, want %q", floor, got, image)
 		}
 	}

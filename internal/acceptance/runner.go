@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -43,21 +44,22 @@ type Record struct {
 }
 
 type Attestation struct {
-	RunIdentity string    `json:"run_identity"`
-	Plan        string    `json:"plan"`
-	Substrate   string    `json:"substrate"`
-	Tier        string    `json:"substrate_tier"`
-	Floor       Floor     `json:"floor"`
-	Kernel      string    `json:"kernel"`
-	SELinux     string    `json:"selinux"`
-	Accounts    []string  `json:"accounts"`
-	Units       []string  `json:"units"`
-	Packages    []string  `json:"packages"`
-	Missing     []string  `json:"missing"`
-	Cases       []string  `json:"cases"`
-	StartedAt   time.Time `json:"started_at"`
-	FinishedAt  time.Time `json:"finished_at"`
-	NotProven   string    `json:"what_it_does_not_prove"`
+	RunIdentity        string    `json:"run_identity"`
+	Plan               string    `json:"plan"`
+	Substrate          string    `json:"substrate"`
+	Tier               string    `json:"substrate_tier"`
+	Floor              Floor     `json:"floor"`
+	Kernel             string    `json:"kernel"`
+	SELinux            string    `json:"selinux"`
+	ArtifactAndRuntime string    `json:"artifact_and_runtime"`
+	Accounts           []string  `json:"accounts"`
+	Units              []string  `json:"units"`
+	Packages           []string  `json:"packages"`
+	Missing            []string  `json:"missing"`
+	Cases              []string  `json:"cases"`
+	StartedAt          time.Time `json:"started_at"`
+	FinishedAt         time.Time `json:"finished_at"`
+	NotProven          string    `json:"what_it_does_not_prove"`
 }
 
 type Outcome struct {
@@ -77,12 +79,14 @@ func (f FloorMismatch) Error() string {
 
 var ErrNoHost = errors.New("acceptance: no host target is addressed")
 
+var ErrNoArtifact = errors.New("acceptance: the run declares no artifact and runtime")
+
 type Runner struct {
 	Plan      Plan
 	Host      HostTarget
 	Identity  Identity
 	Substrate string
-	Tier      string
+	Artifact  string
 	NotProven string
 	Directory string
 	Lease     *Lease
@@ -92,6 +96,9 @@ type Runner struct {
 func (r *Runner) Run(ctx context.Context) (Outcome, error) {
 	if r.Host == nil {
 		return Outcome{}, ErrNoHost
+	}
+	if strings.TrimSpace(r.Artifact) == "" {
+		return Outcome{}, ErrNoArtifact
 	}
 	if r.Lease != nil {
 		release, err := r.Lease.Acquire(ctx)
@@ -155,27 +162,25 @@ func (r *Runner) Run(ctx context.Context) (Outcome, error) {
 
 	record := Record{RunIdentity: r.Identity.String(), Plan: r.Plan.ID, Floor: before.Floor, StartedAt: started, FinishedAt: now(), Before: before, After: after, Cases: outcomes}
 	attestation := Attestation{
-		RunIdentity: r.Identity.String(),
-		Plan:        r.Plan.ID,
-		Substrate:   r.Substrate,
-		Tier:        r.Tier,
-		Floor:       after.Floor,
-		Kernel:      after.Kernel,
-		SELinux:     after.SELinux,
-		Accounts:    after.Accounts,
-		Units:       after.Units,
-		Packages:    after.Packages,
-		Missing:     after.Missing,
-		Cases:       ran,
-		StartedAt:   started,
-		FinishedAt:  record.FinishedAt,
-		NotProven:   r.NotProven,
+		RunIdentity:        r.Identity.String(),
+		Plan:               r.Plan.ID,
+		Substrate:          r.Substrate,
+		Tier:               TierOf(r.Host),
+		Floor:              after.Floor,
+		Kernel:             after.Kernel,
+		SELinux:            after.SELinux,
+		ArtifactAndRuntime: artifactAndRuntime(r.Artifact, after),
+		Accounts:           after.Accounts,
+		Units:              after.Units,
+		Packages:           after.Packages,
+		Missing:            after.Missing,
+		Cases:              ran,
+		StartedAt:          started,
+		FinishedAt:         record.FinishedAt,
+		NotProven:          r.NotProven,
 	}
 	if attestation.Floor == "" {
 		attestation.Floor = before.Floor
-	}
-	if attestation.Tier == "" {
-		attestation.Tier = r.Plan.Tier
 	}
 
 	outcome := Outcome{Attestation: attestation, Record: record}
@@ -189,6 +194,14 @@ func (r *Runner) Run(ctx context.Context) (Outcome, error) {
 		outcome.Location = location
 	}
 	return outcome, failure
+}
+
+func artifactAndRuntime(artifact string, state State) string {
+	parts := []string{artifact, "the " + string(state.Floor) + " floor"}
+	if state.Kernel != "" {
+		parts = append(parts, "kernel "+state.Kernel)
+	}
+	return strings.Join(parts, ", ")
 }
 
 func write(directory string, identity Identity, attestation Attestation, record Record) (string, error) {

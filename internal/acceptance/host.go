@@ -39,6 +39,18 @@ const (
 	FloorEL9 Floor = "el9"
 )
 
+const (
+	TierT0 = "T0"
+	TierT1 = "T1"
+)
+
+func TierOf(target HostTarget) string {
+	if _, carried := target.(*Guest); carried {
+		return TierT1
+	}
+	return TierT0
+}
+
 func ParseFloor(osRelease string) (Floor, error) {
 	fields := map[string]string{}
 	for _, line := range strings.Split(osRelease, "\n") {
