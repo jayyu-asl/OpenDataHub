@@ -50,3 +50,21 @@ The release evidence record required by `ODH-ACC-004`. One row is **one requirem
 | 1.0 publication | Every row re-run on the 1.0 artifacts, on both OS floors, delivery and licensing rows approved separately |
 
 A gate is not passed by elapsed time, by a green health endpoint, or by an approval that names no row.
+
+## Rows
+
+The rows a run derives, in one machine-readable table. `cmd/acceptance` writes one
+row per case × run from the run's attestation and record; `internal/acceptance`
+reads this table and the attestations under `attestations/` and refuses an
+executed row that has no matching attestation for the same floor and run identity.
+A `substrate_tier` of `T0` is refused here, so a self-check still cannot become a
+ledger row.
+
+| ledger_id | case | prd_requirements | scope | floor | substrate_tier | fault_class | run_identity | actual_result | state | evidence_location | gap_note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| plan-HOST-LISTS-el8-pending | HOST-LISTS | ODH-OPS-004, ODH-OPS-006 | mandatory | el8 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL8 guest, so the host-contract plan has not run |
+| plan-HOST-LISTS-el9-pending | HOST-LISTS | ODH-OPS-004, ODH-OPS-006 | mandatory | el9 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL9 guest, so the host-contract plan has not run |
+| plan-HOST-FACTS-el8-pending | HOST-FACTS | ODH-OPS-004 | mandatory | el8 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL8 guest, so the host-contract plan has not run |
+| plan-HOST-FACTS-el9-pending | HOST-FACTS | ODH-OPS-004 | mandatory | el9 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL9 guest, so the host-contract plan has not run |
+| plan-HOST-RECLAIM-el8-pending | HOST-RECLAIM | ODH-OPS-004 | mandatory | el8 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL8 guest, so the host-contract plan has not run |
+| plan-HOST-RECLAIM-el9-pending | HOST-RECLAIM | ODH-OPS-004 | mandatory | el9 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL9 guest, so the host-contract plan has not run |

@@ -16,3 +16,6 @@ docs/agents/reference-clusters.md
 
 # The patterns the local-facts gate looks for (developer-provided, never committed)
 .local-facts
+
+# built binaries
+/acceptance
