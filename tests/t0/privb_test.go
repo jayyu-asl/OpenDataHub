@@ -148,12 +148,12 @@ func runPRIVB(t *testing.T) {
 		ctx := context.Background()
 		engine := string(db.Engine())
 		container := startT0Container(t, image, accountB)
-		if stdout, stderr, code := container.root("sh", "-c", "command -v systemctl || true"); code == 0 && stdout != "" {
+		if stdout, stderr, code := rootOf(t, container, "sh", "-c", "command -v systemctl || true"); code == 0 && stdout != "" {
 			t.Fatalf("the container carries %s at %q, want the binary the image removes absent: %s", privbSystemctl, stdout, stderr)
 		}
-		container.installSudoers(managersList.Account, managersList.Sudoers)
-		container.installSudoers(agentsList.Account, agentsList.Sudoers)
-		if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {
+		installSudoers(t, container, managersList.Account, managersList.Sudoers)
+		installSudoers(t, container, agentsList.Account, agentsList.Sudoers)
+		if stdout, stderr, code := rootOf(t, container, "visudo", "-c"); code != 0 {
 			t.Fatalf("visudo refused the emitted lists: %d (%s%s)", code, stdout, stderr)
 		}
 
@@ -239,7 +239,7 @@ func runPRIVB(t *testing.T) {
 				t.Fatalf("%s ran as %s with exit %d (%s)", negative.name, accountB, result.ExitCode, result.Stderr)
 			}
 		}
-		if container.present("/etc/hadoop/namenode/conf/core-site.xml") || container.present("/etc/hadoop/nn1/conf") {
+		if present(t, container, "/etc/hadoop/namenode/conf/core-site.xml") || present(t, container, "/etc/hadoop/nn1/conf") {
 			t.Fatal("a refused action wrote a role path or a role configuration file")
 		}
 		if after := len(container.privileged()); after != before+len(negatives) {
@@ -264,7 +264,7 @@ func runPRIVB(t *testing.T) {
 			t.Fatal("an effect the Agent refused still reached the host")
 		}
 
-		container.installSudoers(agentsList.Account, withoutLine(agentsList.Sudoers, removed))
+		installSudoers(t, container, agentsList.Account, withoutLine(agentsList.Sudoers, removed))
 		status, body = f.do(t, f.client, http.MethodPost, "/api/v1/clusters/"+t0Cluster+"/operations",
 			t0RoleOperationBody("priv-b-removed", t0HostName, "namenode", "nn1"), bearerHeader(token))
 		if status != http.StatusCreated {
@@ -305,7 +305,7 @@ func runPRIVB(t *testing.T) {
 		if empty.GetHasWork() {
 			t.Fatalf("the refused intent was claimed again as %+v", empty)
 		}
-		if container.sudoersOf(agentsList.Account) != withoutLine(agentsList.Sudoers, removed) {
+		if sudoersOf(t, container, agentsList.Account) != withoutLine(agentsList.Sudoers, removed) {
 			t.Fatal("the installed agent's list changed after the refusal")
 		}
 		if n := count(t, db, "SELECT count(*) FROM management_audit WHERE action = ?", "intent_failed"); n != 2 {
