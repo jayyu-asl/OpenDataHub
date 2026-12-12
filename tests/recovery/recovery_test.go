@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/coveragetest"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore/keystoretest"
 	"github.com/jayyu-asl/OpenDataHub/internal/recovery"
@@ -266,6 +267,7 @@ func TestTheOfflineCommandsRefuseUntrustworthyMaterial(t *testing.T) {
 }
 
 type world struct {
+	t            *testing.T
 	dir          string
 	identity     keystore.Identity
 	keystorePath string
@@ -286,6 +288,7 @@ func newWorld(t *testing.T, dsn string) *world {
 	keystoretest.Seal(t, keystorePath, keystorePassphrase, identity)
 
 	fixture := &world{
+		t:            t,
 		dir:          directory,
 		identity:     identity,
 		keystorePath: keystorePath,
@@ -367,10 +370,10 @@ func (w *world) runOffline(binary string, arguments ...string) (string, string, 
 
 func (w *world) runWith(binary string, overrides map[string]string, arguments ...string) (string, string, error) {
 	command := exec.Command(binary, arguments...)
-	command.Env = append(os.Environ(),
+	command.Env = coveragetest.Environment(w.t, append(os.Environ(),
 		"ODH_KEYSTORE_PASSPHRASE="+keystorePassphrase,
 		recovery.EnvRecoveryPassphrase+"="+recoveryPassphrase,
-	)
+	))
 	for key, value := range overrides {
 		replaced := false
 		for index, entry := range command.Env {
@@ -516,7 +519,9 @@ func buildODH(t *testing.T) string {
 	t.Helper()
 
 	binary := filepath.Join(t.TempDir(), "odh")
-	command := exec.Command("go", "build", "-o", binary, "./cmd/odh")
+	arguments := append([]string{"build"}, coveragetest.BuildFlags()...)
+	arguments = append(arguments, "-o", binary, "./cmd/odh")
+	command := exec.Command("go", arguments...)
 	command.Dir = repositoryRoot(t)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("build odh: %v\n%s", err, output)

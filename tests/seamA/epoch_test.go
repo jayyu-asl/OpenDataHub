@@ -351,6 +351,7 @@ func TestOwnershipFollowsTheDatabaseClock(t *testing.T) {
 		if err := holder.Renew(context.Background()); err != nil {
 			t.Fatalf("the holder lost a lease the database still considers live: %v", err)
 		}
+		extendEpochRow(t, db)
 
 		rival := newAuthority(t, db, lease, 25*time.Millisecond)
 		if status := takeEpoch(t, rival); status.Role != epoch.RoleStandby {

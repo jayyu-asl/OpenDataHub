@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
+	"github.com/jayyu-asl/OpenDataHub/internal/coveragetest"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore"
 	"github.com/jayyu-asl/OpenDataHub/internal/keystore/keystoretest"
@@ -296,7 +297,7 @@ func start(t *testing.T, binary string, arguments []string, extraEnv []string, l
 	command := exec.Command(binary, arguments...)
 	command.Stdout = logFile
 	command.Stderr = logFile
-	command.Env = append(os.Environ(), extraEnv...)
+	command.Env = coveragetest.Environment(t, append(os.Environ(), extraEnv...))
 	for _, listener := range listeners {
 		file, err := listener.(*net.TCPListener).File()
 		if err != nil {

@@ -22,6 +22,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
+	"github.com/jayyu-asl/OpenDataHub/internal/coveragetest"
 	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/operation"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
@@ -100,6 +101,7 @@ func enrollHost(t *testing.T, agentConfig, token string) error {
 	t.Helper()
 
 	enroll := exec.Command(build(t, "agent"), "enroll", "--config", agentConfig, "--token", token)
+	enroll.Env = coveragetest.Environment(t, os.Environ())
 	if output, err := enroll.CombinedOutput(); err != nil {
 		return fmt.Errorf("%v: %s", err, output)
 	}

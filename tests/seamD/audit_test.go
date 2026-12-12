@@ -497,5 +497,7 @@ var auditCases = []seamCase{
 }
 
 func TestAuditContract(t *testing.T) {
+	t.Parallel()
+
 	runSemanticTable(t, auditCases)
 }

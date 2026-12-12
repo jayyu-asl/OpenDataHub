@@ -72,3 +72,47 @@ jobs:
           cache: true
       - name: Gates and Go tests
         run: bash scripts/check.sh
+
+  race:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: odh
+          POSTGRES_PASSWORD: odh
+          POSTGRES_DB: odh
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: odh
+          MYSQL_USER: odh
+          MYSQL_PASSWORD: odh
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      ODH_TEST_POSTGRES_DSN: postgres://odh:odh@127.0.0.1:5432/odh?sslmode=disable
+      ODH_TEST_MYSQL_DSN: root:root@tcp(127.0.0.1:3306)/odh?parseTime=true&loc=UTC&multiStatements=true
+      ODH_TEST_REQUIRE_DB: "1"
+      ODH_RACE_PACKAGES: ./tests/seamA ./tests/t0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: The parallel packages under the race detector
+        run: go test -race -count=1 -timeout 30m $ODH_RACE_PACKAGES

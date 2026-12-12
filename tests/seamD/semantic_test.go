@@ -512,6 +512,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 }
 
 func TestSemanticContract(t *testing.T) {
+	t.Parallel()
+
 	runSemanticTable(t, semanticCases)
 }
 
@@ -528,6 +530,8 @@ func runSemanticTable(t *testing.T, cases []seamCase) {
 }
 
 func TestEmbeddedVersionParity(t *testing.T) {
+	t.Parallel()
+
 	postgres := store.SchemaMigrations(store.EnginePostgres)
 	mysql := store.SchemaMigrations(store.EngineMySQL)
 
@@ -558,6 +562,8 @@ func TestEmbeddedVersionParity(t *testing.T) {
 }
 
 func TestMigrateAppliesEveryEmbeddedVersion(t *testing.T) {
+	t.Parallel()
+
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		db := database.Open(t)
 		if err := store.Migrate(context.Background(), db); err != nil {
@@ -583,6 +589,8 @@ func TestMigrateAppliesEveryEmbeddedVersion(t *testing.T) {
 }
 
 func TestConcurrentMigrateOnAFreshDatabase(t *testing.T) {
+	t.Parallel()
+
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
 		first := database.Open(t)
 		second := database.Open(t)
