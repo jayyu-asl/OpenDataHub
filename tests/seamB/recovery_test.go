@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
+	"github.com/jayyu-asl/OpenDataHub/internal/coveragetest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
 
@@ -117,10 +118,10 @@ func runODH(t *testing.T, binary string, arguments []string) string {
 	t.Helper()
 
 	command := exec.Command(binary, arguments...)
-	command.Env = append(os.Environ(),
+	command.Env = coveragetest.Environment(t, append(os.Environ(),
 		"ODH_KEYSTORE_PASSPHRASE="+passphrase,
 		"ODH_RECOVERY_PASSPHRASE="+recoveryPassphrase,
-	)
+	))
 	output, err := command.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%s: %v\n%s", arguments[0], err, output)

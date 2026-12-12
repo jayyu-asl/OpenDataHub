@@ -16,6 +16,7 @@ import (
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
 	"github.com/jayyu-asl/OpenDataHub/internal/audit"
+	"github.com/jayyu-asl/OpenDataHub/internal/coveragetest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
 	"github.com/jayyu-asl/OpenDataHub/internal/store/storetest"
 )
@@ -153,7 +154,9 @@ func build(t *testing.T, name string) string {
 	t.Helper()
 
 	binary := filepath.Join(t.TempDir(), name)
-	command := exec.Command("go", "build", "-o", binary, "./cmd/"+name)
+	arguments := append([]string{"build"}, coveragetest.BuildFlags()...)
+	arguments = append(arguments, "-o", binary, "./cmd/"+name)
+	command := exec.Command("go", arguments...)
 	command.Dir = repositoryRoot(t)
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
@@ -167,6 +170,7 @@ func run(t *testing.T, binary string, args ...string) (int, string, string) {
 	t.Helper()
 
 	command := exec.Command(binary, args...)
+	command.Env = coveragetest.Environment(t, os.Environ())
 	stdout := &bytes.Buffer{}
 	stderr := &bytes.Buffer{}
 	command.Stdout = stdout

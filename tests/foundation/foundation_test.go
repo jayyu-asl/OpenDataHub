@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
+	"github.com/jayyu-asl/OpenDataHub/internal/coveragetest"
 )
 
 func repositoryRoot(t *testing.T) string {
@@ -37,11 +38,11 @@ func build(t *testing.T, name string, ldflags string) string {
 
 	root := repositoryRoot(t)
 	binary := filepath.Join(t.TempDir(), name)
-	args := []string{"build", "-o", binary}
+	args := append([]string{"build"}, coveragetest.BuildFlags()...)
 	if ldflags != "" {
 		args = append(args, "-ldflags", ldflags)
 	}
-	args = append(args, "./cmd/"+name)
+	args = append(args, "-o", binary, "./cmd/"+name)
 
 	command := exec.Command("go", args...)
 	command.Dir = root
@@ -57,6 +58,7 @@ func run(t *testing.T, binary string, args ...string) (int, string, string) {
 	t.Helper()
 
 	command := exec.Command(binary, args...)
+	command.Env = coveragetest.Environment(t, os.Environ())
 	stdout := &bytes.Buffer{}
 	stderr := &bytes.Buffer{}
 	command.Stdout = stdout
@@ -70,6 +72,28 @@ func run(t *testing.T, binary string, args ...string) (int, string, string) {
 		t.Fatalf("run %s: %v", binary, err)
 	}
 	return code, stdout.String(), stderr.String()
+}
+
+func TestAVersionRunLeavesACoverageCounter(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "profiles")
+	t.Setenv(coveragetest.DirectoryVariable, directory)
+
+	binary := build(t, "odh", "")
+	code, _, stderr := run(t, binary, "--version")
+	if code != 0 {
+		t.Fatalf("exit = %d, stderr %s", code, stderr)
+	}
+
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		t.Fatalf("read the coverage directory: %v", err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "covcounters.") {
+			return
+		}
+	}
+	t.Fatalf("the child wrote no coverage counter to %s: %v", directory, entries)
 }
 
 func TestEveryExecutableReportsItsVersion(t *testing.T) {

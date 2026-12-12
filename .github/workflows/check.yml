@@ -116,4 +116,4 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Parallel packages under the race detector
-        run: go test -race -count=1 ./tests/seamA ./tests/t0 ./tests/seamB
+        run: go test -race -count=1 -timeout 30m ./tests/seamA ./tests/t0 ./tests/seamB
