@@ -266,7 +266,13 @@ func (h *roleHost) findmnt(argv []string) (string, string, int) {
 		if best == "" {
 			return "", "findmnt: no mount contains " + target + "\n", 1
 		}
-		return best + "\n", "", 0
+		fstype := ""
+		for _, mount := range h.mounts {
+			if mount.target == best {
+				fstype = mount.fstype
+			}
+		}
+		return best + " " + fstype + "\n", "", 0
 	}
 
 	lines := make([]string, 0, len(h.mounts))

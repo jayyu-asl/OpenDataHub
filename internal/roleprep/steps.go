@@ -149,7 +149,7 @@ func (r *runner) dataPathGate(ctx context.Context, placement Placement) *steprun
 		}
 	}
 
-	result, err := r.Run(ctx, []string{findmntPath, "--real", "-n", "-o", "TARGET", "--target", choice.Path}, nil)
+	result, err := r.Run(ctx, []string{findmntPath, "--list", "-n", "-o", "TARGET,FSTYPE", "--target", choice.Path}, nil)
 	if err != nil {
 		return &steprun.Result{
 			Outcome:     effect.OutcomeFailed,
@@ -158,8 +158,8 @@ func (r *runner) dataPathGate(ctx context.Context, placement Placement) *steprun
 			Stop:        true,
 		}
 	}
-	target := strings.TrimSpace(result.Stdout)
-	if result.ExitCode != 0 || target == "" {
+	target, found := mountPointOf(result)
+	if !found {
 		return &steprun.Result{
 			Outcome:     effect.OutcomeFailed,
 			RefusalKind: effect.RefusalWrongTargetState,

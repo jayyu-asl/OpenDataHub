@@ -177,7 +177,11 @@ func (h *handoffHost) answer(command string) (string, string, int) {
 			}
 		}
 		if target == "" {
-			return strings.Join(h.mounts, "\n") + "\n", "", 0
+			lines := make([]string, 0, len(h.mounts))
+			for _, mount := range h.mounts {
+				lines = append(lines, mount+" /dev/sda1 xfs")
+			}
+			return strings.Join(lines, "\n") + "\n", "", 0
 		}
 		if !h.exists[target] {
 			return "", "findmnt: can't access " + target + "\n", 1
@@ -193,7 +197,7 @@ func (h *handoffHost) answer(command string) (string, string, int) {
 		if best == "" {
 			return "", "findmnt: no mount contains " + target + "\n", 1
 		}
-		return best + "\n", "", 0
+		return best + " xfs\n", "", 0
 	case argv[0] == "/usr/bin/stat" && len(argv) == 4:
 		if state, present := h.paths[argv[3]]; present {
 			return state + "\n", "", 0
