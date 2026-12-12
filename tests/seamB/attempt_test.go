@@ -127,6 +127,8 @@ func currentEpoch(t *testing.T, db *store.DB) int64 {
 }
 
 func TestTheAgentReportsATypedRefusalThatTheManagerDecides(t *testing.T) {
+	t.Parallel()
+
 	controllerBinary := build(t, "controller")
 	agentBinary := build(t, "agent")
 
@@ -187,6 +189,8 @@ func TestTheAgentReportsATypedRefusalThatTheManagerDecides(t *testing.T) {
 }
 
 func TestAnUndeclaredTargetIsRefusedBeforeTheAgentSeesIt(t *testing.T) {
+	t.Parallel()
+
 	controllerBinary := build(t, "controller")
 	agentBinary := build(t, "agent")
 
@@ -266,6 +270,8 @@ func (p provisioned) submitPlan(t *testing.T, key, target, probe string) (operat
 }
 
 func TestASatisfyingObservationFromTheAgentCompletesTheIntent(t *testing.T) {
+	t.Parallel()
+
 	controllerBinary := build(t, "controller")
 
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
@@ -427,6 +433,8 @@ func intentRefusalKind(t *testing.T, db *store.DB, operationID string) string {
 }
 
 func TestAClaimWithoutAnAgentCertificateIsRefused(t *testing.T) {
+	t.Parallel()
+
 	controllerBinary := build(t, "controller")
 
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
@@ -462,6 +470,8 @@ func TestAClaimWithoutAnAgentCertificateIsRefused(t *testing.T) {
 }
 
 func TestTheAgentSeesTheCancelFlagAndReportsTheObservedStop(t *testing.T) {
+	t.Parallel()
+
 	controllerBinary := build(t, "controller")
 
 	storetest.BothUnmigrated(t, func(t *testing.T, database storetest.Database) {
