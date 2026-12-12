@@ -135,7 +135,7 @@ var builtImages = struct {
 }{tags: map[string]string{}}
 
 func baseDockerfile(floor Floor) string {
-	return "FROM " + FloorImage(floor) + "\nRUN dnf install -y -q " + strings.Join(basePackages, " ") + " && dnf clean all\n"
+	return "FROM " + FloorImage(floor) + "\nRUN dnf install -y -q --setopt=retries=3 --setopt=timeout=60 " + strings.Join(basePackages, " ") + " && dnf clean all\n"
 }
 
 func Base(t *testing.T) string {
