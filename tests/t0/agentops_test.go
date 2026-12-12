@@ -71,9 +71,8 @@ const (
 	opsStopVerb      = "stop"
 )
 
-const opsDockerfile = `FROM rockylinux:9
-RUN dnf install -y -q sudo iproute java-17-openjdk-headless nmap-ncat tar gzip procps-ng \
- && dnf install -y -q rpm-build rpm-sign createrepo_c gnupg2 util-linux && dnf clean all
+func opsDockerfile(base string) string {
+	return "FROM " + base + `
 COPY apache-zookeeper-3.10.0-bin.tar.gz /tmp/zookeeper.tar.gz
 RUN mkdir -p /opt/odh/bundles \
  && tar -xzf /tmp/zookeeper.tar.gz -C /opt/odh/bundles \
@@ -99,6 +98,7 @@ COPY bundle-manifest.json NOTICE /opt/zookeeper/
 COPY standin-systemctl /usr/local/sbin/odh-standin-systemctl
 RUN install -m 0755 /usr/local/sbin/odh-standin-systemctl /usr/bin/systemctl
 `
+}
 
 const opsPackageSpec = `Name: hadoop
 Version: 3.5.0
@@ -417,7 +417,7 @@ func opsNetwork(t *testing.T) string {
 	t.Helper()
 
 	name := fmt.Sprintf("odh-t0-agentops-%d", time.Now().UnixNano())
-	output, err := exec.Command(containerEngine, "network", "create", "--internal", name).CombinedOutput()
+	output, err := exec.Command(containerEngine, "network", "create", "--internal", "--label", containertest.RunLabel(), name).CombinedOutput()
 	if err != nil {
 		t.Fatalf("create the container network of the self-check: %v\n%s", err, output)
 	}
@@ -932,7 +932,7 @@ func opsRecordedAnswer(t *testing.T, db *store.DB, operationID string) (int, str
 func runAGENTOPS(t *testing.T) {
 	clearRecord(t, t0CaseAGENTO)
 
-	image := containertest.Build(t, opsImage, opsDockerfile, opsFiles(), containertest.ZooKeeper())
+	image := containertest.Build(t, opsImage, opsDockerfile(containertest.Base(t)), opsFiles(), containertest.ZooKeeper())
 
 	source, err := os.ReadFile(roleManifestPath)
 	if err != nil {
@@ -1354,12 +1354,12 @@ func runAGENTOPS(t *testing.T) {
 		started:            time.Now().UTC(),
 		Case:               t0CaseAGENTO,
 		Tier:               "T0",
-		Substrate:          "four rockylinux:9 containers joined by an internal container network, three of them carrying Apache ZooKeeper 3.10.0 at the payload root the distribution pins with a stand-in /usr/bin/systemctl that runs the unit files as the account they declare, one carrying a signed stand-in offline repository, driven by the Manager's in-process T0 fixture over its authenticated API on one management database process per engine, with a real claim, acknowledge and result loop running the real agentclient executor and the derived admission against each container standing in for a host; container behaviour is not the admitted operating system's behaviour",
+		Substrate:          "four containers joined by an internal container network, three of them carrying Apache ZooKeeper 3.10.0 at the payload root the distribution pins with a stand-in /usr/bin/systemctl that runs the unit files as the account they declare, one carrying a signed stand-in offline repository, driven by the Manager's in-process T0 fixture over its authenticated API on one management database process per engine, with a real claim, acknowledge and result loop running the real agentclient executor and the derived admission against each container standing in for a host; container behaviour is not the admitted operating system's behaviour",
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
 		AgentCredentials:   opsAgentCredentials(t, manifest),
 		WhatItProves:       "Through the authenticated Manager API on both management engines, with an Agent standing in for each host and no role operation dialling the Manager's SSH route, the component install created the placed role's directories on the host, the offline install verified the placed role manifest and its schema, installed the declared package from the signed stand-in offline repository and read every file of the placed payload against the pinned content digest, the configuration change was staged under the Agent account's own staging path, installed to the declared literal destination, read back by the Agent and its unit restarted on every placed voter, leaving the desired, distributed, effective and settled states agreeing on one digest, the zookeeper-setquota native action started the declared actuator unit through the list's unit control, ran its literal ExecStart as the role account and recorded the ensemble's own listquota answer with its exit status and standard output as the observation, the readback ran as the role account through the entry's run-as, and the drain observed the quorum, stopped the voter through the Agent's own unit control of the declared unit, recorded that control's exit status and the state maintenance, every one of these as one intent, one attempt, one observation and one completion.",
-		WhatItDoesNotProve: "The admitted operating system's behaviour, so this run is not an acceptance row (ADR-0016): a container is not the admitted substrate, and what only a T1 guest can show remains for #166: systemd starting the actuator unit and reporting its state, the operating system enforcing both emitted lists, the real sudo -n refusal path for a command no entry admits, and the drain ordering on the admitted substrate. The container holds no systemd, so a stand-in /usr/bin/systemctl ran the unit files the fixture placed from the definition and the manifest rather than the units a release installs; the ensemble's own zoo.cfg, the three instance identifiers and the service data directory are prepared by the fixture, because the definition's rendered surface carries the client port and the data directory but no ensemble membership; the three voters are three containers on one internal network rather than three admitted hosts; the signed media are a self-check fixture, and the bundle the offline install serves is a stand-in while the placed payload is the published ZooKeeper directory. No verified SSH route, EL8 substrate, migration replay or evidence-ledger row is exercised, and no accepted-estate result follows from this run.",
+		WhatItDoesNotProve: "The admitted operating system's behaviour, so this run is not an acceptance row (ADR-0016): a container is not the admitted substrate, and what only a T1 guest can show remains for #166: systemd starting the actuator unit and reporting its state, the operating system enforcing both emitted lists, the real sudo -n refusal path for a command no entry admits, and the drain ordering on the admitted substrate. The container holds no systemd, so a stand-in /usr/bin/systemctl ran the unit files the fixture placed from the definition and the manifest rather than the units a release installs; the ensemble's own zoo.cfg, the three instance identifiers and the service data directory are prepared by the fixture, because the definition's rendered surface carries the client port and the data directory but no ensemble membership; the three voters are three containers on one internal network rather than three admitted hosts; the signed media are a self-check fixture, and the bundle the offline install serves is a stand-in while the placed payload is the published ZooKeeper directory. No verified SSH route, migration replay or evidence-ledger row is exercised, and no accepted-estate result follows from this run.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),
 		Run:                "go test -count=1 -run TestT0SelfChecks/AGENT-OPS ./tests/t0",

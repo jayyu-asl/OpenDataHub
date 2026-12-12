@@ -18,6 +18,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/agentclient"
+	"github.com/jayyu-asl/OpenDataHub/internal/containertest"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
@@ -65,6 +66,7 @@ func startT0ContainerOn(t *testing.T, image string, account, network string, arg
 
 	run := append([]string{
 		"run", "-d", "--name", name, "--network", network,
+		"--label", containertest.RunLabel(),
 		"-v", staging + ":" + t0Artifacts,
 	}, arguments...)
 	run = append(run, image, "sleep", "infinity")
@@ -285,7 +287,7 @@ func t0MediaDirectory(t *testing.T, image string) string {
 		t.Fatalf("make the media directory traversable for the container accounts: %v", err)
 	}
 	t.Cleanup(func() {
-		_ = exec.Command(containerEngine, "run", "--rm", "-v", media+":/cleanup", image, "sh", "-c", "rm -rf /cleanup/*").Run()
+		_ = exec.Command(containerEngine, "run", "--rm", "--label", containertest.RunLabel(), "-v", media+":/cleanup", image, "sh", "-c", "rm -rf /cleanup/*").Run()
 		_ = os.RemoveAll(media)
 	})
 	return media
@@ -356,12 +358,12 @@ func t0PayloadPath(t *testing.T, artifact string) string {
 	return reference.PayloadRoot
 }
 
-func t0SudoImage(accounts ...string) string {
-	image := "FROM " + preflightBase + "\nRUN dnf install -y -q sudo && dnf clean all"
-	for _, account := range accounts {
-		image += " && useradd --system --shell /sbin/nologin " + account
+func t0SudoImage(base string, accounts ...string) string {
+	image := "FROM " + base + "\n"
+	if len(accounts) == 0 {
+		return image
 	}
-	return image + "\n"
+	return image + "RUN useradd --system --shell /sbin/nologin " + strings.Join(accounts, " && useradd --system --shell /sbin/nologin ") + "\n"
 }
 
 func t0PrivilegedCommand(argv []string) string {

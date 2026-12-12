@@ -95,7 +95,7 @@ func runPRIVA(t *testing.T) {
 	emitted, manifest, managersList, agentsList := t0Emitted(t)
 	accountA := manifest.Accounts[rolemanifest.Manager].Name
 	accountB := manifest.Accounts[rolemanifest.Agent].Name
-	image := containertest.Build(t, privaImage, t0SudoImage(accountA), nil)
+	image := containertest.Build(t, privaImage, t0SudoImage(containertest.Base(t), accountA), nil)
 
 	instance, declared := manifest.RoleInstance(privaRole, privaInstance)
 	if !declared {

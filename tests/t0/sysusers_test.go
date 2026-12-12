@@ -33,7 +33,7 @@ func buildSysusersImage(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("read the declaration the odh-manager package ships: %v", err)
 	}
-	dockerfile := "FROM " + preflightBase + "\nRUN dnf install -y -q systemd && dnf clean all\n" +
+	dockerfile := "FROM " + containertest.Base(t) + "\n" +
 		"COPY " + sysusersFileName + " " + sysusersDirectory + "/" + sysusersFileName + "\n"
 	return containertest.Build(t, sysusersImage, dockerfile, map[string]string{sysusersFileName: string(declaration)})
 }
@@ -45,6 +45,7 @@ func applySysusers(t *testing.T, image string, script string) map[string]string 
 		t.Fatalf("the account declaration needs %s on this machine: %v", containerEngine, err)
 	}
 	output, err := exec.Command(containerEngine, "run", "--rm", "--network", verifyNetwork,
+		"--label", containertest.RunLabel(),
 		image, "sh", "-c", script).CombinedOutput()
 	if err != nil {
 		t.Fatalf("applying the declaration in a container failed: %v\n%s", err, output)

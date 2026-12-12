@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/containertest"
 	"github.com/jayyu-asl/OpenDataHub/internal/distribution"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege/entry"
@@ -14,9 +15,7 @@ import (
 )
 
 const (
-	installImage   = "odh-offline-install:1"
-	installBase    = "rockylinux:9"
-	buildNetwork   = "host"
+	installImage   = "odh-offline-install"
 	verifyNetwork  = "none"
 	containerRun   = "docker"
 	standInPackage = "odh-offline-standin"
@@ -32,8 +31,7 @@ const (
 	distributionSchemaPath   = "../../contracts/distribution/distribution-manifest.schema.json"
 )
 
-const installDockerfile = `FROM ` + installBase + `
-RUN dnf install -y -q sudo rpm-build rpm-sign createrepo_c gnupg2 util-linux && dnf clean all
+const installSteps = `
 COPY dep.spec main.spec os.spec repository.repo customer.repo /src/
 RUN mkdir -p /tmp/build \
  && for spec in /src/*.spec; do rpmbuild -bb --define "_topdir /tmp/build" "$spec" >/dev/null; done \
@@ -188,38 +186,27 @@ func TestTheEmittedOfflineRepositoryEntryInstallsWithOutboundDenied(t *testing.T
 		}
 	}
 
-	build := filepath.Join(staging, "build")
-	if err := os.MkdirAll(build, 0o755); err != nil {
-		t.Fatalf("create the build context: %v", err)
-	}
 	files := map[string]string{
-		"Dockerfile":      installDockerfile,
 		"dep.spec":        depSpec,
 		"main.spec":       mainSpec,
 		"os.spec":         osSpec,
 		"repository.repo": "[" + repositoryID + "]\nname=ODH offline stand-in\nbaseurl=file:///srv/odh-offline\nenabled=1\ngpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-odh-test\n",
 		"customer.repo":   "[os-standin]\nname=Customer operating-system stand-in\nbaseurl=file:///srv/os-standin\nenabled=1\ngpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-odh-test\n",
 	}
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(build, name), []byte(content), 0o644); err != nil {
-			t.Fatalf("write %s: %v", name, err)
-		}
-	}
 	script := filepath.Join(staging, "install.sh")
 	if err := os.WriteFile(script, []byte(installScript), 0o644); err != nil {
 		t.Fatalf("write the install script: %v", err)
 	}
 
-	if output, err := container(t, "build", "--network", buildNetwork, "-t", installImage, build); err != nil {
-		t.Fatalf("the offline install gate could not build its container image: %v\n%s", err, output)
-	}
+	image := containertest.Build(t, installImage, "FROM "+containertest.Base(t)+"\n"+installSteps, files)
 
 	t.Log("stand-in: the signed closure, the two repositories and the package names are built inside the container image; this is an implementation self-check and never the admitted operating system's behaviour")
 
 	output, err := container(t, "run", "--rm", "--network", verifyNetwork,
+		"--label", containertest.RunLabel(),
 		"-v", sudoers+":/artifacts:ro",
 		"-v", script+":/install.sh:ro",
-		installImage, "sh", "/install.sh")
+		image, "sh", "/install.sh")
 	if err != nil {
 		t.Fatalf("the emitted entry did not install with outbound denied: %v\n%s", err, output)
 	}
