@@ -14,6 +14,10 @@ Nothing here is a test result, a certification or a support publication. Every s
 | [ledger-seed.md](ledger-seed.md) | The 27 seeded rows that exist before any run, and the requirement coverage they close |
 | [host-contract.md](host-contract.md) | Accounts, paths, and the two generated literal sudo lists a customer reviews |
 
+How a run is executed — the host target, the plan cut by lifecycle phase, the
+attestation and the ledger gate — is [docs/acceptance.md](../acceptance.md). It
+also records that no guest run has executed yet.
+
 ## Substrate
 
 Two tiers for this acceptance. No third tier is used here.

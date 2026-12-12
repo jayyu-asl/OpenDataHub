@@ -62,3 +62,9 @@ ledger row.
 
 | ledger_id | case | prd_requirements | scope | floor | substrate_tier | fault_class | run_identity | actual_result | state | evidence_location | gap_note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| plan-HOST-LISTS-el8-pending | HOST-LISTS | ODH-OPS-004, ODH-OPS-006 | mandatory | el8 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL8 guest, so the host-contract plan has not run |
+| plan-HOST-LISTS-el9-pending | HOST-LISTS | ODH-OPS-004, ODH-OPS-006 | mandatory | el9 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL9 guest, so the host-contract plan has not run |
+| plan-HOST-FACTS-el8-pending | HOST-FACTS | ODH-OPS-004 | mandatory | el8 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL8 guest, so the host-contract plan has not run |
+| plan-HOST-FACTS-el9-pending | HOST-FACTS | ODH-OPS-004 | mandatory | el9 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL9 guest, so the host-contract plan has not run |
+| plan-HOST-RECLAIM-el8-pending | HOST-RECLAIM | ODH-OPS-004 | mandatory | el8 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL8 guest, so the host-contract plan has not run |
+| plan-HOST-RECLAIM-el9-pending | HOST-RECLAIM | ODH-OPS-004 | mandatory | el9 | T1 | none | not-run | not-run | pending-owner | none | estate: the acceptance environment provider has not released a T1 EL9 guest, so the host-contract plan has not run |

@@ -235,7 +235,7 @@ func hostContractPlan(manifestPath string, schemaPath string, distributionPath s
 		Tier:  "T1",
 		Cases: []acceptance.Case{
 			{ID: "HOST-LISTS", Phase: acceptance.PhaseInstall, Requirements: []string{"ODH-OPS-004", "ODH-OPS-006"}, Creates: []string{stage}, Run: install},
-			{ID: "HOST-FACTS", Phase: acceptance.PhaseObserve, Requirements: []string{"ODH-OPS-004", "ODH-OPS-006"}, Run: observe},
+			{ID: "HOST-FACTS", Phase: acceptance.PhaseObserve, Requirements: []string{"ODH-OPS-004"}, Run: observe},
 			{
 				ID:      "HOST-ACCEPTANCE-CASES",
 				Phase:   acceptance.PhaseObserve,

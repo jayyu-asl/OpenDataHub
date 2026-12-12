@@ -20,9 +20,9 @@ import (
 
 	"github.com/jayyu-asl/OpenDataHub/internal/api"
 	"github.com/jayyu-asl/OpenDataHub/internal/app"
+	"github.com/jayyu-asl/OpenDataHub/internal/app/apptest"
 	"github.com/jayyu-asl/OpenDataHub/internal/attempt"
 	"github.com/jayyu-asl/OpenDataHub/internal/auth"
-	"github.com/jayyu-asl/OpenDataHub/internal/inventory"
 	"github.com/jayyu-asl/OpenDataHub/internal/privilege"
 	"github.com/jayyu-asl/OpenDataHub/internal/rolemanifest"
 	"github.com/jayyu-asl/OpenDataHub/internal/store"
@@ -114,22 +114,9 @@ func declaredDerivation(t *testing.T) privilege.Derivation {
 func newFixture(t *testing.T, db *store.DB) *fixture {
 	t.Helper()
 
-	service, err := auth.New(auth.Options{
-		DB:              db,
-		SessionIdle:     30 * time.Second,
-		SessionAbsolute: 2 * time.Minute,
-		BootstrapTTL:    time.Minute,
-		CookieSecure:    false,
-		Epoch:           holdingEpoch{},
-	})
-	if err != nil {
-		t.Fatalf("build the auth service: %v", err)
-	}
-
-	inventoryService, err := inventory.New(inventory.Options{DB: db, Epoch: holdingEpoch{}})
-	if err != nil {
-		t.Fatalf("build the inventory service: %v", err)
-	}
+	manager := apptest.New(t, apptest.Parts{DB: db, Epoch: holdingEpoch{}})
+	service := manager.Accounts
+	inventoryService := manager.Inventory
 
 	registry := app.Registry(app.Dependencies{Store: db, Auth: service, Inventory: inventoryService, Definitions: pinnedDefinitionService(t, nil)})
 	registerClusterProbe(registry)
