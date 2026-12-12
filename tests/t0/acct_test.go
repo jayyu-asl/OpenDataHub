@@ -94,7 +94,7 @@ func runACCT(t *testing.T) {
 
 	emitted, manifest, managersList, agentsList := t0Emitted(t)
 	accountA := manifest.Accounts[rolemanifest.Manager].Name
-	image := containertest.Build(t, acctImage, t0SudoImage(accountA), nil)
+	image := containertest.Build(t, acctImage, t0SudoImage(containertest.Base(t), accountA), nil)
 
 	primary, declared := manifest.RoleInstance(acctRole, acctInstance)
 	if !declared {
@@ -305,7 +305,7 @@ func runACCT(t *testing.T) {
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
 		WhatItProves:       "Executed as the manager account in a container with real sudo, an account, its home and the declared role paths are created only when absent and with their declared owner, group and mode, an existing account is reused untouched, a previously owned path, a missing required home, a UID conflict and a GID conflict are reported and never repaired, the independent role instance on the same host still completes, and a confirmed role data path is verified against the mounts the host actually has, refusing only the dependent role when the mount is dropped or the path is absent.",
-		WhatItDoesNotProve: "The admitted operating system's account, mount or sudo behaviour, or any accepted-estate result: the container's users, mount table and sudo build are not those of an admitted EL8 or EL9 host, no EL8 substrate is exercised here, the route that carries the Manager's commands is a stand-in for the verified SSH route, and the container's overlay root filesystem is not a customer's data disk.",
+		WhatItDoesNotProve: "The admitted operating system's account, mount or sudo behaviour, or any accepted-estate result: the container's users, mount table and sudo build are not those of the admitted host its floor names, the route that carries the Manager's commands is a stand-in for the verified SSH route, and the container's overlay root filesystem is not a customer's data disk.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),
 		Run:                "go test -count=1 -run TestT0SelfChecks/ACCT ./tests/t0",

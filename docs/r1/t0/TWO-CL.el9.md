@@ -1,15 +1,15 @@
-# T0 implementation self-check — TWO-CL
+# T0 implementation self-check — TWO-CL on the EL9 floor
 
 case: TWO-CL
 tier: T0
-substrate: containers on a developer workstation or CI, two management database processes per engine
+substrate: the EL9 floor (rockylinux:9), containers on a developer workstation or CI, two management database processes per engine
 fault_class: none
 engines: postgres, mysql
 what_it_proves: Two independent deployments with no shared Manager keep separate state: an action in one cluster succeeds only in its own deployment, a cross-scope read and a Manager-wide action in the other deployment are denied and audited in that deployment's chain, and each deployment lists only its own clusters, operations and audit entries.
 what_it_does_not_prove: Physical isolation or multi-tenant management: both deployments run on the same workstation and the same host, no network boundary, no separate customer organization, no promotion between deployment contexts and no isolation of the underlying storage.
 not_a_ledger_row: true
-recorded_at: 2026-12-11T13:12:45Z
-commit: 9dd92f39098eb29d4df016838493b43bddf01799
+recorded_at: 2026-12-12T09:14:37Z
+commit: 8dbea7a4d9ef9292e65927ec63abf1019d1083bf
 run: go test -count=1 -run TestT0SelfChecks/TWO-CL ./tests/t0
 
 ## Observed

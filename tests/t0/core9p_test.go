@@ -38,7 +38,6 @@ const (
 	t0Distribution       = "../../contracts/distribution/distribution-manifest.json"
 	t0DistributionSchema = "../../contracts/distribution/distribution-manifest.schema.json"
 
-	zkT0Image        = "odh-t0-core9p"
 	zkT0Payload      = "/opt/zookeeper"
 	zkT0Root         = "/srv"
 	zkT0Role         = "zookeeper-voter"
@@ -52,15 +51,6 @@ const (
 	zkT0Config       = "/etc/zookeeper/zookeeper-voter/conf"
 )
 
-const zkT0Dockerfile = `FROM rockylinux:9
-RUN dnf install -y -q java-17-openjdk-headless nmap-ncat tar gzip && dnf clean all
-COPY apache-zookeeper-3.10.0-bin.tar.gz /tmp/zookeeper.tar.gz
-RUN tar -xzf /tmp/zookeeper.tar.gz -C /opt \
- && mv /opt/apache-zookeeper-3.10.0-bin /opt/zookeeper \
- && rm -f /tmp/zookeeper.tar.gz
-RUN groupadd -r odh-zookeeper && useradd -r -g odh-zookeeper -M -s /sbin/nologin odh-zookeeper
-`
-
 type zkT0Container struct {
 	name string
 }
@@ -68,9 +58,9 @@ type zkT0Container struct {
 func startZKT0Container(t *testing.T) *zkT0Container {
 	t.Helper()
 
-	image := containertest.Build(t, zkT0Image, zkT0Dockerfile, nil, containertest.ZooKeeper())
+	image := containertest.ZooKeeperImage(t)
 	name := fmt.Sprintf("odh-t0-core9p-%d", time.Now().UnixNano())
-	output, err := exec.Command(containerEngine, "run", "-d", "--network", "none", "--name", name, image, "sleep", "infinity").CombinedOutput()
+	output, err := exec.Command(containerEngine, "run", "-d", "--network", "none", "--label", containertest.RunLabel(), "--name", name, image, "sleep", "infinity").CombinedOutput()
 	if err != nil {
 		t.Fatalf("the CORE-9P self-check could not start its ZooKeeper container: %v\n%s", err, output)
 	}
@@ -600,7 +590,7 @@ func runCORE9P(t *testing.T) {
 			engine+": the drain route stopped the voter, reported "+effect.StateDrained+" and the state route then read "+state.State+" with that observation's digest",
 			engine+": after the drain zk1 no longer answered srvr while zk2 and zk3 still did, so the two remaining voters kept the quorum",
 			engine+": "+zkT0AgentCredentials(t),
-			engine+": the docker-exec target stands in for the verified SSH route; the container has no systemd, so the target answered the drain's unit control with a stand-in that ran the payload's own zkServer.sh, and the production target that dials the verified route is exercised by internal/component's own test and not from here",
+			engine+": the docker-exec target stands in for the verified SSH route; the container has no systemd as init, so the target answered the drain's unit control with a stand-in that ran the payload's own zkServer.sh, and the production target that dials the verified route is exercised by internal/component's own test and not from here",
 		)
 	})
 
@@ -608,12 +598,12 @@ func runCORE9P(t *testing.T) {
 		started:            time.Now().UTC(),
 		Case:               t0CaseCORE9P,
 		Tier:               "T0",
-		Substrate:          "a rockylinux:9 container running Apache ZooKeeper 3.10.0 as a three-server loopback ensemble, driven by the Manager's in-process T0 fixture over its authenticated API on one management database process per engine, with a docker-exec target bound in place of the verified SSH route; container behaviour is not the admitted operating system's behaviour",
+		Substrate:          "a container running Apache ZooKeeper 3.10.0 as a three-server loopback ensemble, driven by the Manager's in-process T0 fixture over its authenticated API on one management database process per engine, with a docker-exec target bound in place of the verified SSH route; container behaviour is not the admitted operating system's behaviour",
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
 		AgentCredentials:   zkT0AgentCredentials(t),
 		WhatItProves:       "In the Manager's in-process T0 fixture on both management engines a document whose account carried no creation value is refused whole at load while naming the definition and the field, and a document at an unimplemented major is refused before any field is parsed while naming the required and the present major; through the authenticated Manager API on both management engines the shipped zookeeper definition and adapter placed the zookeeper-voter/zk1 role instance on a container host, installed the component (installed, then unchanged on a second run), observed it as serving only while it answered the client protocol, ran the zookeeper-setquota native action as odh-zookeeper through the literal actuator unit's ExecStart and recorded the ensemble's own listquota answer as the outcome, with the literal command behind a digest the operation record carries and an authorized route reveals, drained the instance after requiring the remaining voters to keep a quorum, reported drained only once the stopped instance no longer answered, and recorded the role-instance state as maintenance rather than failed while the two remaining voters kept the quorum.",
-		WhatItDoesNotProve: "Container behaviour is not the admitted operating system's behaviour: the container has no systemd and no sudoers, so the docker-exec target ran the adapter's literal argv as root rather than starting the actuator unit under systemd and running the readback through the entry's odh-zookeeper run-as, and the Agent that would run both was admitted by the privilege derivation and the emitted list only, never by a live sudo; the drain likewise issued the declared unit's own control into a target that stood in for systemd and ran the payload's zkServer.sh as root rather than the unit through the Agent; the docker-exec target stands in for the verified SSH route, so this run dials no host over SSH, and the production target that would refuse a command its manager's list does not admit is exercised by the component's own test rather than from here. No verified SSH route, offline-repository package installation, account creation, systemd unit, live agent systemctl call, T1 guest or evidence-ledger row is exercised.",
+		WhatItDoesNotProve: "Container behaviour is not the admitted operating system's behaviour: the container has no systemd as init and no sudoers, so the docker-exec target ran the adapter's literal argv as root rather than starting the actuator unit under systemd and running the readback through the entry's odh-zookeeper run-as, and the Agent that would run both was admitted by the privilege derivation and the emitted list only, never by a live sudo; the drain likewise issued the declared unit's own control into a target that stood in for systemd and ran the payload's zkServer.sh as root rather than the unit through the Agent; the docker-exec target stands in for the verified SSH route, so this run dials no host over SSH, and the production target that would refuse a command its manager's list does not admit is exercised by the component's own test rather than from here. No verified SSH route, offline-repository package installation, account creation, systemd unit, live agent systemctl call, T1 guest or evidence-ledger row is exercised.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),
 		Run:                "go test -count=1 -run TestT0SelfChecks/CORE-9P ./tests/t0",

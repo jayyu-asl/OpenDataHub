@@ -21,7 +21,6 @@ import (
 )
 
 const (
-	zookeeperImage     = "odh-zookeeper-gate"
 	zookeeperEngine    = "docker"
 	zookeeperPayload   = "/opt/zookeeper"
 	zookeeperRoot      = "/srv"
@@ -34,14 +33,6 @@ const (
 	zookeeperPidFile   = "/var/lib/zookeeper/zookeeper_server.pid"
 	zookeeperStopVerb  = "stop"
 	zookeeperSystemctl = entry.SystemctlPath
-	zookeeperImageDef  = `FROM rockylinux:9
-RUN dnf install -y -q java-17-openjdk-headless nmap-ncat tar gzip && dnf clean all
-COPY apache-zookeeper-3.10.0-bin.tar.gz /tmp/zookeeper.tar.gz
-RUN tar -xzf /tmp/zookeeper.tar.gz -C /opt \
- && mv /opt/apache-zookeeper-3.10.0-bin /opt/zookeeper \
- && rm -f /tmp/zookeeper.tar.gz
-RUN groupadd -r odh-zookeeper && useradd -r -g odh-zookeeper -M -s /sbin/nologin odh-zookeeper
-`
 )
 
 var zookeeperIdentity = zookeeper.Identity()
@@ -203,10 +194,10 @@ type container struct {
 func startZooKeeperContainer(t *testing.T) *container {
 	t.Helper()
 
-	image := containertest.Build(t, zookeeperImage, zookeeperImageDef, nil, containertest.ZooKeeper())
+	image := containertest.ZooKeeperImage(t)
 
 	name := fmt.Sprintf("odh-zookeeper-conformance-%d", time.Now().UnixNano())
-	if output, err := engineRun(context.Background(), nil, "run", "--rm", "-d", "--network", "none", "--name", name, image, "sleep", "infinity"); err != nil || output.ExitCode != 0 {
+	if output, err := engineRun(context.Background(), nil, "run", "--rm", "-d", "--network", "none", "--label", containertest.RunLabel(), "--name", name, image, "sleep", "infinity"); err != nil || output.ExitCode != 0 {
 		t.Fatalf("the ZooKeeper gate could not start its container: %v\n%+v", err, output)
 	}
 	t.Cleanup(func() {

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/jayyu-asl/OpenDataHub/internal/effect"
+	"github.com/jayyu-asl/OpenDataHub/internal/sshroute"
 	"github.com/jayyu-asl/OpenDataHub/internal/steprun"
 )
 
@@ -43,8 +44,37 @@ type ProposalReport struct {
 	Proposals []Proposal `json:"proposals"`
 }
 
+var pseudoFilesystems = map[string]struct{}{
+	"anon_inodefs": {}, "apparmorfs": {}, "autofs": {}, "bdev": {}, "binder": {}, "binfmt_misc": {}, "bpf": {},
+	"cgroup": {}, "cgroup2": {}, "configfs": {}, "cpuset": {}, "debugfs": {}, "devfs": {}, "devpts": {},
+	"devtmpfs": {}, "dlmfs": {}, "dmabuf": {}, "drm": {}, "efivarfs": {}, "fuse": {}, "fusectl": {},
+	"hugetlbfs": {}, "ipathfs": {}, "mqueue": {}, "nfsd": {}, "none": {}, "nsfs": {}, "overlay": {},
+	"pipefs": {}, "proc": {}, "pstore": {}, "ramfs": {}, "resctrl": {}, "rootfs": {}, "rpc_pipefs": {},
+	"securityfs": {}, "selinuxfs": {}, "smackfs": {}, "sockfs": {}, "spufs": {}, "sysfs": {}, "tmpfs": {},
+	"tracefs": {}, "vboxsf": {}, "virtiofs": {},
+	"fuse.archivemount": {}, "fuse.avfsd": {}, "fuse.dumpfs": {}, "fuse.encfs": {},
+	"fuse.gvfs-fuse-daemon": {}, "fuse.gvfsd-fuse": {}, "fuse.lxcfs": {}, "fuse.rofiles-fuse": {},
+	"fuse.vmware-vmblock": {}, "fuse.xwmfs": {},
+}
+
+func pseudoFilesystem(fstype string) bool {
+	_, pseudo := pseudoFilesystems[fstype]
+	return pseudo
+}
+
+func mountPointOf(result sshroute.Result) (string, bool) {
+	fields := strings.Fields(result.Stdout)
+	if result.ExitCode != 0 || len(fields) == 0 {
+		return "", false
+	}
+	if len(fields) > 1 && pseudoFilesystem(fields[len(fields)-1]) {
+		return "", false
+	}
+	return fields[0], true
+}
+
 func (r *runner) mounts(ctx context.Context) ([]Mount, *steprun.Result) {
-	listing, err := r.Run(ctx, []string{findmntPath, "--real", "-n", "-o", "TARGET,SOURCE,FSTYPE"}, nil)
+	listing, err := r.Run(ctx, []string{findmntPath, "--list", "-n", "-o", "TARGET,SOURCE,FSTYPE"}, nil)
 	if err != nil || listing.ExitCode != 0 {
 		return nil, &steprun.Result{
 			Outcome:     effect.OutcomeFailed,
@@ -76,6 +106,9 @@ func (r *runner) mounts(ctx context.Context) ([]Mount, *steprun.Result) {
 		fstype := ""
 		if len(fields) > 2 {
 			fstype = fields[2]
+		}
+		if pseudoFilesystem(fstype) {
+			continue
 		}
 		mounts = append(mounts, Mount{
 			Target:      target,

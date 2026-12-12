@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jayyu-asl/OpenDataHub/internal/containertest"
 	"github.com/jayyu-asl/OpenDataHub/internal/version"
 )
 
@@ -85,6 +86,7 @@ func TestT0SelfChecks(t *testing.T) {
 			}
 		}
 
+		floor := t0Floor(t)
 		for _, caseID := range []string{t0CaseRECM, t0CaseUPGA, t0CaseTWOCL, t0CaseAUDM, t0CasePRIVP, t0CasePRIVA, t0CasePRIVB, t0CaseACCT, t0CaseDELIV, t0CaseCORE9P, t0CaseAGENTO} {
 			t0ScenarioStartMutex.Lock()
 			notBefore, ran := t0ScenarioStart[caseID]
@@ -92,8 +94,20 @@ func TestT0SelfChecks(t *testing.T) {
 			if !ran {
 				continue
 			}
-			record := readRecord(t, caseID)
-			validateRecord(t, record, caseID, notBefore)
+			record, recorded := readRecord(t, caseID, floor)
+			if !recorded {
+				t.Fatalf("%s produced no record for the %s floor this run proves", caseID, floor)
+			}
+			validateRecord(t, record, caseID, floor, notBefore)
+
+			sibling, held := readRecord(t, caseID, otherFloor(floor))
+			if !held {
+				if os.Getenv(t0RecordEnv) == "1" {
+					continue
+				}
+				t.Fatalf("%s carries no record for the %s floor: record it with %s=1 %s=%s", caseID, otherFloor(floor), t0RecordEnv, containertest.FloorEnv, otherFloor(floor))
+			}
+			validateRecord(t, sibling, caseID, otherFloor(floor), time.Time{})
 		}
 	})
 
@@ -137,13 +151,14 @@ func writeRecord(t *testing.T, record t0Record) {
 	if record.Tier != "T0" {
 		t.Fatalf("tier = %q, want T0", record.Tier)
 	}
+	floor := t0Floor(t)
 
 	var body strings.Builder
-	body.WriteString("# T0 implementation self-check — " + record.Case + "\n\n")
+	body.WriteString("# T0 implementation self-check — " + record.Case + " on the " + strings.ToUpper(string(floor)) + " floor\n\n")
 	for _, field := range [][2]string{
 		{"case", record.Case},
 		{"tier", record.Tier},
-		{"substrate", record.Substrate},
+		{"substrate", "the " + strings.ToUpper(string(floor)) + " floor (" + floor.Image() + "), " + record.Substrate},
 		{"fault_class", record.FaultClass},
 		{"engines", record.Engines},
 		{"what_it_proves", record.WhatItProves},
@@ -167,19 +182,22 @@ func writeRecord(t *testing.T, record t0Record) {
 		body.WriteString("- " + line + "\n")
 	}
 
-	path := filepath.Join(directory, record.Case+".md")
+	path := filepath.Join(directory, record.Case+"."+string(floor)+".md")
 	if err := os.WriteFile(path, []byte(body.String()), 0o644); err != nil {
 		t.Fatalf("write the T0 record %s: %v", path, err)
 	}
 }
 
-func readRecord(t *testing.T, caseID string) t0Record {
+func readRecord(t *testing.T, caseID string, floor containertest.Floor) (t0Record, bool) {
 	t.Helper()
 
-	path := filepath.Join(filepath.Clean(t0RecordDir), caseID+".md")
+	path := filepath.Join(filepath.Clean(t0RecordDir), caseID+"."+string(floor)+".md")
 	file, err := os.Open(path)
+	if os.IsNotExist(err) {
+		return t0Record{}, false
+	}
 	if err != nil {
-		t.Fatalf("the T0 self-check %s produced no record at %s: %v", caseID, path, err)
+		t.Fatalf("read the T0 record of %s on the %s floor at %s: %v", caseID, floor, path, err)
 	}
 	defer func() { _ = file.Close() }()
 
@@ -236,10 +254,10 @@ func readRecord(t *testing.T, caseID string) t0Record {
 	if err := scanner.Err(); err != nil {
 		t.Fatalf("read the T0 record %s: %v", path, err)
 	}
-	return record
+	return record, true
 }
 
-func validateRecord(t *testing.T, record t0Record, caseID string, started time.Time) {
+func validateRecord(t *testing.T, record t0Record, caseID string, floor containertest.Floor, started time.Time) {
 	t.Helper()
 
 	if record.Case != caseID {
@@ -248,8 +266,8 @@ func validateRecord(t *testing.T, record t0Record, caseID string, started time.T
 	if record.Tier != "T0" {
 		t.Fatalf("%s tier = %q, want T0", caseID, record.Tier)
 	}
-	if record.Substrate == "" {
-		t.Fatalf("%s names no substrate", caseID)
+	if named := "the " + strings.ToUpper(string(floor)) + " floor (" + floor.Image() + ")"; !strings.Contains(record.Substrate, named) {
+		t.Fatalf("%s substrate = %q, want it to name %s", caseID, record.Substrate, named)
 	}
 	if !knownFaultClass(record.FaultClass) {
 		t.Fatalf("%s fault_class = %q, want one of %v", caseID, record.FaultClass, t0FaultClasses)
@@ -274,7 +292,7 @@ func validateRecord(t *testing.T, record t0Record, caseID string, started time.T
 	if record.NotALedgerRow != "true" {
 		t.Fatalf("%s not_a_ledger_row = %q, want true", caseID, record.NotALedgerRow)
 	}
-	if os.Getenv(t0RecordEnv) == "1" && record.RecordedAt.Before(started.Add(-time.Minute)) {
+	if os.Getenv(t0RecordEnv) == "1" && !started.IsZero() && record.RecordedAt.Before(started.Add(-time.Minute)) {
 		t.Fatalf("%s was recorded at %s, before this run started at %s", caseID, record.RecordedAt, started)
 	}
 	if record.Commit == "" {
@@ -286,6 +304,23 @@ func validateRecord(t *testing.T, record t0Record, caseID string, started time.T
 	if len(record.Observed) < 3 {
 		t.Fatalf("%s observes %d steps, want the executed scenario", caseID, len(record.Observed))
 	}
+}
+
+func t0Floor(t *testing.T) containertest.Floor {
+	t.Helper()
+
+	floor, err := containertest.FloorFromEnv()
+	if err != nil {
+		t.Fatalf("the T0 self-check cannot say which floor it proves: %v", err)
+	}
+	return floor
+}
+
+func otherFloor(floor containertest.Floor) containertest.Floor {
+	if floor == containertest.FloorEL8 {
+		return containertest.FloorEL9
+	}
+	return containertest.FloorEL8
 }
 
 func knownFaultClass(class string) bool {
@@ -331,7 +366,7 @@ func clearRecord(t *testing.T, caseID string) {
 	if os.Getenv(t0RecordEnv) != "1" {
 		return
 	}
-	path := filepath.Join(filepath.Clean(t0RecordDir), caseID+".md")
+	path := filepath.Join(filepath.Clean(t0RecordDir), caseID+"."+string(t0Floor(t))+".md")
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		t.Fatalf("clear the stale T0 record %s: %v", path, err)
 	}

@@ -1,15 +1,15 @@
-# T0 implementation self-check — AUD-M
+# T0 implementation self-check — AUD-M on the EL9 floor
 
 case: AUD-M
 tier: T0
-substrate: containers on a developer workstation or CI, one management database process per engine
+substrate: the EL9 floor (rockylinux:9), containers on a developer workstation or CI, one management database process per engine
 fault_class: in-guest
 engines: postgres, mysql
 what_it_proves: A critical management effect is refused to its caller before any native effect when its durable attributable audit row cannot be written, no operation, step or intent is written, the in-flight work keeps a readable disposition with its holder, fence and lease, and the same effect is admitted and attributed once durable audit is writable.
 what_it_does_not_prove: The accepted estate audit buffer under load: no buffer-limit exhaustion, no sustained write failure at a declared limit, no EL9 guest, no native data-plane audit sink and no claim that the console message alone gates an effect.
 not_a_ledger_row: true
-recorded_at: 2026-12-11T13:12:42Z
-commit: 9dd92f39098eb29d4df016838493b43bddf01799
+recorded_at: 2026-12-12T09:14:34Z
+commit: 8dbea7a4d9ef9292e65927ec63abf1019d1083bf
 run: go test -count=1 -run TestT0SelfChecks/AUD-M ./tests/t0
 
 ## Observed

@@ -22,7 +22,8 @@ import (
 )
 
 const (
-	privbImage = "odh-t0-privb"
+	privbImage     = "odh-t0-privb"
+	privbSystemctl = "/usr/bin/systemctl"
 )
 
 func t0RoleOperationBody(key string, host string, service string, instance string) map[string]any {
@@ -126,7 +127,9 @@ func runPRIVB(t *testing.T) {
 
 	_, manifest, managersList, agentsList := t0Emitted(t)
 	accountB := manifest.Accounts[rolemanifest.Agent].Name
-	image := containertest.Build(t, privbImage, t0SudoImage(accountB), nil)
+	dockerfile := "FROM " + containertest.Base(t) + "\nRUN useradd --system --shell /sbin/nologin " + accountB +
+		" && rm -f " + privbSystemctl + "\n"
+	image := containertest.Build(t, privbImage, dockerfile, nil)
 
 	admittedUnit := effect.RoleUnitName("datanode", "dn7")
 	refused, declared := manifest.RoleInstance("namenode", "nn1")
@@ -145,6 +148,9 @@ func runPRIVB(t *testing.T) {
 		ctx := context.Background()
 		engine := string(db.Engine())
 		container := startT0Container(t, image, accountB)
+		if stdout, stderr, code := container.root("sh", "-c", "command -v systemctl || true"); code == 0 && stdout != "" {
+			t.Fatalf("the container carries %s at %q, want the binary the image removes absent: %s", privbSystemctl, stdout, stderr)
+		}
 		container.installSudoers(managersList.Account, managersList.Sudoers)
 		container.installSudoers(agentsList.Account, agentsList.Sudoers)
 		if stdout, stderr, code := container.root("visudo", "-c"); code != 0 {
@@ -308,7 +314,7 @@ func runPRIVB(t *testing.T) {
 		container.assertCarried(t)
 
 		observed = append(observed,
-			engine+": the Agent dispatched the emitted entry "+entry.Systemctl("start", admittedUnit).Text()+" as "+accountB+" over the real agent channel; the container's sudo admitted it and the control failed only because the container carries no systemd binary",
+			engine+": the Agent dispatched the emitted entry "+entry.Systemctl("start", admittedUnit).Text()+" as "+accountB+" over the real agent channel; the container's sudo admitted it and the control failed only because the image carries no "+privbSystemctl+" binary",
 			engine+": as "+accountB+" a management-plane action, an undeclared account, a unit outside the declared vocabulary, a caller-chosen argument, an unapproved native action, a caller-chosen owner, a caller-chosen mount and an unapproved bundle were all refused by sudo, and no role path or configuration file appeared",
 			engine+": an undeclared role was refused at plan time with "+operation.ReasonUnitNotDeclared+", and an effect carrying an argument was refused by the Agent's own admission before anything reached the host",
 			engine+": removing the line for "+removed+" from the installed agent's list produced a policy refusal that named the operation, the literal command and the list "+accountB+", was never retried, and left the installed list unchanged",
@@ -319,11 +325,11 @@ func runPRIVB(t *testing.T) {
 		started:            time.Now().UTC(),
 		Case:               t0CasePRIVB,
 		Tier:               "T0",
-		Substrate:          "containers on a developer workstation or CI, one management database process per engine and one container with real sudo and visudo carrying the emitted lists, driven by the real agent channel; container sudo behaviour is not the admitted operating system's behaviour",
+		Substrate:          "containers on a developer workstation or CI, one management database process per engine and one container with real sudo and visudo carrying the emitted lists, built from the floor's base layer with its systemctl binary removed so that the admitted control fails on the absent binary, driven by the real agent channel; container sudo behaviour is not the admitted operating system's behaviour",
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
 		WhatItProves:       "Executed as the agent account in a container with real sudo, the Agent dispatches exactly the emitted agent's list entry, the host's sudo refuses a management-plane action, an undeclared account, a unit outside the declared vocabulary, a caller-chosen argument, an unapproved native action, a caller-chosen owner or mount and an unapproved bundle with no state written, an undeclared role never leaves the plan, and a removed entry produces a typed policy refusal that names the operation, the literal command and the missing list and is never retried.",
-		WhatItDoesNotProve: "That an admitted unit action succeeds on the admitted operating system: the container has no systemd as init and the dispatched control fails on the absent binary, so no unit start, stop or restart is proved here; the container's sudo build, defaults and listpw behaviour are not those of an admitted EL8 or EL9 host, and no accepted-estate privilege case is claimed.",
+		WhatItDoesNotProve: "That an admitted unit action succeeds on the admitted operating system: the container has no systemd as init and its image removes the systemctl binary the dispatched control names, so no unit start, stop or restart is proved here; the container's sudo build, defaults and listpw behaviour are not those of an admitted EL8 or EL9 host, and no accepted-estate privilege case is claimed.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),
 		Run:                "go test -count=1 -run TestT0SelfChecks/PRIV-B ./tests/t0",

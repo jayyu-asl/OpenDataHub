@@ -53,8 +53,8 @@ const (
 	delivAgentID     = "agent-t0-deliv"
 )
 
-const delivDockerfile = `FROM ` + preflightBase + `
-RUN dnf install -y -q sudo rpm-build rpm-sign createrepo_c gnupg2 util-linux && dnf clean all
+func delivDockerfile(base string) string {
+	return "FROM " + base + `
 COPY dep.spec main.spec os.spec repository.repo customer.repo /src/
 RUN mkdir -p /tmp/build \
  && for spec in /src/*.spec; do rpmbuild -bb --define "_topdir /tmp/build" "$spec" >/dev/null; done \
@@ -72,6 +72,7 @@ RUN mkdir -p /tmp/build \
  && useradd --system --shell /sbin/nologin odh-agent \
  && rm -rf /tmp/build /src
 `
+}
 
 const delivDepSpec = `Name: odh-offline-dep
 Version: 1.0.0
@@ -366,7 +367,7 @@ func runDELIVOFF(t *testing.T) {
 
 	_, manifest, _, _ := t0Emitted(t)
 	accountB := manifest.Accounts[rolemanifest.Agent].Name
-	image := containertest.Build(t, delivImage, delivDockerfile, delivFiles())
+	image := containertest.Build(t, delivImage, delivDockerfile(containertest.Base(t)), delivFiles())
 
 	roleSource, err := os.ReadFile(roleManifestPath)
 	if err != nil {
@@ -626,7 +627,7 @@ func runDELIVOFF(t *testing.T) {
 		FaultClass:         faultNone,
 		Engines:            "postgres, mysql",
 		WhatItProves:       "With outbound connectivity denied, the emitted offline-repository entry installs the signed ODH closure and its dependency as the manager account while the customer operating-system package stays out of the closure and every repository file stays byte-identical, the placed role manifest and its schema are verified against the pinned digests before any package entry runs, the placed payload is verified against the pinned content digest before any entry runs and the emitted W2 entries then install the role configuration and the unit files after a role preparation created the destination, the activation states are recorded separately, and damaged media, a subset claiming the full distribution, a mismatched media revision, unpinned material and planted material are each refused and recorded.",
-		WhatItDoesNotProve: "The admitted operating system's package manager, repository or sudo behaviour, or any accepted-estate result: the closure, the repositories and the package names are stand-ins built inside the container image, the actual runtime identity of a running unit is not proved because the container carries no systemd as init, the signed distribution is a self-check fixture rather than a release, and no EL8 substrate is exercised here.",
+		WhatItDoesNotProve: "The admitted operating system's package manager, repository or sudo behaviour, or any accepted-estate result: the closure, the repositories and the package names are stand-ins built inside the container image, the actual runtime identity of a running unit is not proved because the container carries no systemd as init, and the signed distribution is a self-check fixture rather than a release.",
 		RecordedAt:         time.Now().UTC(),
 		Commit:             currentCommit(t),
 		Run:                "go test -count=1 -run TestT0SelfChecks/DELIV-OFF ./tests/t0",

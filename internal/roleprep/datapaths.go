@@ -142,12 +142,12 @@ func (s *Service) Confirm(ctx context.Context, principal api.Principal, cluster,
 	defer func() { _ = route.Close() }()
 
 	session := &runner{Runner: steprun.Runner{Route: route, List: s.list}, manifest: s.manifest, cluster: cluster, host: host, placements: placements}
-	result, err := session.Run(ctx, []string{findmntPath, "--real", "-n", "-o", "TARGET", "--target", request.Path}, nil)
+	result, err := session.Run(ctx, []string{findmntPath, "--list", "-n", "-o", "TARGET,FSTYPE", "--target", request.Path}, nil)
 	if err != nil {
 		return DataPath{}, fmt.Errorf("roleprep: cannot read the mount of %s: %w", request.Path, err)
 	}
-	mountPoint := strings.TrimSpace(result.Stdout)
-	if result.ExitCode != 0 || mountPoint == "" {
+	mountPoint, found := mountPointOf(result)
+	if !found {
 		return DataPath{}, api.Deny(api.CodeConflict, map[string]string{"reason": ReasonDataPathAbsent, "path": request.Path})
 	}
 
